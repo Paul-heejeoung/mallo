@@ -1,5 +1,5 @@
 # 시험용 손. 한 줄에 하나씩 받은 일(JSON)을 윈도우에 진짜 키 입력으로 넣고, 결과를 한 줄(JSON)로 돌려준다.
-# {"do":"key","key":"ctrl+shift+space"} {"do":"text","text":"안녕"} {"do":"front"} {"do":"windows"} {"do":"shot","file":"a.png"} {"do":"env"} {"do":"lock","ms":200000}
+# {"do":"key","key":"ctrl+shift+space"} {"do":"text","text":"안녕"} {"do":"front"} {"do":"windows"} {"do":"shot","file":"a.png"} {"do":"env"} {"do":"lock","ms":200000} {"do":"raise","app":"notepad"}
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false); [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -39,6 +39,11 @@ public static class Hands {
     return new object[] { h.ToInt64(), t.ToString(), c.ToString(), (int)pid, (GetWindowLong(h, -20) & 8) != 0 };
   }
   public static List<object[]> All() { var l = new List<object[]>(); EnumWindows((h, _) => { if (IsWindowVisible(h)) l.Add(Info(h)); return true; }, IntPtr.Zero); return l; }
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  /// 시험을 차릴 때만 쓴다. 알트 키를 누른 채로 부르면 윈도우가 막지 않는다
+  public static bool Raise(IntPtr h) { if (IsIconic(h)) ShowWindow(h, 9); Vk(0xA4, false); Thread.Sleep(30); var ok = SetForegroundWindow(h); Thread.Sleep(30); Vk(0xA4, true); return ok; }
   public static uint Get(uint what) { uint v = 0; SystemParametersInfo(what, 0, ref v, 0); return v; }
   public static bool Lock(uint ms) { return SystemParametersInfo(0x2001, 0, new IntPtr(ms), 2); }
 }
@@ -57,6 +62,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'text' { [Hands]::Type($c.text, $(if ($c.gap) { $c.gap } else { 60 })); $true }
       'front' { about ([Hands]::Info([Hands]::GetForegroundWindow())) }
       'windows' { , @([Hands]::All() | ForEach-Object { about $_ } | Where-Object { $_.title }) }
+      'raise' { $w = [Hands]::All() | Where-Object { $_[1] -and (about $_).app -match $c.app -and $_[1] -match $(if ($c.title) { $c.title } else { '.' }) } | Select-Object -First 1; if (-not $w) { throw "창이 없음: $($c.app)" }; [Hands]::Raise([IntPtr]$w[0]) }
       'shot' { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $m = [System.Drawing.Bitmap]::new($b.Width, $b.Height); $g = [System.Drawing.Graphics]::FromImage($m); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $m.Size); $m.Save($c.file); $g.Dispose(); $m.Dispose(); $true }
       'lock' { [Hands]::Lock([uint32]$c.ms) }
       'env' {
@@ -64,7 +70,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
           os = (Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version; arch = $env:PROCESSOR_ARCHITECTURE; lang = (Get-Culture).Name; ui = (Get-UICulture).Name; user = [bool][Environment]::UserInteractive; session = (Get-Process -Id $PID).SessionId
           screen = "$([System.Windows.Forms.SystemInformation]::VirtualScreen.Size)"; lockMs = [Hands]::Get(0x2000); reader = [Hands]::Get(0x46)
           sound = @(Get-CimInstance Win32_SoundDevice | ForEach-Object Name); toast = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -ErrorAction SilentlyContinue).ToastEnabled
-          uac = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA; langs = @((Get-WinUserLanguageList).LanguageTag)
+          uac = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA
         }
       }
       default { throw "모르는 일: $($c.do)" }
