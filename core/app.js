@@ -28,6 +28,8 @@ const among = (hint) => (hint.includes(',') ? `${hint} 가운데 하나로` : `$
 const HALT = /^(?!.*다\s?됐(어|네|나|니|지))((아|아니|아니야|야|응|어|저기|아이고|말로|말로야|그냥|일단|이제|인제|인자|전부|이거|그거|지금\s?하는\s?(거|일)|하던\s?(거|일)|방금\s?(거|것))\s?)*((잠깐|잠시)(만)?(요)?(\s?(멈춰|기다려|있어))?(\s?(봐|봐요|줘|주세요))?|(멈춰|기다려)(라|\s?봐|\s?줘|\s?주세요)?|됐(어|네|다|고|거든|습니다)|관(둬|두자|둘래|둘게)|안\s?(해도|찾아도|보내도)\s?(돼|되|됩니다|되겠다)|안\s?(할래|할게|보낼래|보낼게|찾을래)|(하|찾|보내|누르|열)지\s?(마|마라|마세요|말아|말아\s?줘|말아\s?주세요|말라고|말자|말고)|(스톱|스탑|끝|끝내|종료|중단|중지|정지|취소|포기)(해|해라|\s?줘|해\s?줘|해\s?주세요|하자|할래|할게)?|(이제\s?)?필요\s?없(어|어졌어)|(놔|냅|내버려\s?)둬(라)?|(좀\s?)?(그만|고만)\s?(좀\s?)?(해|해라|해\s?줘|해\s?주세요|하세요|하이소|하자|할래|할게|둬|두자|두세요|둘래|둘게|찾아|찾아도\s?돼|눌러)?)(요)?[.!?]*$/;
 /** 막 시작한 일을 물리시는 말. "아빠 말고 엄마" */
 const TURN = /^(아니|아니야|아니요|아냐|싫어)[.!]?$|^\S+\s말고(\s\S{1,8})?[.!]?$/;
+/** 기다리지 않고 결과만 받으시겠다는 말 */
+const TELL = /^(다\s?(되|하|끝나|찾으|됐으)면|끝나면|되면|마치면|결과\s?(가\s?)?나오면)\s?(나한테\s?|좀\s?|꼭\s?)?(알림\s?(으로)?\s?)?(알려|말해|불러|얘기해|보내)\s?(줘|줘요|주세요|줄래)[.!?]*$/;
 const GO_ON = /^(하던|아까\s?하던|멈춘|방금)?\s?(일|거|것)?\s?(을|를)?\s?(계속|이어서|마저|이어)\s?(좀\s?)?(해|하자|진행해|가|부탁해)?\s?(줘|줘요|주세요|봐|봐요)?[.!?]?$/;
 
 export class Mallo {
@@ -251,6 +253,10 @@ export class Mallo {
     if (!forced && !quick(text) && this.pending && denies(guess, text)) { guess = 'unsure'; score = 1; } // "나중에 혼자 있을 때"는 지금 혼자라는 말이 아니다
     if (!forced && !quick(text) && !(this.pending?.want && guess in this.pending.want) && (!this.pending || CONTROL.has(guess)) && (!fits(guess, text) || this.ai && more(text))) { guess = 'unsure'; if (this.ai || score >= SURE) score = Math.max(score, SURE); }
     // '네'와 '아니요'는 일을 벌이는 말이라 훨씬 확실할 때만 받아들인다
+    if (this.agent && !this.pending && TELL.test(text)) {
+      this.tell = true; const ok = await this.platform.notice?.allow().catch(() => false); if (ok) await this.platform.store.set('notice.off', null);
+      return this.speaker.say(ok ? '네, 결과가 나오면 알림으로도 알려 드릴게요.' : '네, 결과가 나오면 바로 말씀드릴게요.', { remember: false });
+    }
     if (this.agent && !this.pending && HALT.test(text)) return this.stop(); // 일하는 중에 그만두시라는 말
     const opens = guess === 'open_app' && /(열어|켜|실행해)\s?(줘|줘요|주세요|봐|줄래)?[.!?]?$/.test(text); // 모르는 앱 이름이라 자신이 없어도 여는 말은 분명하다
     const intent = (this.pending?.strict && consent(text, this.pending.question)) || (quick(text) ?? (opens || score >= (guess === 'yes' || guess === 'no' ? 0.85 : SURE) ? guess : 'unsure'));
@@ -375,6 +381,7 @@ export class Mallo {
     const p = this.pending;
     if (mute) { this.#state('waiting', '대답을 기다려요'); return answer; }
     const how = await this.speaker.say(question);
+    if (this.agent && this.pending === p) this.#notice('ask');
     if (this.speaker.reader && this.pending === p) this.#state('waiting', '대답을 기다려요');
     await Promise.race([this.speaker.settled(), answer.catch(() => {})]); // 다 읽기 전에 고르셔도 바로 이어 간다
     if (this.pending === p) {
@@ -877,7 +884,7 @@ export class Mallo {
       // 오래 걸려도 말없이 두지 않는다
       if (Date.now() - this.lastSpoke > this.quietMs) { this.lastSpoke = Date.now(); this.speaker.say('아직 하고 있어요. 멈추시려면 그만이라고 말씀하세요.', { remember: false, show: false }); }
     }, this.tickMs);
-    let r;
+    let r; const from = Date.now();
     const path = resume ? null : this.recipes.find(text)?.steps;
     const here = !!this.platform.phone && this.phoneOk && /화면|여기|이\s?앱|이거|이것/.test(text); // 보고 계신 화면을 가리키셨다
     try { r = await this.worker.run(text, { resume, path, here }); }
@@ -897,12 +904,20 @@ export class Mallo {
         return this.speaker.say('네, 하지 않을게요. 유료로 바꿔 줘라고 하시면 대화를 학습에 쓰지 않는 AI를 쓰실 수 있어요.');
       }
       throw e;
-    } finally { clearInterval(tick); this.agent = null; }
+    } finally { clearInterval(tick); this.agent = null; if (this.stops === n) this.#notice('done'); this.tell = false; }
     await this.platform.phone?.finish?.();
     await this.platform.web?.hide?.();
     this.#state('idle');
     if (!r.stuck && !resume && !/못\s?(했|찾|하|봤)|없어요/.test(r.summary)) await this.recipes.learn(text, r.path); else if (path) await this.recipes.forget(text);
-    await this.speaker.present(r);
+    if (await this.speaker.present(r) !== 'stopped' && !r.details?.length && Date.now() - from > (this.longMs ?? 15000)) await this.#offerNotice(n);
+  }
+  /** 오래 걸린 일이 처음 끝났을 때 한 번만, 다음부터 알림으로 알려 드릴지 여쭌다 */
+  async #offerNotice(n) {
+    const N = this.platform.notice, st = this.platform.store; if (!N || !this.speaker.reader || await st.get('notice.asked')) return;
+    await st.set('notice.asked', true); if (await N.allowed()) return;
+    await this.speaker.settled(); if (this.stops !== n || this.queue.length) return;
+    if (!(await this.confirm('오래 걸리는 일은 결과가 나오면 알림으로 알려 드릴까요?'))) { await st.set('notice.off', true); return this.speaker.say('네, 알림은 보내지 않을게요.'); }
+    return this.speaker.say((await N.allow()) ? '네, 말로를 보고 계시지 않을 때만 알려 드릴게요.' : '알림이 꺼져 있어서 켜지 못했어요. 휴대폰 설정에 있는 말로의 알림에서 켜실 수 있어요.');
   }
   /** 배우는 데 써도 된다고 했는데도 막히면, 오픈라우터 쪽 설정이 꺼져 있는 것이다 */
   async #freeBlocked() {
@@ -912,6 +927,8 @@ export class Mallo {
       await this.speaker.say('영어 화면이 열려요. 프리 모델이라고 읽는 스위치를 켜고 돌아와서, 방금 하신 부탁을 다시 말씀해 주세요.'); await this.platform.openUrl('https://openrouter.ai/settings/privacy'); }
     return undefined;
   }
+  /** 말로를 보고 계시지 않으면 알림을 보낸다. 말로 목소리로 들으시는 분께는 소리로 이미 말씀드렸으니, 알려 달라고 하신 때만 */
+  async #notice(kind) { if (this.platform.notice && (this.tell || this.speaker.reader && !(await this.platform.store.get('notice.off')))) await this.platform.notice.show(kind).catch(() => {}); }
   #agentPlatform() { const { phone, ...rest } = this.platform; return Object.assign(Object.create(null), rest, this.phoneOk ? { phone } : {}, { http: this.platform.http }); }
 
   #progress(t) {

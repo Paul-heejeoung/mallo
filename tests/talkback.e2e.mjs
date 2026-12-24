@@ -31,5 +31,12 @@ try {
   await step('다른 앱 위에서 이어폰 버튼으로 듣기 시작하고 끝낸다', async () => { sh('cmd media_session dispatch play-pause'); await until(() => ev('mallo.hearing===true'), '듣기 시작'); await wait(400); sh('cmd media_session dispatch play-pause'); await until(() => ev('mallo.hearing===false'), '듣기 끝'); });
   await step('본인 인증 화면: 누르기 전에 묻고, 아니라고 하면 누르지 않는다', async () => { await fake('pass'); await hear('인증하기 눌러 줘'); await on(/인증하기.*누를까요/); await hear('아니요'); await on(/누르지 않았어요/); assert.ok(!log('fakechat:I').includes('CERT')); });
   await step('말로로 돌아오면 마지막 답으로 톡백이 온다', async () => { sh('am start -W -n app.mallo/.MainActivity'); await on(/누르지 않았어요/); });
+  await step('화면을 끄고 기다리면 결과가 나왔다고 알림이 오고, 열면 톡백이 결과로 간다', async () => {
+    const noti = () => sh('dumpsys notification --noredact').split('NotificationRecord(').filter((x) => /pkg=app\.mallo/.test(x)).join('\n'), task = (t, sum) => ev(`mallo.longMs=1e9;mallo.phoneOk=true;mallo.ai={p:{name:'x'},chat:()=>new Promise((r)=>{window.go=()=>r({tool_calls:[{id:'a',function:{name:'finish',arguments:JSON.stringify({summary:${JSON.stringify(sum)},private:false})}}]})})};mallo.hear(${JSON.stringify(t)}),1`);
+    // 말로를 보고 계시면 알리지 않는다
+    await task('기차표 찾아 줘', '부산 기차는 일곱 시예요.'); await until(() => ev('!!window.go'), '일 시작'); await ev('window.go(),window.go=null,1'); await on(/부산 기차는 일곱 시/); await wait(2500); assert.doesNotMatch(noti(), /결과가 나왔어요/);
+    mark(); await task('버스 시간 찾아 줘', '버스는 여덟 시예요.'); await until(() => ev('!!window.go'), '일 시작'); sh('input keyevent KEYCODE_SLEEP'); await wait(1500); await ev('window.go(),window.go=null,1'); await until(() => /맡기신 일의 결과가 나왔어요/.test(noti()), '결과 알림', 8000); assert.doesNotMatch(noti(), /여덟 시/, '알림에 내용을 싣지 않는다');
+    sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await wait(1200); sh('am start -W -n app.mallo/.MainActivity'); await on(/버스는 여덟 시/); await until(() => !/맡기신 일의 결과가 나왔어요/.test(noti()), '열면 알림이 사라진다', 6000);
+  });
   assert.deepEqual(await ev('said'), [], '톡백이 켜져 있는데 말로가 소리를 냈다'); console.log('전부 통과: 말로 목소리는 한 번도 나오지 않음');
 } catch (e) { console.error('✖', e.message); process.exitCode = 1; } finally { ws?.close(); talkback(false); }

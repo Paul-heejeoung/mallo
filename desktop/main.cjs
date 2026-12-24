@@ -1,5 +1,5 @@
 // 컴퓨터용 껍데기. 기기 기능만 맡고, 판단은 core/가 한다.
-const { app, BrowserWindow, ipcMain, shell, clipboard, safeStorage, globalShortcut, systemPreferences, session, net, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, clipboard, safeStorage, globalShortcut, systemPreferences, session, net, Menu, Notification } = require('electron');
 const path = require('node:path'), fs = require('node:fs'), http = require('node:http'), { execFile } = require('node:child_process');
 
 // 맥에서 키체인 암호 창이 뜨지 않게 한다 (secrets.cjs 설명 참고)
@@ -116,6 +116,13 @@ const handlers = {
     return { status: r.status, text: await r.text(), headers: Object.fromEntries(r.headers) };
   },
   readerOn: () => checkReader(),
+  // 말로를 보고 계시지 않을 때 결과나 물음이 있다고 알린다. 내용은 개인정보일 수 있어 싣지 않는다
+  notice: (kind) => {
+    if (!testing && (win.isFocused() || web?.isFocused?.()) || !Notification.isSupported()) return false;
+    const body = kind === 'ask' ? '말로가 여쭤볼 것이 있어요. 말로를 열고 대답해 주세요.' : '맡기신 일의 결과가 나왔어요. 말로를 열면 들으실 수 있어요.';
+    if (testing) { trace.push(['notice', body]); return true; }
+    const x = new Notification({ title: '말로', body }); x.on('click', () => { win.show(); win.focus(); }); x.show(); return true;
+  },
   clipRead: () => clipboard.readText().slice(0, 500), clipClear: () => clipboard.clear(),
   oauthPrepare: () => new Promise((ok) => {
     closeDoor(null);
@@ -158,7 +165,7 @@ app.whenReady().then(async () => {
     { label: '편집', submenu: [{ role: 'cut', label: '잘라내기' }, { role: 'copy', label: '복사' }, { role: 'paste', label: '붙여넣기' }, { role: 'selectAll', label: '모두 선택' }] },
     { label: '보기', submenu: [{ role: 'zoomIn', label: '크게', accelerator: 'CommandOrControl+=' }, { role: 'zoomOut', label: '작게' }, { role: 'resetZoom', label: '원래 크기' }] },
   ]));
-  app.setAccessibilitySupportEnabled(true);
+  app.setAppUserModelId('kr.mallo.app'); app.setAccessibilitySupportEnabled(true);
   session.defaultSession.setPermissionRequestHandler((_, perm, cb) => cb(perm === 'media'));
   win = new BrowserWindow({ width: 760, height: 900, minWidth: 320, title: '말로', backgroundColor: '#0e1120', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
   win.webContents.on('will-navigate', (e) => e.preventDefault());

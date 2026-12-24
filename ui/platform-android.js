@@ -45,6 +45,7 @@ export function android() {
     async oauth(build) { const port = await call('oauth.prepare'); const url = await build(`http://localhost:${port}/callback`); opening = true; try { return await call('oauth.wait', url); } finally { opening = false; } },
     oauthOpen: () => opening, oauthCancel: () => call('oauth.cancel'),
     openApp: async (name) => call('phone.open', name),
+    notice: { allowed: () => call('notice.allowed'), allow: () => call('notice.allow'), show: (kind) => call('notice', kind) },
     alarms: { list: () => call('alarm.list'), add: (a) => call('alarm.add', a), drop: (ids) => call('alarm.drop', ids), grant: () => call('alarm.grant'), loud: (on) => call('alarm.loud', on) },
     battery: () => call('battery'), setVolume: (d) => call('volume', d),
     openUrl: (u) => call('openUrl', u),

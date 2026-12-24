@@ -335,3 +335,11 @@ test('이어지는 대화: 보내는 중에도 물릴 수 있고, 들려드리�
   // 12. 보낼 말 대신 그만두시라는 말
   { const { p, m, sent } = await mk(); const h = m.hear('엄마한테 카톡 보내 줘'); await until(() => m.pending); await m.hear('안 할래'); await until(() => m.pending); assert.match(m.pending.question, /보내 달라는 말씀이세요/); await m.hear('아니'); await h; assert.deepEqual(sent, []); assert.match(p.all(), /보내지 않았어요/); }
 });
+test('결과 알림: 보고 계시지 않을 때를 위해 알리고, 싫다고 하시면 보내지 않으며, 내용은 싣지 않는다', async () => {
+  const mk = async ({ reader = true, allowed = false } = {}) => { const sent = [], n = { ok: allowed, allowed: async () => n.ok, allow: async () => (n.ok = true), show: async (k) => { sent.push(k); return true; } }, p = fake({ notice: n }), m = await boot(p); m.autoListen = false; m.speaker.reader = reader; m.longMs = 0; let go; const chat = () => new Promise((r) => { go = () => r({ tool_calls: [{ id: 'a', function: { name: 'finish', arguments: '{"summary":"부산 기차는 7시예요.","private":false}' } }] }); }); m.ai = { chat }; const said = () => p.events.filter((e) => e.type === 'say').map((e) => e.text).join('\n'); return { sent, p, m, n, said, go: () => go() }; };
+  { const x = await mk(); const h = x.m.hear('기차표 찾아 줘'); await until(() => x.m.agent); await wait(20); x.go(); await until(() => x.m.pending); assert.deepEqual(x.sent, ['done']); assert.match(x.m.pending.question, /알림으로 알려 드릴까요/); await x.m.hear('아니요'); await h; assert.match(x.said(), /보내지 않을게요/);
+    x.sent.length = 0; const g = x.m.hear('버스 시간 찾아 줘'); await until(() => x.m.agent); await wait(20); x.go(); await g; assert.deepEqual(x.sent, []); assert.ok(!x.m.pending); }
+  { const x = await mk({ reader: false }); const h = x.m.hear('기차표 찾아 줘'); await until(() => x.m.agent); await x.m.hear('다 되면 알려 줘'); assert.match(x.p.all(), /알림으로도 알려 드릴게요/); assert.ok(x.m.agent); x.go(); await h; assert.deepEqual(x.sent, ['done']);
+    x.sent.length = 0; const g = x.m.hear('버스 시간 찾아 줘'); await until(() => x.m.agent); await wait(20); x.go(); await g; assert.deepEqual(x.sent, [], '소리로 들으시는 분께는 부탁하신 때만'); }
+  { const x = await mk({ allowed: true }); const h = x.m.hear('기차표 찾아 줘'); await until(() => x.m.agent); await x.m.hear('그만'); await h; assert.deepEqual(x.sent, [], '멈추신 일은 알리지 않는다'); }
+});
