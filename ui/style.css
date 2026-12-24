@@ -11,8 +11,8 @@
   --sig-answer:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 8'%3E%3Ccircle cx='4' cy='4' r='4'/%3E%3Crect x='11' width='18' height='8' rx='4'/%3E%3Ccircle cx='36' cy='4' r='4'/%3E%3C/svg%3E");
   --chev:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(-45deg,transparent 50%,var(--ink) 50%);
 }
-:root[data-theme=dark]{--ink:#f7f7fb;--ink2:#cdd0e4;--ground:#0e1120;--panel:#171b30;--soft:#232845;--line:#363c60;--edge:#8d93b4;--go-edge:#ffc92e;--halt:#cdd0e4;--halt-ink:#171a2c;--halt-edge:#cdd0e4;--halt-dot:#171a2c;--focus:#93cbff;color-scheme:dark}
-@media (prefers-color-scheme:dark){:root[data-theme=auto]{--ink:#f7f7fb;--ink2:#cdd0e4;--ground:#0e1120;--panel:#171b30;--soft:#232845;--line:#363c60;--edge:#8d93b4;--go-edge:#ffc92e;--halt:#cdd0e4;--halt-ink:#171a2c;--halt-edge:#cdd0e4;--halt-dot:#171a2c;--focus:#93cbff;color-scheme:dark}}
+:root[data-theme=dark]{--ink:#f7f7fb;--ink2:#cdd0e4;--ground:#0e1120;--panel:#171b30;--soft:#232845;--line:#363c60;--edge:#8d93b4;--go-edge:#ffc92e;--halt:#f7f7fb;--halt-ink:#171a2c;--halt-edge:#f7f7fb;--halt-dot:#171a2c;--focus:#93cbff;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root[data-theme=auto]{--ink:#f7f7fb;--ink2:#cdd0e4;--ground:#0e1120;--panel:#171b30;--soft:#232845;--line:#363c60;--edge:#8d93b4;--go-edge:#ffc92e;--halt:#f7f7fb;--halt-ink:#171a2c;--halt-edge:#f7f7fb;--halt-dot:#171a2c;--focus:#93cbff;color-scheme:dark}}
 :root[data-theme=yellow]{--ink:#ffe14d;--ink2:#ffe14d;--ground:#000;--panel:#000;--soft:#000;--line:#a88f1c;--edge:#ffe14d;--go:#ffe14d;--go-ink:#000;--go-edge:#ffe14d;--halt:#000;--halt-ink:#ffe14d;--halt-edge:#ffe14d;--halt-dot:#ffe14d;--focus:#fff;color-scheme:dark}
 :root[data-theme=soft]{--ink:#22243a;--ink2:#2e3046;--ground:#d8d7cf;--panel:#e2e1da;--soft:#cccbc2;--line:#b0afa5;--edge:#515366;--go:#e8ba38;--go-ink:#1b1c2c;--go-edge:#6b4d00;--halt:#2a2d44;--halt-ink:#f3f2ea;--halt-edge:#2a2d44;--halt-dot:#e8ba38;--focus:#083a9c;color-scheme:light}
 
@@ -51,7 +51,7 @@ button:active{transform:translateY(2px)}
 :focus-visible{outline:4px solid var(--focus);outline-offset:3px}
 
 /* 말하기와 멈추기: 색, 모양(막대와 점), 크기가 모두 다르다 */
-#talk-row{display:flex;flex-wrap:wrap;gap:.75rem}
+#talk-row{display:flex;flex-wrap:wrap;gap:1rem}
 #talk-row .go{flex:2 1 14rem}#talk-row .halt{flex:1 1 10rem}
 :root[data-width=slim] #talk-row,:root[data-width=mid] #talk-row{flex-direction:column}
 :root[data-width=slim] #talk-row>*,:root[data-width=mid] #talk-row>*{flex:none}
@@ -66,8 +66,7 @@ button:active{transform:translateY(2px)}
 .halt .dots{height:min(2.1em,9vh);fill:var(--halt-dot)}
 .block:active{transform:translateY(.3rem);box-shadow:none}
 /* 듣는 중은 파란 초점 테두리와 헷갈리지 않게 글자색 굵은 테두리. 노란 바탕은 지켜서 멈추기와 닮지 않게 한다 */
-:root[data-state=listening] .go{border-color:var(--go-ink);box-shadow:0 0 0 .2rem var(--ground),0 0 0 .75rem var(--ink)}
-:root[data-state=listening] #talk-row{gap:1.4rem}
+:root[data-state=listening] .go{border-color:var(--go-ink);box-shadow:0 0 0 .2rem var(--ground),0 0 0 .65rem var(--ink)}
 /* 글자를 크게 쓰면 질문이 떴을 때 큰 단추를 줄여 질문과 대답이 한 화면에 들어오게 한다 */
 :root[data-big][data-ask] .block svg{display:none}:root[data-big][data-ask] #talk-row .block{min-height:0;padding-block:.35rem;border-radius:1rem}:root[data-big][data-ask] #question{font-size:min(1.1rem,8vw);line-height:1.35}:root[data-big][data-ask] #choices button{min-height:3rem;font-size:1rem}
 @media (prefers-reduced-motion:no-preference){
@@ -79,7 +78,7 @@ button:active{transform:translateY(2px)}
 
 #keys{margin:.9rem 0 0;color:var(--ink2)}#keys[hidden]{display:none}
 /* 묻는 말과 대답 단추는 한 덩어리. 방금 들은 결과를 덮지 않는다 */
-#ask{margin-top:1.1rem}#ask[hidden]{display:none}
+#ask{margin-top:1.1rem}#ask[hidden]{display:none}#ask{scroll-margin-bottom:.6rem}
 #question{margin:0 0 .7rem;font-size:min(1.35rem,9vw);line-height:1.45;font-weight:700}#question:empty{display:none}
 #choices{display:flex;flex-wrap:wrap;gap:.7rem}#choices[hidden]{display:none}
 #choices button{flex:1 1 9rem;min-height:4.25rem;font-size:1.25rem;border:3px solid var(--ink)}

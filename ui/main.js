@@ -35,14 +35,16 @@ setInterval(() => { const t = app.gate.trust; if (!t || Date.now() > t.until || 
 
 // 아래쪽 단추를 눌렀으면 답이 있는 곳이 보이게 올린다. 화면만 움직이고 초점은 두어 화면 낭독기를 방해하지 않는다
 function bring() { if (!lead) return; const top = $('state').getBoundingClientRect(); if (top.bottom < 0 || $('ask').getBoundingClientRect().top < 0) $('state').scrollIntoView({ block: 'start' }); }
+// 글자를 크게 쓰면 대답 단추가 화면 아래로 밀린다. 단추까지 보이게 올린다
+function fit() { if (root.hasAttribute('data-big') && !$('ask').hidden && $('ask').getBoundingClientRect().bottom > innerHeight - 8) $('ask').scrollIntoView({ block: 'end' }); }
 const STATE = { idle: '말하기 단추를 누르고 말씀하세요', listening: '듣고 있어요', waiting: '대답을 기다려요', working: '일하고 있어요' };
 app.on((e) => {
-  if (e.type === 'state') { root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; }
+  if (e.type === 'state') { root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; if (app.pending) fit(); }
   if (e.type === 'user') { add('me', '나', e.text); if (!app.pending && !/^(다음|다시|그만|가린)/.test(e.text)) { trouble = false; lastAsk = e.text; } }
   if (e.type === 'trouble') trouble = true;
   if (e.type === 'state' && e.state === 'working' && now) $('h-now').textContent = '아까 한 말';
   // 답이 나온 뒤의 안내말은 답을 밀어내지 않는다
-  if (e.type === 'say') { add('say', '말로', e.text); if (app.pending) { $('question').textContent = e.text; $('ask').hidden = false; if (root.hasAttribute('data-big') && $('ask').getBoundingClientRect().bottom > innerHeight) $('ask').scrollIntoView({ block: 'nearest' }); } else if (!answered) { show(e.text); $('more').hidden = true; } bring(); }
+  if (e.type === 'say') { add('say', '말로', e.text); if (app.pending) { $('question').textContent = e.text; $('ask').hidden = false; fit(); } else if (!answered) { show(e.text); $('more').hidden = true; } bring(); }
   if (e.type === 'result') { add('result', '결과', e.text, e.full); answered = true; show(e.text, e.full); bring(); }
   if (e.type === 'more') { $('more').hidden = !e.rest; $('more').textContent = e.rest ? `다음 내용, ${e.rest}개 남음` : '다음 내용'; }
   if (e.type === 'user' && !/^(다음|다시|그만|가린)/.test(e.text)) answered = false;

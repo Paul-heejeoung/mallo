@@ -24,4 +24,4 @@ npm run build:mac   # build:win, build:apk, build:site
 컴퓨터용 음성 인식은 `models/listen/`에 세 파일이 있어야 합니다: [sherpa-onnx의 SenseVoice int8](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)에서 `model.int8.onnx`와 `tokens.txt`, 같은 곳의 `silero_vad.onnx`.
 
 ## 지금 상태
-0.3 시험판입니다. 시각장애인 사용자와 함께 써 보는 시험은 아직 하지 않았습니다. 의견과 고침을 환영합니다.
+0.4 시험판입니다. 시각장애인 사용자와 함께 써 보는 시험은 아직 하지 않았습니다. 의견과 고침을 환영합니다.

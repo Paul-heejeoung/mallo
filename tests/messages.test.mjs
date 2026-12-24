@@ -25,7 +25,7 @@ const phone = (list, on = true) => { const sent = []; const p = fake({ kind: 'an
 const go = async (p) => { const m = await boot(p, { now: () => T }); m.autoListen = false; return m; };
 test('읽기: 먼저 주변을 묻고, 확인 전에는 내용을 말하지 않는다', async () => {
   const p = phone([talk(), talk({ id: 'k|방', who: '가족', group: true, items: [{ from: '형', text: '언제 와', time: T - 9e6 }] })]); const m = await go(p);
-  const h = m.hear('카톡 읽어 줘'); await until(() => m.pending); assert.match(p.all(), /2곳에서 2개/); assert.doesNotMatch(p.all(), /저녁/); assert.match(p.all(), /주변에/);
+  const h = m.hear('카톡 읽어 줘'); await until(() => m.pending); assert.match(p.all(), /2곳에서 2개/); assert.doesNotMatch(p.all(), /저녁/); assert.match(p.all(), /혼자, 아니면/);
   await m.hear('혼자예요'); await h; assert.match(p.all(), /엄마, 3분 전\. 저녁 먹었니/); p.clear(); await m.hear('다음'); assert.match(p.all(), /가족 방, 2시간 전\. 형이, 언제 와/);
 });
 test('답장: 읽던 사람에게, 확인한 뒤에만 보낸다', async () => {

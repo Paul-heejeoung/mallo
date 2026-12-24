@@ -76,7 +76,7 @@ async function byLogin(c) {
     ? '영어 화면이 나오지만, 제가 우리말로 알려 드리고 눌러 드릴게요. 비밀번호만 직접 넣어 주세요.'
     : '영어 화면이 나와요. 컨티뉴 위드 구글이라는 단추를 찾아 누르시고, 구글 계정으로 로그인하세요. 마지막에 오소라이즈라는 단추가 나오면 누르시면 끝나요.');
   if (tier === 'normal') await say('한 달에 쓸 수 있는 돈은 5달러로 채워 둘게요. 요금은 오픈라우터에서 직접 넣으셔야 해요.');
-  if (await ask('준비되셨으면 네라고 말씀해 주세요.', { want: { yes: 'go', login_way: 'go', no: 'quit' }, hint: '네, 아니요' }) === 'quit') return null;
+  if (await ask('준비되셨으면 네라고 말씀해 주세요.', { want: { yes: 'go', login_way: 'go', no: 'quit' }, hint: '네, 아니요', strict: true }) === 'quit') return null;
 
   const verifier = random(48), state = random(16);
   let back;

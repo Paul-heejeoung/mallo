@@ -30,6 +30,7 @@ try {
     assert.ok(!JSON.stringify(r).includes('topsecret')); assert.ok(!JSON.stringify(r).includes('숨김글')); assert.match(r.pw, /쓰지 못/); assert.equal(r.sel.items.find((x) => x.role === '고르기칸').value, '부산'); assert.match(r.b.items[0].label, /부산(\+| )KTX/); assert.equal(r.d.title, '결과');
   });
   await step('화면 접근성 자동 점검 (여섯 가지 모양)', async () => {
+    await page.evaluate(() => { for (const d of document.querySelectorAll('details.group')) d.open = true; });
     for (const [w, t, s] of [['full', 'light', '1'], ['full', 'dark', '2.4'], ['full', 'yellow', '1.3'], ['mid', 'soft', '1.3'], ['slim', 'dark', '1.7'], ['mid', 'light', '1']]) {
       await page.selectOption('#s-width', w); await page.selectOption('#s-theme', t); await page.selectOption('#s-size', s); await page.waitForTimeout(150); await page.evaluate(() => scrollTo(0, 0)); await shot(`ui-${w}-${t}`);
       const v = (await page.evaluate(async (src) => { if (!window.axe) (0, eval)(src); return (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`); }, fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8'))); assert.deepEqual(v, [], `${w} ${t}`);

@@ -69,7 +69,7 @@ final class Web {
     View frame(Activity a) {
         wrap.setBaseContext(a);
         frame = new LinearLayout(a); frame.setOrientation(LinearLayout.VERTICAL); frame.setBackgroundColor(Color.BLACK);
-        Button b = new Button(a); b.setText(R.string.web_back); b.setTextSize(20); b.setAllCaps(false); b.setTextColor(0xff141414); b.setBackgroundColor(0xffffd21f); b.setMinHeight(Math.round(64 * a.getResources().getDisplayMetrics().density));
+        Button b = new Button(a); b.setText(R.string.web_back); b.setTextSize(20); b.setAllCaps(false); b.setTextColor(0xff171a2c); b.setBackgroundColor(0xffffc92e); b.setMinHeight(Math.round(64 * a.getResources().getDisplayMetrics().density));
         b.setOnClickListener(v -> core.js("window.mallo.hear('다 했어요')"));
         frame.addView(b, new LinearLayout.LayoutParams(-1, -2)); frame.addView(w, new LinearLayout.LayoutParams(-1, 0, 1));
         return frame;
