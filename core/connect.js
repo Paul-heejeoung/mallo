@@ -18,6 +18,12 @@ const CUT = '네, 언제든 AI 연결 끊어 줘라고 하시면 바로 끊어�
 export function tierAside(t) {
   if (LATER.test(t)) return { as: 'no' }; if (WAIT.test(t)) return { say: '네, 기다릴게요. 정하시면 무료, 또는 유료라고 말씀해 주세요.', wait: true };
   if (/(취소|해지|끊)\S*\s?수\s?(있|없)/.test(t)) return { say: CUT };
+  const sw = t.match(/(무료|공짜|유료)(로|는)?\s?말고\s?(무료|공짜|유료)/); if (sw) return { as: sw[3] === '유료' ? 'paid_way' : 'free_way' };
+  if (!/얼마|\?|안\s?(할|해|쓸)/.test(t)) { // 고르신 말이 먼저다. 돈 이야기가 붙어도 값을 물으신 것이 아니다
+    const DO = '(할게|할래|할\\s?거야|하자|해\\s?(줘|주세요|요)|해$|쓸게|쓸래|써\\s?(줘|요)|부탁)';
+    if (new RegExp(`(무료|공짜)(로|를)?\\s?${DO}|돈\\s?(이|은|을)?\\s?안\\s?(드는|내는)\\s?(걸|거|것|쪽)(으로|로)?\\s?${DO}`).test(t)) return { as: 'free_way' };
+    if (new RegExp(`유료(로|를)?\\s?${DO}|돈\\s?(을)?\\s?내고\\s?${DO}`).test(t)) return { as: 'paid_way' };
+  }
   if (/공짜로|(안\s?드는|안\s?내는)\s?(걸로|거로|것으로|거|것)[.!]?$/.test(t)) return null; // 고르신 말이다
   if (/달라|다른\s?(점|거|건)|차이|(무료|유료)\s?(가|는|이|란)?\s?(뭐|뭔|무엇|어떤)|뭐가\s?(더\s?)?(좋|나)/.test(t)) return { say: '무료는 하루에 네다섯 번 정도 쓰실 수 있어요. 유료는 더 똑똑하고, 한 번에 보통 몇십 원쯤 들어요.' };
   if (/돈|비용|요금|얼마|비싸|카드|결제/.test(t)) return { say: `${NO_PAY} 유료는 한 번에 보통 몇십 원쯤이에요.` };

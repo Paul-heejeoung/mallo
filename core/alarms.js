@@ -210,6 +210,7 @@ export function twin(o, r, asked) {
   const a = core(o?.say), b = core(r.say), same = a === b || !!a && !!b && (a.includes(b) || b.includes(a)), time = !!o?.at && Math.abs(o.at - r.at) < 60000 && String(o.every ?? null) === String(r.every ?? null);
   return asked ? same || time && !/약|인슐린/.test(a) : same && time;
 }
+export const ONEDAY = tell('하루만 바꾸는 것은 아직 못 해요. 약 알림 9시로 바꿔 줘라고 하시면 앞으로 계속 9시에 알려 드려요.');
 /** 맞춰 둔 것 듣기, 지우기 */
 export function wants(t) {
   const lock = t.match(/^(휴대폰이\s?|화면이\s?)?잠겨\s?(있어도|있을\s?때도?|있으면)\s?알림\s?(내용)?\s?(은|을|도|까지)?\s?(다\s?)?(읽지|읽어|말해|말하지)\s?(줘|주세요|마|말아\s?줘)?/); if (lock) return { do: 'loud', on: !/지$/.test(lock[6]) };
@@ -217,8 +218,8 @@ export function wants(t) {
   if (!/카톡|카카오|문자|메시지|소리|알림음|앱/.test(t)) {
     if (/(알람|알림)\s?(은|이|을)?\s?(몇\s?시|언제\s?울|맞춰져|목록)/.test(t) && !/(맞춰|해)\s?(줘|주세요)[.!?]?$/.test(t)) return { do: 'list' };
     const mv = t.match(/^(.{0,40}?)\s?(?:알람|알림)\s?(?:시간|시각)?\s?(?:을|를|은)?\s(.+?)\s?(?:으로|로|만|만큼)?\s?(바꿔|옮겨|변경해|늦춰|미뤄|당겨|앞당겨)\s?(?:줘|줘요|주세요|줄래)[.!?]*$/);
-    if (mv && /(^|\s)(오늘|내일|모레|하루)만(\s|$)|(^|\s)(오늘|내일)은?(\s|$)/.test(`${mv[1]} ${mv[2]}`)) return tell('하루만 바꾸는 것은 아직 못 해요. 약 알림 9시로 바꿔 줘라고 하시면 앞으로 계속 9시에 알려 드려요.');
-    if (mv) return { do: 'move', text: mv[1].replace(/^(내|제)\s/, '').trim(), to: mv[2], shift: /늦춰|미뤄/.test(mv[3]) ? 1 : /당겨/.test(mv[3]) ? -1 : 0 };
+    if (mv && /(^|\s)(오늘|내일|모레|하루)만(\s|$)|(^|\s)(오늘|내일)은(\s|$)/.test(`${mv[1]} ${mv[2]}`)) return ONEDAY;
+    if (mv) return { do: 'move', dated: /(^|\s)(오늘|내일)(\s|$)/.test(`${mv[1]} ${mv[2]}`), text: mv[1].replace(/^(내|제)\s/, '').trim(), to: mv[2], shift: /늦춰|미뤄/.test(mv[3]) ? 1 : /당겨/.test(mv[3]) ? -1 : 0 };
   }
   const m = t.match(/^(.{0,40}?)\s?(맞춰\s?(?:둔|놓은)\s?|맞춘\s?|설정한\s?)?(알람|알림\s?예약|알림|타이머|예약|시\s?거|시\s?것|분\s?거)\s?(을|를|은)?\s?(다\s?|모두\s?|전부\s?)?(지워|없애|취소해|취소|꺼|끄기|해제해|해제|삭제해|삭제|그만\s?해|그만)\s?(줘|줘요|주세요|주라|주이소|줄래)?[.!?]?$/);
   if (!m || m[3] === '예약' && !m[2]) return null; // "기차 예약 취소해 줘"는 다른 일이다
@@ -267,19 +268,25 @@ export function fill(asked, text) {
   const a = remind(asked.trim()), b = a.replace(/(알려|말해|깨워|알람|알림|해)(?=\s?(맞춰\s?)?(줘|주세요)[.!?]?$)/, `${m[1]}에 $1`); return b === a ? null : b;
 }
 /** 맞춰 둔 알림 a를 말씀하신 때로 옮긴 때. 알아듣지 못했으면 null. 오전·오후를 안 하셨으면 전과 같은 쪽으로 본다 */
-export function moved(a, { to, shift }, now) {
-  const d = new Date(a.at), len = to.match(new RegExp(`^${HOUR.replace('|열한', '|반|열한')}\\s?(시간|분)(\\s?반)?$`)) ?? to.match(/^([일이삼사오육칠팔구십]{1,3})\s?(분)$/); let h, mi;
+export function moved(a, { to, shift }, now, set = false) {
+  if (shift) to = to.replace(/^더\s/, '').replace(/\s?(더|뒤|앞)$/, '');
+  const on = a.every == null ? to.match(/^(오늘|내일|모레)\s+(?=\S)/) : null; if (on) to = to.slice(on[0].length);
+  const d = new Date(a.at), was = d.getHours(), len = to.match(new RegExp(`^${HOUR.replace('|열한', '|반|열한')}\\s?(시간|분)(\\s?반)?$`)) ?? to.match(/^([일이삼사오육칠팔구십]{1,3})\s?(분)$/); let h, mi;
   if (shift && len) {
     const n = len[1] === '반' ? 0.5 : NUM[len[1]] ?? sino(len[1]), day = d.getDate(); if (!n) return null;
-    d.setMinutes(d.getMinutes() + shift * (n * (len[2] === '분' ? 1 : 60) + (len[3] ? 30 : 0))); if (a.every != null && d.getDate() !== day) return null; // 요일이 바뀐다
+    d.setMinutes(d.getMinutes() + shift * (n * (len[2] === '분' ? 1 : 60) + (len[3] ? 30 : 0))); if (a.every != null && a.every !== 'day' && d.getDate() !== day) return null; // 요일이 바뀐다
     h = d.getHours(); mi = d.getMinutes();
   } else {
     const m = to.match(CLOCK); if (!m || to.replace(CLOCK, ' ').trim()) return null;
     h = NUM[m[4]] ?? Number(m[4]); mi = m[5] ? 30 : m[6] ? sino(m[6]) : 0; if (h > 24 || mi == null || mi > 59) return null;
     if (m[2]) { const p = parse(`내일 ${to.trim()}에 알람 맞춰 줘`, now); if (!p || p.do) return null; const x = new Date(p.at); h = x.getHours(); mi = x.getMinutes(); if (h < 5 && m[2] === '밤' && a.every !== 'day') return null; } // 어느 날 밤인지 헷갈린다
-    else if (h >= 1 && h <= 12) h = h % 12 + (d.getHours() >= 12 ? 12 : 0);
+    else if (h >= 1 && h <= 12) { const far = (x) => Math.min(Math.abs(x - was), 24 - Math.abs(x - was)) + (x < 5 && !(was < 5 || was >= 21 && (a.every == null || a.every === 'day')) ? 24 : 0); h %= 12; if (far(h + 12) < far(h)) h += 12; } // 원래 시각에서 가까운 쪽. 낮 알림이 한밤으로 가지 않는다
     else h %= 24;
   }
-  if (a.every == null) { d.setHours(h, mi, 0, 0); return { at: d.getTime(), every: null }; }
+  const o = new Date(a.at); if (on) { o.setTime(now); o.setDate(o.getDate() + { 오늘: 0, 내일: 1, 모레: 2 }[on[1]]); }
+  else if (a.every == null || a.every === 'day') o.setDate(o.getDate() + (h < 5 && was >= 17 ? 1 : h >= 17 && was < 5 ? -1 : 0)); // 밤 11시와 0시 반은 같은 밤이다
+  o.setHours(h, mi, 0, 0);
+  if (a.every == null) { if (!on && !(shift && len) && o.getTime() <= now) o.setTime(next(o.getTime(), 'day', now)); return { at: o.getTime(), every: null }; }
+  if (set) return { at: next(o.getTime(), a.every, now), every: a.every, left: o.getTime() <= now }; // 맞춰 둔 것은 그 차례를 옮긴다. 이미 울린 날 또 울리지 않고, 오늘 것이 빠지면 left로 알린다
   const g = new Date(now); g.setHours(h, mi, 0, 0); return { at: next(g.getTime(), a.every, now), every: a.every };
 }

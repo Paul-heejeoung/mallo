@@ -52,7 +52,7 @@ export class Speaker {
   async present({ summary, details = [], private: priv = false, first = false }) {
     if (this.hush) { this.missed.push({ show: { summary, details, private: priv, first } }); return 'stopped'; }
     // 글 대신 {text: 함수, done}도 받는다. "3분 전"처럼 때에 따라 바뀌는 글은 들려드리는 순간에 만든다
-    const items = [summary, ...details].filter((t) => t && (t.text || String(t).trim())).map((t) => (t.text ? { get text() { return t.text(); }, private: priv, done: t.done } : { text: String(t), private: priv }));
+    const items = [summary, ...details].filter((t) => t && (t.text || String(t).trim())).map((t) => (t.text ? { get text() { return t.text(); }, private: priv, done: t.done, talk: t.talk } : { text: String(t), private: priv }));
     if (!items.length) return;
     this.deck = { items, at: 0, t: this.gate.now(), first }; // first: 결론이 첫 항목을 품고 있다. 다음 것이 두 번째다
     if (this.reader) return this.#lay(items);
@@ -62,7 +62,7 @@ export class Speaker {
     if (how === 'stopped') return how;
     const rest = items.length - 1;
     this.emit({ type: 'more', rest });
-    if (this.length === 'long' && rest > 0) return this.readAll();
+    if (this.length === 'long' && rest > 0) { const x = await this.readAll(); return x === 'done' ? how : x; }
     if (this.length === 'short') return;
     if (rest > 0) { const x = await this.say(rest === 1 ? '자세한 내용이 하나 더 있어요. 다음이라고 말씀해 주세요.' : `자세한 내용이 ${rest}개 있어요. 다음이라고 하시면 하나씩 읽어 드려요.`, { remember: false }); if (x === 'stopped') return x; }
     return how;
@@ -74,7 +74,7 @@ export class Speaker {
   }
   #heard(...l) { for (const x of l) { x.heard = true; x.done?.(); } this.held = this.held.filter((x) => !l.includes(x)); }
 
-  #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text); return m.spans.length ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
+  #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text); return m.spans.length && !it.talk ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
   /** 화면 낭독기용: 물어볼 것을 먼저 묻고, 결론과 자세한 내용을 한꺼번에 올린다. 넘기는 것은 화면 낭독기의 손짓이 한다 */
   async #lay(items) {
     this.last = items[0];
@@ -96,7 +96,8 @@ export class Speaker {
     const to = d.at + step;
     if (to < 0) return this.say('처음이에요.');
     if (to >= d.items.length) return this.say('끝까지 다 읽었어요. 처음부터 들으시려면 처음부터라고 말씀해 주세요.');
-    d.at = to; this.emit({ type: 'more', rest: d.items.length - 1 - to });
+    if (step > 0 && !this.reader) d.items[d.at].done?.(); // 듣다가 넘기신 것은 다 들으신 것으로 친다
+    d.at = to; d.moved = true; this.emit({ type: 'more', rest: d.items.length - 1 - to });
     if (this.reader) return void this.emit({ type: 'focus', at: to });
     return this.#read(d.items[to], d.items.length > 2 && to > 0 ? `${NTH[to + (d.first ? 1 : 0)] ?? `${to + (d.first ? 1 : 0)}`} 번째. ` : '');
   }
@@ -104,15 +105,17 @@ export class Speaker {
     const d = this.deck;
     if (!d) return this.say('지금은 읽을 내용이 없어요.');
     if (this.reader) return void this.emit({ type: 'focus', at: fromStart ? 0 : d.at });
+    let out = 'done';
     for (let i = fromStart ? 0 : d.at + 1; i < d.items.length; i++) {
-      d.at = i;
-      if (await this.#read(d.items[i]) === 'stopped') return;
+      d.at = i; const how = await this.#read(d.items[i]);
+      if (how === 'stopped') return how; if (how === 'masked') out = how;
     }
+    return out;
   }
   async restart() { if (this.deck) this.deck.at = 0; return this.move(0); }
   async repeat() {
     if (!this.last) return this.say('아직 말씀드린 것이 없어요.');
-    if (this.reader) return void this.emit({ type: 'focus', again: true });
+    if (this.reader) return this.held.includes(this.last) ? this.readHeld() : void this.emit({ type: 'focus', again: true });
     return this.last.guide ? this.say(this.last.text) : this.#read(this.last);
   }
   /** '가린 것 읽어 줘' */
@@ -135,11 +138,16 @@ export class Speaker {
   routeChanged(route) {
     const lost = this.gate.routeChanged(route);
     if (lost && this.fullOnAir) {
-      this.stop();
-      this.emit({ type: 'remask' });
+      this.stop(); this.cover();
       this.platform.signal('private');
       this.say('이어폰이 빠져서 읽기를 멈췄어요. 다시 들으시려면 다시라고 말씀해 주세요.', { remember: false });
-    } else if (lost) this.emit({ type: 'remask' });
+    } else if (lost) this.cover();
+  }
+  /** 화면의 글을 다시 가린다. 화면 낭독기로 쓰시면 그 글은 다시 들으실 수 있게 맡아 둔다 */
+  cover() {
+    if (this.reader) for (const x of this.deck?.items ?? []) if (this.#level(x)) { x.heard = false; if (!this.held.includes(x)) this.held.push(x); }
+    if (!this.reader && this.last && !this.last.guide && !this.last.heard && this.#level(this.last) && !this.held.includes(this.last)) this.#keep(this.last); // 듣다가 끊긴 것도 가려 둔 것이다
+    this.emit({ type: 'remask' });
   }
 
   #level(item) {
@@ -156,7 +164,8 @@ export class Speaker {
       const how = await this.askPrivacy(kinds.length ? kinds.slice(0, 2).join(', ') : '개인적인 내용', route);
       if (!how) return null;
       route = await this.platform.audioRoute();
-      await this.gate.confirm(how, route);
+      if (how === 'earphones' && route.headphones === false) { await this.say('이어폰이 빠져 있어서 가리고 읽을게요.', { remember: false }); return 'mask'; }
+      await this.gate.confirm(how, route); if (how === 'company') this.cover();
       return how === 'company' ? 'mask' : 'full';
     }
     if (d.habit && !this.reader) await this.say('늘 쓰시던 이어폰이라 바로 읽어 드릴게요.', { remember: false, show: false });
@@ -173,15 +182,15 @@ export class Speaker {
 
     this.last = item; // 방금 물어본 말이 아니라 결과를 다시 듣게
     if (how === 'full') {
-      this.emit({ type: 'result', text: prefix + speakable(plain(mask(item.text).text)), full: prefix + body, at: this.deck?.items.indexOf(item) });
-      this.fullOnAir = true; item.done?.();
+      this.emit({ type: 'result', text: prefix + this.#covered(item), full: prefix + body, at: this.deck?.items.indexOf(item) });
+      this.fullOnAir = true;
       const r = await this.#voice(prefix + body);
       this.fullOnAir = false; if (r !== 'stopped') this.#heard(item);
       return r;
     }
     this.#keep(item);
     const m = mask(item.text);
-    const hidden = m.spans.length === 0; // 번호는 없지만 내용 자체가 개인적인 경우
+    const hidden = !!item.talk || m.spans.length === 0; // 번호는 없지만 내용 자체가 개인적인 경우
     const text = hidden ? '개인적인 내용이라 읽지 않고 보관했어요.' : speakable(plain(m.text));
     this.emit({ type: 'result', text, at: this.deck?.items.indexOf(item) });
     const r = await this.#voice(`${prefix}${text}`);
