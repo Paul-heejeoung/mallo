@@ -1,0 +1,19 @@
+name: 맥에서 다른 프로그램 읽고 누르기
+on:
+  workflow_dispatch:
+    inputs: { only: { description: '이 이름이 든 단계만', required: false, default: '' }, os: { description: '맥 판', required: false, default: 'macos-26' } }
+  push: { branches: [desk-07], paths: ['desktop/hands/mac/**', 'tests/hands-mac.e2e.mjs', 'tests/hands/Window.swift', '.github/workflows/mac-hands.yml'] }
+jobs:
+  hands:
+    runs-on: ${{ inputs.os || 'macos-26' }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sw_vers; mkdir -p build; swiftc -O -swift-version 5 desktop/hands/mac/Hands.swift -o build/mallo-hands; swiftc -swift-version 5 tests/hands/Window.swift -o build/hands-window
+      - run: node tests/hands-mac.e2e.mjs
+        env: { SHOTS: shots, SHOW: '1', ONLY: '${{ inputs.only }}' }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: shots, path: shots, if-no-files-found: ignore }

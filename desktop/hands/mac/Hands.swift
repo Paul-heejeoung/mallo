@@ -1,0 +1,593 @@
+// 맥에서 다른 프로그램의 화면을 읽고 누르는 손. 두뇌가 부를 때만 화면을 보고, 읽은 것은 메모리에만 둔다.
+// 한 줄에 부탁 하나, 한 줄에 답 하나. 약속은 desktop/hands/README.md에 있고, 윈도우판(win/Hands.cs)과 똑같이 답한다.
+import Carbon.HIToolbox
+import Cocoa
+import ScreenCaptureKit
+import Vision
+
+typealias Obj = [String: Any]
+struct Oops: Error { let why: String; init(_ why: String) { self.why = why } }
+let CHANGED = "화면이 바뀌었습니다. 화면을 다시 읽으세요.", SILENT = "프로그램이 대답하지 않습니다.", LOCKED = "컴퓨터 화면이 잠겨 있습니다."
+
+@_silgen_name("_AXUIElementGetWindow") func axWindowNumber(_ e: AXUIElement, _ n: UnsafeMutablePointer<CGWindowID>) -> AXError
+func number(_ e: AXUIElement) -> CGWindowID { var n: CGWindowID = 0; return axWindowNumber(e, &n) == .success ? n : 0 }
+func pause(_ s: Double) { Thread.sleep(forTimeInterval: s) }
+
+/// 눈에 보이지 않는 글자를 빼고 빈칸을 하나로 줄인다
+func clean(_ s: String?) -> String {
+    guard let s, !s.isEmpty else { return "" }
+    var out = "", gap = false
+    for c in s.unicodeScalars {
+        if c.properties.isWhitespace { gap = true; continue }
+        switch c.value { case 0x200B...0x200F, 0x202A...0x202E, 0x2060...0x2064, 0xFEFF, 0xFFFC, 0xAD: continue; case 0xE000...0xF8FF, 0xF0000...0x10FFFF: gap = true; continue; default: break }
+        if c.value < 32 { gap = true; continue }
+        if gap && !out.isEmpty { out += " " }; gap = false; out.unicodeScalars.append(c)
+    }
+    return out
+}
+
+// ── 화면 요소 하나 ──
+/// 한 번 물을 때마다 저쪽 프로그램에 다녀와야 해서, 쓸 것을 한꺼번에 받는다
+struct Node {
+    let e: AXUIElement
+    private let got: [String: AnyObject]
+    static var stalls = 0
+    private static let names = ["AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXEnabled", "AXFocused", "AXSelected", "AXPosition", "AXSize", "AXChildren", "AXPlaceholderValue", "AXHelp", "AXIdentifier", "AXTitleUIElement", "AXRoleDescription", "AXExpanded", "AXVisibleRows", "AXRows", "AXValueDescription", "AXMenuItemMarkChar", "AXVerticalScrollBar", "AXHorizontalScrollBar", "AXMaxValue"]
+
+    init?(_ e: AXUIElement) throws {
+        var out: CFArray?
+        let r = AXUIElementCopyMultipleAttributeValues(e, Node.names as CFArray, AXCopyMultipleAttributeOptions(), &out)
+        if r == .cannotComplete { Node.stalls += 1; if Node.stalls > 1 { throw Oops(SILENT) } }
+        guard r == .success, let l = out as? [AnyObject] else { return nil }
+        var d: [String: AnyObject] = [:]
+        for (k, v) in zip(Node.names, l) where !(v is NSNull) { if CFGetTypeID(v) == AXValueGetTypeID(), AXValueGetType(v as! AXValue) == .axError { continue }; d[k] = v }
+        self.e = e; got = d
+    }
+    func str(_ k: String) -> String { let v = got[k]; return (v as? String) ?? (v as? NSAttributedString)?.string ?? "" }
+    func num(_ k: String) -> Double? { (got[k] as? NSNumber)?.doubleValue }
+    func one(_ k: String) -> AXUIElement? { guard let v = got[k], CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }; return (v as! AXUIElement) }
+    func all(_ k: String) -> [AXUIElement] { (got[k] as? [AnyObject])?.filter { CFGetTypeID($0) == AXUIElementGetTypeID() }.map { $0 as! AXUIElement } ?? [] }
+    var role: String { str("AXRole") }
+    var sub: String { str("AXSubrole") }
+    var kids: [AXUIElement] { all("AXChildren") }
+    var on: Bool { num("AXValue") == 1 }
+    var box: CGRect {
+        guard let p = got["AXPosition"], let s = got["AXSize"], CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return .zero }
+        var o = CGPoint.zero, z = CGSize.zero; AXValueGetValue(p as! AXValue, .cgPoint, &o); AXValueGetValue(s as! AXValue, .cgSize, &z); return CGRect(origin: o, size: z)
+    }
+    /// 저쪽이 붙여 둔 이름
+    var name: String {
+        for k in ["AXTitle", "AXDescription"] { let s = clean(str(k)); if !s.isEmpty { return s } }
+        if let t = one("AXTitleUIElement"), let m = try? Node(t) { let s = clean(m.str("AXValue")); return s.isEmpty ? clean(m.str("AXTitle")) : s }
+        return ""
+    }
+}
+func get(_ e: AXUIElement, _ k: String) -> AnyObject? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
+func child(_ e: AXUIElement, _ k: String) -> AXUIElement? { guard let v = get(e, k), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }; return (v as! AXUIElement) }
+@discardableResult func set(_ e: AXUIElement, _ k: String, _ v: AnyObject) -> Bool { AXUIElementSetAttributeValue(e, k as CFString, v) == .success }
+func actions(_ e: AXUIElement) -> [String] { var a: CFArray?; return AXUIElementCopyActionNames(e, &a) == .success ? (a as? [String]) ?? [] : [] }
+/// 누르면 대화 상자가 떠서 돌아오지 않는 버튼이 있다. 기다리다 말고 화면을 보면 된다
+func act(_ e: AXUIElement, _ a: String) -> Bool {
+    let done = DispatchSemaphore(value: 0); var r = AXError.success
+    Thread.detachNewThread { let x = AXUIElementPerformAction(e, a as CFString); r = x; done.signal() }
+    return done.wait(timeout: .now() + 1.5) == .timedOut || r == .success || r == .cannotComplete
+}
+
+// ── 어느 창을 보나 ──
+var skip: Set<pid_t> = []      // 말로 자신
+var lastApp: pid_t = 0         // 말로 바로 전에 쓰시던 프로그램. 전체 화면이던 창은 화면 목록에 안 나와서 따로 기억한다
+var only: pid_t = 0            // 시험할 때만. 이 프로그램의 창 말고는 보지 않는다
+/// 허락을 묻는 창처럼, 앞에 있는 프로그램과 상관없이 먼저 답해야 하는 창
+let ASKING: Set<String> = ["com.apple.UserNotificationCenter", "com.apple.SecurityAgent", "com.apple.coreservices.uiagent", "com.apple.accessibility.universalAccessAuthWarn", "com.apple.LocalAuthentication.UIAgent", "com.apple.CoreLocationAgent"]
+
+struct Win { let wid: CGWindowID, pid: pid_t, layer: Int, box: CGRect }
+/// 화면에 보이는 창들. 앞에서부터
+func shown() -> [Win] {
+    guard let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [Obj] else { return [] }
+    return l.compactMap { w in
+        guard let n = w[kCGWindowNumber as String] as? CGWindowID, let p = w[kCGWindowOwnerPID as String] as? pid_t, let y = w[kCGWindowLayer as String] as? Int, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b) else { return nil }
+        if skip.contains(p) || (w[kCGWindowAlpha as String] as? Double ?? 1) < 0.05 { return nil }
+        return Win(wid: n, pid: p, layer: y, box: r)
+    }
+}
+func locked() -> Bool { ((CGSessionCopyCurrentDictionary() as? Obj)?["CGSSessionScreenIsLocked"] as? Bool ?? false) }
+func app(_ pid: pid_t) -> NSRunningApplication? { NSRunningApplication(processIdentifier: pid) }
+func frontPid() -> pid_t {
+    if let a = child(AXUIElementCreateSystemWide(), "AXFocusedApplication") { var p: pid_t = 0; AXUIElementGetPid(a, &p); if p > 0 { return p } }
+    return NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+}
+/// 그 프로그램에서 지금 쓰시는 창. 창에 딸린 대화 상자가 떠 있으면 그것
+func window(_ pid: pid_t, _ wid: CGWindowID = 0) -> AXUIElement? {
+    let a = AXUIElementCreateApplication(pid)
+    let l = (get(a, "AXWindows") as? [AnyObject])?.map { $0 as! AXUIElement } ?? []
+    let some = wid > 0 ? l.first { number($0) == wid } : [child(a, "AXFocusedWindow"), child(a, "AXMainWindow"), l.first].compactMap { $0 }.first { get($0, "AXRole") as? String == "AXWindow" || get($0, "AXRole") as? String == "AXSheet" }
+    guard var w = some, get(w, "AXMinimized") as? Bool != true else { return nil }
+    while let s = (get(w, "AXChildren") as? [AnyObject])?.map({ $0 as! AXUIElement }).first(where: { get($0, "AXRole") as? String == "AXSheet" }) { w = s }
+    return w
+}
+func target() throws -> (pid: pid_t, win: AXUIElement)? {
+    if only > 0 { return window(only).map { (only, $0) } }
+    if locked() { throw Oops(LOCKED) }
+    if !AXIsProcessTrusted() { throw Oops("다른 프로그램의 화면을 보는 것이 아직 허락되지 않았습니다.") }
+    let l = shown()
+    if let q = l.first(where: { w in ASKING.contains(app(w.pid)?.bundleIdentifier ?? "") }), let w = window(q.pid) { return (q.pid, w) }
+    let f = frontPid(), pid = skip.contains(f) || f == 0 ? lastApp : f
+    if pid > 0, app(pid)?.isTerminated == false, let w = window(pid) { return (pid, w) }
+    for x in l where x.layer >= 0 && x.layer < 25 && x.box.width > 60 && x.box.height > 40 && app(x.pid)?.activationPolicy == .regular { if let w = window(x.pid, x.wid) { return (x.pid, w) } }
+    return nil
+}
+/// 그 창을 정말 앞으로 가져왔는지까지 본다. 글쇠가 엉뚱한 곳에 들어가면 안 된다
+@discardableResult func bring(_ pid: pid_t, _ win: AXUIElement?) -> Bool {
+    if let win { set(win, "AXMinimized", false as CFBoolean); AXUIElementPerformAction(win, "AXRaise" as CFString); set(win, "AXMain", true as CFBoolean) }
+    for i in 0..<12 {
+        if frontPid() == pid { return true }
+        if i % 4 == 0 { set(AXUIElementCreateApplication(pid), "AXFrontmost", true as CFBoolean); app(pid)?.activate(options: [.activateIgnoringOtherApps]) }
+        pause(0.1)
+    }
+    return frontPid() == pid
+}
+
+// ── 화면 읽기 ──
+let CONTROL = ["AXButton": "버튼", "AXMenuButton": "버튼", "AXPopUpButton": "선택 상자", "AXCheckBox": "체크", "AXRadioButton": "라디오", "AXLink": "링크", "AXTextField": "입력칸", "AXTextArea": "입력칸", "AXComboBox": "입력칸", "AXSlider": "입력칸", "AXDateField": "입력칸", "AXTimeField": "입력칸", "AXDateTimeArea": "입력칸", "AXDisclosureTriangle": "버튼", "AXColorWell": "버튼", "AXSwitch": "스위치", "AXTab": "탭", "AXDockItem": "버튼"]
+let NAMED = ["AXCloseButton": "닫기", "AXMinimizeButton": "최소화", "AXZoomButton": "창 크기 바꾸기", "AXFullScreenButton": "전체 화면", "AXToolbarButton": "도구 막대", "AXIncrementArrow": "올리기", "AXDecrementArrow": "내리기", "AXIncrementPage": "올리기", "AXDecrementPage": "내리기", "AXSearchField": "검색"]
+let INLINE: Set<String> = ["AXStrongStyleGroup", "AXEmphasisStyleGroup", "AXCodeStyleGroup", "AXMarkStyleGroup", "AXDeleteStyleGroup", "AXInsertStyleGroup", "AXSubscriptStyleGroup", "AXSuperscriptStyleGroup", "AXTimeGroup"]
+let IGNORE: Set<String> = ["AXScrollBar", "AXSplitter", "AXGrowArea", "AXRuler", "AXRulerMarker", "AXMatte", "AXValueIndicator", "AXHandle", "AXColumn", "AXLevelIndicator", "AXRelevanceIndicator"]
+
+final class Screen {
+    let pid: pid_t, win: AXUIElement, wid: CGWindowID, box: CGRect, window: String
+    private(set) var items: [Obj] = [], nodes: [AXUIElement?] = [nil], spots: [Int: CGPoint] = [:]
+    private(set) var more = false, secret = false, empty = false // empty: 인터넷 화면이 있는데 속이 비어 있다
+    private var chars = 0, line = "", lineHead = false, lineAt: AXUIElement?
+    private let stop = Date().addingTimeInterval(5)
+    private struct At { var clip: CGRect, bar = false, web = false, head = false, scrolls = false }
+
+    init(_ pid: pid_t, _ win: AXUIElement) throws {
+        guard let n = try Node(win) else { throw Oops(CHANGED) }
+        self.pid = pid; self.win = win; wid = number(win); box = n.box; window = n.name
+    }
+    var json: Obj { let a = app(pid); var o: Obj = ["title": a?.localizedName ?? "", "app": a?.bundleIdentifier ?? "", "window": window, "wid": Int(wid), "items": items, "more": more]; if spots.count > 0 || seen { o["seen"] = true }; return o }
+    var seen = false
+    func role(_ id: Int) -> String { id > 0 && id <= items.count ? items[id - 1]["role"] as? String ?? "" : "" }
+
+    func read() throws {
+        if let m = menu() { try walk(m, At(clip: .infinite)); flush(At(clip: .infinite)); return }
+        guard let n = try Node(win) else { throw Oops(CHANGED) }
+        let at = At(clip: box.width > 1 ? box : .infinite)
+        // 창 위에 떠 있는 작은 상자(풍선, 고르는 목록)가 먼저다
+        let kids = n.kids, over = kids.filter { get($0, "AXRole") as? String == "AXPopover" }
+        for k in over + kids.filter({ k in !over.contains { CFEqual($0, k) } }) { try walk(k, over.contains { CFEqual($0, k) } ? At(clip: .infinite) : at) }
+        flush(at)
+        if n.role == "AXWindow", let b = child(AXUIElementCreateApplication(pid), "AXMenuBar"), let m = try Node(b) { for k in m.kids.dropFirst() { if let x = try Node(k), !x.name.isEmpty { put(k, "메뉴", x.name, At(clip: .infinite, bar: true), ["tap": true]) } } }
+    }
+    /// 열려 있는 메뉴
+    private func menu() -> AXUIElement? {
+        guard let w = shown().first(where: { $0.pid == pid && $0.layer == 101 }) else { return nil }
+        var e: AXUIElement?; AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(w.box.midX), Float(w.box.midY), &e)
+        for _ in 0..<6 { guard let x = e else { return nil }; if get(x, "AXRole") as? String == "AXMenu" { return x }; e = child(x, "AXParent") }
+        return nil
+    }
+    /// 메뉴 줄의 메뉴는 열지 않고도 속을 읽을 수 있다
+    func readMenu(_ e: AXUIElement) throws -> Bool {
+        guard let m = try Node(e)?.kids.first, get(m, "AXRole") as? String == "AXMenu" else { return false }
+        try walk(m, At(clip: .infinite)); return !items.isEmpty
+    }
+
+    @discardableResult private func put(_ e: AXUIElement?, _ role: String, _ label: String, _ at: At, _ add: Obj = [:]) -> Int {
+        let id = nodes.count; var o: Obj = ["id": id, "role": role, "label": String(label.prefix(role == "글" ? 500 : 180))]; if at.bar { o["bar"] = true }
+        nodes.append(e); items.append(o.merging(add) { $1 }); chars += label.count + 8; return id
+    }
+    private func say(_ s: String, _ e: AXUIElement, _ at: At) { if clean(s).isEmpty { return }; if line.isEmpty { lineAt = e; lineHead = at.head }; line += " " + s }
+    private func flush(_ at: At) {
+        let s = clean(line); line = ""
+        if !s.isEmpty, items.last?["label"] as? String != s { put(lineAt, lineHead ? "제목" : "글", s, at) } // 바로 앞 버튼 이름의 되풀이는 뺀다
+    }
+    private func spot(_ r: CGRect) -> Obj { box.width < 1 ? [:] : ["x": max(0, min(100, Int((r.midX - box.minX) * 100 / box.width))), "y": max(0, min(100, Int((r.midY - box.minY) * 100 / box.height)))] }
+
+    private func walk(_ e: AXUIElement, _ from: At, _ depth: Int = 0) throws {
+        guard items.count < 260, chars < 9000, Date() < stop else { more = true; return }
+        guard depth < 90, let n = try Node(e), !IGNORE.contains(n.role) else { return }
+        var at = from; let r = n.box
+        if r.width > 1, r.height > 1 {
+            let v = r.intersection(at.clip)
+            if v.isNull || v.width < 2 || v.height < 2 { if at.scrolls && (r.minY >= at.clip.maxY - 2 || r.minX >= at.clip.maxX - 2) { more = true }; return }
+            if ["AXScrollArea", "AXWebArea", "AXTable", "AXOutline", "AXList", "AXBrowser"].contains(n.role) { at.clip = v; at.scrolls = true }
+        }
+        if n.sub == "AXSecureTextField" { secret = true }
+        if let k = CONTROL[n.role] { flush(at); try control(n, k, at); return }
+        switch n.role {
+        case "AXStaticText": say(n.str("AXValue").isEmpty ? n.name : n.str("AXValue"), e, at); if !at.web { flush(at) }; return
+        case "AXHeading": flush(at); at.head = true; if n.kids.isEmpty { say(n.name, e, at) } else { for k in n.kids { try walk(k, at, depth + 1) } }; flush(at); return
+        case "AXMenuItem": try menuItem(n, at); return
+        case "AXRow" where !at.web: flush(at); try row(n, at); return
+        case "AXImage":
+            if at.web || !n.name.isEmpty, actions(e).contains("AXPress") { flush(at); try control(n, "버튼", at) } else if n.name.count > 1 { say(n.name, e, at); if !at.web { flush(at) } }
+            return
+        case "AXProgressIndicator", "AXBusyIndicator":
+            flush(at); if let v = n.num("AXValue") { let m = n.num("AXMaxValue") ?? 1; put(e, "글", clean("\(n.name) 진행 \(Int(v * 100 / max(m, 0.0001)))퍼센트"), at) }; return
+        case "AXIncrementor" where n.kids.isEmpty: flush(at); try control(n, "입력칸", at); return
+        case "AXToolbar", "AXMenuBar": at.bar = true
+        case "AXWebArea": at.web = true; at.bar = false; if n.kids.isEmpty { empty = true }
+        case "AXScrollArea": if n.one("AXVerticalScrollBar") != nil || n.one("AXHorizontalScrollBar") != nil { flush(at); put(e, "목록", "", at) }
+        case "AXGroup", "AXUnknown", "AXCell", "AXLayoutItem", "AXGenericElement":
+            // 이름표 없이 누를 수 있게만 만든 상자. 안에 진짜 버튼이 있으면 그 버튼이 따로 나온다
+            if n.kids.count < 9, actions(e).contains("AXPress"), try !inner(n, 0) { flush(at); try control(n, "버튼", at); return }
+        default: break
+        }
+        let rows = n.all("AXVisibleRows"), kids = rows.isEmpty ? n.kids : rows
+        if !rows.isEmpty, let l = n.all("AXRows").last, let s = rows.last, !CFEqual(l, s) { more = true }
+        let block = !INLINE.contains(n.sub)
+        if block { flush(at) }
+        for k in kids { try walk(k, at, depth + 1) }
+        if block { flush(at) }
+    }
+    private func inner(_ n: Node, _ depth: Int) throws -> Bool {
+        if depth > 5 { return false }
+        for k in n.kids { if let c = try Node(k), try CONTROL[c.role] != nil || inner(c, depth + 1) { return true } }
+        return false
+    }
+    /// 이름이 없으면 안에 든 글로
+    private func inside(_ n: Node, _ depth: Int = 0) throws -> String {
+        var out: [String] = []
+        for k in n.kids.prefix(20) where depth < 8 && out.joined().count < 160 {
+            guard let c = try Node(k), CONTROL[c.role] == nil, !IGNORE.contains(c.role) else { continue }
+            let s = c.role == "AXStaticText" ? clean(c.str("AXValue").isEmpty ? c.name : c.str("AXValue")) : c.kids.isEmpty ? c.name : try inside(c, depth + 1); if !s.isEmpty, out.last != s { out.append(s) }
+        }
+        return out.joined(separator: ", ")
+    }
+
+    private func control(_ n: Node, _ kind: String, _ from: At) throws {
+        var o: Obj = ["tap": true], kind = kind, at = from, name = n.name; let v = clean(n.str("AXValue"))
+        if n.sub == "AXSwitch" || n.sub == "AXToggle" { kind = "스위치" }
+        if n.sub == "AXTabButton" || kind == "탭" { kind = "탭"; at.bar = true }
+        if ["체크", "라디오", "스위치", "탭"].contains(kind) { o["checked"] = n.on || n.num("AXValue") == nil && n.num("AXSelected") == 1 }
+        if n.num("AXEnabled") == 0 { o["disabled"] = true }
+        if n.num("AXFocused") == 1 { o["focus"] = true }
+        if n.role == "AXDisclosureTriangle" { o["open"] = n.on } else if let x = n.num("AXExpanded"), kind == "버튼" || kind == "링크" { o["open"] = x == 1 }
+        if kind == "선택 상자" { let s = v.isEmpty ? clean(n.str("AXTitle")) : v; if s == name { name = clean(n.str("AXDescription")) }; if name.isEmpty, let t = n.one("AXTitleUIElement"), let m = try Node(t) { name = clean(m.str("AXValue")) }; if !s.isEmpty { o["value"] = s } }
+        if kind == "입력칸" {
+            if name.isEmpty { name = clean(n.str("AXPlaceholderValue")) }
+            if n.sub == "AXSecureTextField" { o["password"] = true; if name.isEmpty { name = "비밀번호" } }
+            else if n.role == "AXSlider" || n.role == "AXIncrementor" { let d = clean(n.str("AXValueDescription")); o["value"] = d.isEmpty ? n.num("AXValue").map { String(format: "%g", ($0 * 100).rounded() / 100) } ?? v : d }
+            else if n.role != "AXTextArea", !v.isEmpty { o["value"] = String(v.prefix(200)) }
+        }
+        if name.isEmpty { name = kind == "입력칸" ? "" : try inside(n) }
+        if name.isEmpty { name = NAMED[n.sub] ?? "" }
+        if name.isEmpty { name = clean(n.str("AXHelp")) }
+        if name.isEmpty { let i = n.str("AXIdentifier"); if !i.isEmpty, !i.hasPrefix("_NS:") { o["hint"] = String(i.prefix(80)) }; if kind != "입력칸" { o.merge(spot(n.box)) { $1 } } }
+        if ["AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton"].contains(n.sub) { at.bar = true }
+        put(n.e, kind, name, at, o)
+        if n.role == "AXTextArea" { for p in written(n) { put(n.e, "글", p, at) } }
+        // 버튼 안에 또 누를 것이 있을 때가 있다(탭의 닫기 버튼)
+        if kind == "탭" || kind == "링크" || n.role == "AXGroup" { for k in n.kids.prefix(12) { if let c = try Node(k), let x = CONTROL[c.role] { try control(c, x, at) } } }
+    }
+    /// 여러 줄 칸에서 지금 보이는 글. 문단마다
+    private func written(_ n: Node) -> [String] {
+        var s = n.str("AXValue"), r = CFRange()
+        if let v = get(n.e, "AXVisibleCharacterRange"), CFGetTypeID(v) == AXValueGetTypeID(), AXValueGetValue(v as! AXValue, .cfRange, &r), r.length > 0 {
+            var t: CFTypeRef?; if AXUIElementCopyParameterizedAttributeValue(n.e, "AXStringForRange" as CFString, v, &t) == .success, let x = t as? String { if r.location + r.length < (s as NSString).length { more = true }; s = x }
+        }
+        var left = 3000, out: [String] = []
+        for p in s.components(separatedBy: .newlines) { let c = clean(p); if c.isEmpty { continue }; if left <= 0 { more = true; break }; out.append(String(c.prefix(500))); left -= c.count }
+        return out
+    }
+    private func menuItem(_ n: Node, _ at: At) throws {
+        if n.name.isEmpty { return } // 칸을 나누는 줄
+        var o: Obj = ["tap": true]; if n.num("AXEnabled") == 0 { o["disabled"] = true }; if !n.str("AXMenuItemMarkChar").isEmpty { o["checked"] = true }
+        put(n.e, n.kids.isEmpty ? "선택지" : "메뉴", n.name, at, o)
+    }
+    /// 목록의 한 줄. 칸마다 있는 글을 이름으로 합치고, 따로 누를 수 있는 것은 그 뒤에 붙인다
+    private func row(_ n: Node, _ at: At) throws {
+        var words: [String] = [], pics: [String] = [], own: [(Node, String)] = [], open: Bool?
+        func dig(_ e: AXUIElement, _ depth: Int) throws {
+            guard depth < 9, let c = try Node(e), !IGNORE.contains(c.role) else { return }
+            if c.sub == "AXSecureTextField" { secret = true; own.append((c, "입력칸")); return }
+            switch c.role {
+            case "AXStaticText", "AXTextField": let s = clean(c.str("AXValue").isEmpty ? c.name : c.str("AXValue")); if !s.isEmpty, words.last != s { words.append(s) }
+            case "AXDisclosureTriangle": open = c.on
+            case "AXImage": if !c.name.isEmpty { pics.append(c.name) }
+            default: if let k = CONTROL[c.role] { own.append((c, k)) } else { if c.kids.isEmpty, !c.name.isEmpty { words.append(c.name) }; for k in c.kids { try dig(k, depth + 1) } }
+            }
+        }
+        for k in n.kids { try dig(k, 0) }
+        var o: Obj = ["tap": true]; if n.num("AXSelected") == 1 { o["checked"] = true }; if let open { o["open"] = open }
+        let name = (words.isEmpty ? pics : words).joined(separator: ", ")
+        if name.isEmpty { if own.count == 1 { try control(own[0].0, own[0].1, at); return }; if n.name.isEmpty { for (c, k) in own { try control(c, k, at) }; return } }
+        put(n.e, "항목", name.isEmpty ? n.name : name, at, o)
+        for (c, k) in own { try control(c, k, at) }
+    }
+
+    /// 그림으로만 된 화면: 찍어서 이 컴퓨터 안에서 글자를 읽고, 그 자리를 누를 수 있게 한다
+    func see(_ img: CGImage) throws {
+        seen = true
+        var known: [CGRect] = [] // 이미 이름으로 읽은 자리의 글자는 되풀이하지 않는다
+        for i in items where !((i["label"] as? String) ?? "").isEmpty && i["role"] as? String != "목록" { if let e = nodes[i["id"] as! Int], let n = try Node(e) { known.append(n.box) } }
+        for (t, q) in try letters(img) {
+            let r = CGRect(x: box.minX + q.minX * box.width, y: box.minY + q.minY * box.height, width: q.width * box.width, height: q.height * box.height), c = CGPoint(x: r.midX, y: r.midY), s = clean(t)
+            if s.isEmpty || known.contains(where: { $0.insetBy(dx: -2, dy: -2).contains(c) && $0.width * $0.height < box.width * box.height / 3 }) { continue }
+            let id = put(nil, "이미지 글자", s, At(clip: .infinite), ["tap": true].merging(spot(r)) { $1 }); spots[id] = c
+        }
+    }
+    /// 비밀번호 칸이 있는 창은 찍지 않는다. 읽기는 260개에서 멈추니 끝까지 따로 본다
+    func hasSecret() throws -> Bool {
+        if secret { return true }
+        let end = Date().addingTimeInterval(2.5); var q = [win], i = 0
+        while i < q.count { if Date() > end { return true }; if let n = try Node(q[i]) { if n.sub == "AXSecureTextField" { return true }; let v = n.all("AXVisibleRows"); q += v.isEmpty ? n.kids : v }; i += 1 }
+        return false
+    }
+    /// 창 안에서 가장 큰 그림
+    func biggest() throws -> CGRect? {
+        var best = CGRect.zero, q = [win], i = 0; let end = Date().addingTimeInterval(2)
+        while i < q.count, Date() < end {
+            if let n = try Node(q[i]) { let r = n.box.intersection(box); if n.role == "AXImage", r.width >= box.width / 6, r.height >= box.height / 12, r.width * r.height < box.width * box.height * 0.9, r.width * r.height > best.width * best.height { best = r }; q += n.kids }
+            i += 1
+        }
+        return best.isEmpty ? nil : best
+    }
+}
+
+// ── 찍기와 글자 읽기 ──
+func shot(_ s: Screen) throws -> CGImage {
+    if locked() { throw Oops(LOCKED) }
+    guard CGPreflightScreenCaptureAccess() else { throw Oops("화면 그림을 보는 것이 아직 허락되지 않았습니다.") }
+    var img: CGImage?
+    if #available(macOS 14, *) {
+        let done = DispatchSemaphore(value: 0)
+        Task {
+            if let w = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false).windows.first(where: { $0.windowID == s.wid }) {
+                let c = SCStreamConfiguration(), k = NSScreen.main?.backingScaleFactor ?? 2; c.width = Int(w.frame.width * k); c.height = Int(w.frame.height * k); c.showsCursor = false; c.ignoreShadowsSingleWindow = true
+                img = try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: w), configuration: c)
+            }
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 4)
+    } else if let f = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") {
+        typealias F = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        img = unsafeBitCast(f, to: F.self)(.null, 1 << 3, s.wid, 1)?.takeRetainedValue()
+    }
+    guard let img else { throw Oops("화면을 찍지 못했습니다.") }
+    return img
+}
+/// 이 컴퓨터 안에서만 읽는다. 자리는 0에서 1까지, 위에서부터
+func letters(_ img: CGImage) throws -> [(String, CGRect)] {
+    let r = VNRecognizeTextRequest(); r.recognitionLevel = .accurate; r.usesLanguageCorrection = true; r.recognitionLanguages = ["ko-KR", "en-US"].filter { korean() || $0 != "ko-KR" }
+    try VNImageRequestHandler(cgImage: img).perform([r])
+    return (r.results ?? []).compactMap { o in o.topCandidates(1).first.map { ($0.string, CGRect(x: o.boundingBox.minX, y: 1 - o.boundingBox.maxY, width: o.boundingBox.width, height: o.boundingBox.height)) } }
+}
+func korean() -> Bool { (try? VNRecognizeTextRequest().supportedRecognitionLanguages().contains("ko-KR")) ?? false }
+func jpeg(_ img: CGImage, _ part: CGRect? = nil) throws -> String {
+    let src = part.flatMap { img.cropping(to: $0) } ?? img, k = min(1, 1280 / Double(max(src.width, src.height))), w = max(1, Int(Double(src.width) * k)), h = max(1, Int(Double(src.height) * k))
+    guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw Oops("화면을 찍지 못했습니다.") }
+    c.setFillColor(.white); c.fill(CGRect(x: 0, y: 0, width: w, height: h)); c.interpolationQuality = .high; c.draw(src, in: CGRect(x: 0, y: 0, width: w, height: h))
+    guard let out = c.makeImage(), let d = NSBitmapImageRep(cgImage: out).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { throw Oops("화면을 찍지 못했습니다.") }
+    return d.base64EncodedString()
+}
+
+// ── 누르기와 쓰기 ──
+var cur: Screen?
+func look(_ s: Screen? = nil) throws -> Screen {
+    Node.stalls = 0
+    guard let t = try s.map({ ($0.pid, $0.win) }) ?? target().map({ ($0.pid, $0.win) }) else { throw None() }
+    let a = AXUIElementCreateApplication(t.0); set(a, "AXManualAccessibility", true as CFBoolean) // 일렉트론으로 만든 프로그램은 이 말을 들어야 속을 보여 준다
+    var out = try Screen(t.0, t.1); try out.read()
+    // 크롬과 엣지는 화면 낭독기가 있다고 알려야 속을 보여 준다. 그려질 때까지 기다린다
+    for i in 0..<8 where out.empty || out.items.isEmpty { if out.empty, i == 0 { set(a, "AXEnhancedUserInterface", true as CFBoolean) }; if out.items.isEmpty && i > 3 { break }; pause(0.4); out = try Screen(t.0, t.1); try out.read() }
+    return out
+}
+struct None: Error {}
+func none() -> Obj { ["title": "바탕 화면", "app": "", "window": "", "items": [Obj](), "more": false, "none": true] }
+
+/// 행동한 뒤의 화면. 두 번 읽어 같을 때까지, 길어도 2.5초
+func after() throws -> Screen {
+    pause(0.3); let end = Date().addingTimeInterval(2.2); var a = try? look()
+    while Date() < end { pause(0.35); let b = try look(); if let a, same(a, b) { return b }; a = b }
+    return try a ?? look()
+}
+func same(_ a: Screen, _ b: Screen) -> Bool { a.wid == b.wid && a.items.count == b.items.count && zip(a.items, b.items).allSatisfy { $0["label"] as? String == $1["label"] as? String && $0["value"] as? String == $1["value"] as? String && $0["checked"] as? Bool == $1["checked"] as? Bool } }
+
+func node(_ id: Int) throws -> (Screen, Node) {
+    guard let s = cur, id > 0, id < s.nodes.count, let e = s.nodes[id], let n = try Node(e), !n.role.isEmpty else { throw Oops(CHANGED) }
+    return (s, n)
+}
+func tap(_ id: Int) throws -> Screen {
+    if let s = cur, let p = s.spots[id] { try click(p, s); pause(0.4); return try see() }
+    let (s, n) = try node(id), kind = s.role(id)
+    if n.num("AXEnabled") == 0 { throw Oops("지금은 누를 수 없는 버튼입니다.") }
+    if n.role == "AXMenuBarItem" || n.role == "AXMenuItem" && !n.kids.isEmpty { let m = try Screen(s.pid, s.win); if try m.readMenu(n.e) { return m } }
+    if kind == "항목" { try open(n, s); return try after() }
+    if kind == "입력칸", n.role != "AXSlider" { if !set(n.e, "AXFocused", true as CFBoolean) { try click(CGPoint(x: n.box.midX, y: n.box.midY), s) }; return try after() }
+    // 이름표에 가려 진짜 누를 것이 위에 있을 때가 있다
+    var e: AXUIElement? = n.e
+    for _ in 0..<5 { guard let x = e else { break }; if let a = ["AXPress", "AXPick"].first(where: actions(x).contains), act(x, a) { return try after() }; e = child(x, "AXParent"); if let y = e, get(y, "AXRole") as? String == "AXWindow" { break } }
+    if n.box.width < 1 { throw Oops("누르지 못했습니다.") }
+    try click(CGPoint(x: n.box.midX, y: n.box.midY), s); return try after()
+}
+/// 목록의 한 줄을 연다. 여는 법을 알려 주는 것이 없으면 고르고, 이미 골라 둔 것이면 두 번 누른다
+func open(_ n: Node, _ s: Screen) throws {
+    var q = [n.e], i = 0
+    while i < q.count, i < 40 { let a = actions(q[i]); if a.contains("AXOpen"), act(q[i], "AXOpen") { return }; q += (try Node(q[i]))?.kids ?? []; i += 1 }
+    if n.num("AXSelected") != 1, set(n.e, "AXSelected", true as CFBoolean) { return }
+    if actions(n.e).contains("AXPress"), act(n.e, "AXPress") { return }
+    try click(CGPoint(x: n.box.midX, y: n.box.midY), s, 2)
+}
+/// 진짜 마우스로 누른다. 누를 자리가 다른 창에 가려 있으면 누르지 않는다
+func click(_ p: CGPoint, _ s: Screen, _ times: Int = 1) throws {
+    if locked() { throw Oops(LOCKED) }
+    guard bring(s.pid, s.win) else { throw Oops("그 창을 앞으로 가져오지 못해서 누르지 않았습니다.") }
+    pause(0.15)
+    if let top = shown0(p), top != s.pid { throw Oops("그 자리가 다른 창에 가려 있어서 누르지 않았습니다.") }
+    let was = CGEvent(source: nil)?.location
+    for i in 1...times { for t in [CGEventType.leftMouseDown, .leftMouseUp] { let e = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left); e?.setIntegerValueField(.mouseEventClickState, value: Int64(i)); e?.post(tap: .cghidEventTap); pause(0.05) } }
+    pause(0.1); if let was { CGWarpMouseCursorPosition(was) }
+}
+/// 그 자리의 맨 위 창이 누구 것인지. 말로의 창도 센다
+func shown0(_ p: CGPoint) -> pid_t? {
+    let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [Obj] ?? []
+    for w in l { if (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.05, let y = w[kCGWindowLayer as String] as? Int, y < 25 || y == 101, let b = w[kCGWindowBounds as String] as? NSDictionary, let r = CGRect(dictionaryRepresentation: b), r.contains(p) { return w[kCGWindowOwnerPID as String] as? pid_t } }
+    return nil
+}
+
+func type(_ id: Int, _ text: String, _ enter: Bool) throws -> Screen {
+    let (s, n) = try node(id)
+    if n.sub == "AXSecureTextField" { throw Oops("비밀번호 칸에는 쓰지 않습니다.") }
+    if n.num("AXEnabled") == 0 { throw Oops("지금은 쓸 수 없는 칸입니다.") }
+    if n.role == "AXPopUpButton" { try choose(n, text); return try after() }
+    guard s.role(id) == "입력칸" || n.role == "AXTextArea" else { throw Oops("쓸 수 있는 칸이 아닙니다. 먼저 눌러 보세요.") }
+    if n.role == "AXSlider" || n.role == "AXIncrementor" { guard let v = Double(text.filter { "0123456789.-".contains($0) }), set(n.e, "AXValue", v as NSNumber) else { throw Oops("숫자로 정하지 못했습니다.") }; return try after() }
+    set(n.e, "AXFocused", true as CFBoolean)
+    if !write(n, text) {
+        guard bring(s.pid, s.win), set(n.e, "AXFocused", true as CFBoolean) || get(n.e, "AXFocused") as? Bool == true else { throw Oops("쓰지 못했습니다.") }
+        if n.role != "AXTextArea" { try press("cmd+a") }
+        try keys(text)
+    }
+    if enter { guard bring(s.pid, s.win) else { throw Oops("썼지만 엔터는 누르지 못했습니다.") }; set(n.e, "AXFocused", true as CFBoolean); pause(0.1); try press("enter") }
+    return try after()
+}
+/// 접근성 길로 쓰고, 정말 들어갔는지 다시 읽어 본다. 여러 줄 칸은 있던 글을 두고 커서 자리에 넣는다
+func write(_ n: Node, _ text: String) -> Bool {
+    func now() -> String { (get(n.e, "AXValue") as? String) ?? "" }
+    func can(_ k: String) -> Bool { var b: DarwinBoolean = false; return AXUIElementIsAttributeSettable(n.e, k as CFString, &b) == .success && b.boolValue }
+    func took(_ want: String) -> Bool { for _ in 0..<5 { if now() == want { return true }; pause(0.08) }; return false }
+    if n.role != "AXTextArea" { return can("AXValue") && set(n.e, "AXValue", text as CFString) && took(text) }
+    let old = now() as NSString; var r = CFRange(location: old.length, length: 0)
+    if let v = get(n.e, "AXSelectedTextRange"), CFGetTypeID(v) == AXValueGetTypeID() { AXValueGetValue(v as! AXValue, .cfRange, &r) }
+    if r.location < 0 || r.location + r.length > old.length { r = CFRange(location: old.length, length: 0) }
+    let want = old.replacingCharacters(in: NSRange(location: r.location, length: r.length), with: text)
+    if can("AXSelectedText"), set(n.e, "AXSelectedText", text as CFString), took(want) { return true }
+    return now() == old as String && can("AXValue") && set(n.e, "AXValue", want as CFString) && took(want)
+}
+/// 고르는 상자: 열어서 같은 이름을 누른다
+func choose(_ n: Node, _ text: String) throws {
+    let want = clean(text); if clean(n.str("AXValue")) == want { return }
+    _ = act(n.e, "AXPress"); var l: [Node] = []
+    for _ in 0..<15 { pause(0.1); if let m = try Node(n.e)?.kids.first(where: { get($0, "AXRole") as? String == "AXMenu" }) { l = try Node(m)?.kids.compactMap { try Node($0) } ?? []; if !l.isEmpty { break } } }
+    if let x = l.first(where: { $0.name == want }) ?? l.first(where: { $0.name.contains(want) }) { _ = act(x.e, "AXPress"); return }
+    if let x = l.first { _ = act(x.e, "AXCancel") }
+    throw Oops(l.isEmpty ? "고를 목록이 열리지 않았습니다." : "그런 이름이 없습니다. 고를 수 있는 것: \(l.map(\.name).filter { !$0.isEmpty }.prefix(20).joined(separator: ", "))")
+}
+let KEYS: [String: Int] = ["enter": kVK_Return, "esc": kVK_Escape, "tab": kVK_Tab, "space": kVK_Space, "backspace": kVK_Delete, "delete": kVK_ForwardDelete, "up": kVK_UpArrow, "down": kVK_DownArrow, "left": kVK_LeftArrow, "right": kVK_RightArrow, "home": kVK_Home, "end": kVK_End, "pageup": kVK_PageUp, "pagedown": kVK_PageDown,
+    "f1": kVK_F1, "f2": kVK_F2, "f3": kVK_F3, "f4": kVK_F4, "f5": kVK_F5, "f6": kVK_F6, "f7": kVK_F7, "f8": kVK_F8, "f9": kVK_F9, "f10": kVK_F10, "f11": kVK_F11, "f12": kVK_F12,
+    "a": kVK_ANSI_A, "b": kVK_ANSI_B, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E, "f": kVK_ANSI_F, "g": kVK_ANSI_G, "h": kVK_ANSI_H, "i": kVK_ANSI_I, "j": kVK_ANSI_J, "k": kVK_ANSI_K, "l": kVK_ANSI_L, "m": kVK_ANSI_M, "n": kVK_ANSI_N, "o": kVK_ANSI_O, "p": kVK_ANSI_P, "q": kVK_ANSI_Q, "r": kVK_ANSI_R, "s": kVK_ANSI_S, "t": kVK_ANSI_T, "u": kVK_ANSI_U, "v": kVK_ANSI_V, "w": kVK_ANSI_W, "x": kVK_ANSI_X, "y": kVK_ANSI_Y, "z": kVK_ANSI_Z,
+    "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4, "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9, "+": kVK_ANSI_Equal, "=": kVK_ANSI_Equal, "-": kVK_ANSI_Minus, ",": kVK_ANSI_Comma, ".": kVK_ANSI_Period, "/": kVK_ANSI_Slash]
+/// 앞에 온 창에만 쓴다. 부르기 전에 bring으로 확인한다
+func press(_ combo: String) throws {
+    if locked() { throw Oops(LOCKED) }
+    var flags: CGEventFlags = [], code: Int?
+    for k in combo.lowercased().split(separator: "+").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+        switch k { case "cmd", "win", "command": flags.insert(.maskCommand); case "ctrl", "control": flags.insert(.maskControl); case "alt", "option": flags.insert(.maskAlternate); case "shift": flags.insert(.maskShift); default: code = KEYS[k == "return" ? "enter" : k == "escape" ? "esc" : k] }
+    }
+    guard let code else { throw Oops("모르는 글쇠입니다: \(combo)") }
+    for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: d); e?.flags = flags; e?.post(tap: .cghidEventTap); pause(0.03) }
+}
+/// 글쇠로 쓰기. 한글 입력기가 끼어들지 않게 잠깐 영문으로 바꾼다
+func keys(_ text: String) throws {
+    if locked() { throw Oops(LOCKED) }
+    var was: TISInputSource?
+    DispatchQueue.main.sync { was = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(); if let a = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue() { TISSelectInputSource(a) } }
+    pause(0.1)
+    for (i, l) in text.components(separatedBy: "\n").enumerated() {
+        if i > 0 { try press("enter") }
+        let u = Array(l.utf16); var at = 0
+        while at < u.count { var end = min(at + 18, u.count); if end < u.count, UTF16.isLeadSurrogate(u[end - 1]) { end -= 1 }; let part = Array(u[at..<end]); for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d); e?.flags = []; e?.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part); e?.post(tap: .cghidEventTap) }; pause(0.03); at = end }
+    }
+    pause(0.15); DispatchQueue.main.sync { if let was { TISSelectInputSource(was) } }
+}
+func scroll(_ dir: String, _ on: Int?) throws -> Screen {
+    guard let s = cur else { throw Oops(CHANGED) }
+    var area: Node?
+    if let on { area = try node(on).1 } else { for i in s.items where i["role"] as? String == "목록" { if let e = s.nodes[i["id"] as! Int], let n = try Node(e), n.box.width * n.box.height > (area?.box.width ?? 0) * (area?.box.height ?? 0) { area = n } } }
+    let up = dir == "up" || dir == "left", side = dir == "left" || dir == "right"
+    if let a = area {
+        let name = side ? (up ? "AXScrollLeftByPage" : "AXScrollRightByPage") : (up ? "AXScrollUpByPage" : "AXScrollDownByPage")
+        if actions(a.e).contains(name), act(a.e, name) { return try after() }
+        if let b = a.one(side ? "AXHorizontalScrollBar" : "AXVerticalScrollBar"), let v = (get(b, "AXValue") as? NSNumber)?.doubleValue {
+            // 막대의 크기로 한 쪽이 얼마인지 안다
+            let bar = try Node(b), thumb = try bar?.kids.compactMap { try Node($0) }.first { $0.role == "AXValueIndicator" }, k = thumb.map { side ? $0.box.width / max(1, bar!.box.width - $0.box.width) : $0.box.height / max(1, bar!.box.height - $0.box.height) } ?? 0.2
+            if set(b, "AXValue", max(0, min(1, v + (up ? -k : k) * 0.9)) as NSNumber) { return try after() }
+        }
+    }
+    let r = (area?.box ?? s.box).intersection(s.box); if locked() { throw Oops(LOCKED) }
+    guard bring(s.pid, s.win) else { throw Oops("그 창을 앞으로 가져오지 못했습니다.") }
+    let was = CGEvent(source: nil)?.location, step = Int32((side ? r.width : r.height) * 0.8) * (up ? 1 : -1)
+    CGWarpMouseCursorPosition(CGPoint(x: r.midX, y: r.midY)); pause(0.05)
+    CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: side ? 0 : step, wheel2: side ? step : 0, wheel3: 0)?.post(tap: .cghidEventTap)
+    pause(0.3); if let was { CGWarpMouseCursorPosition(was) }
+    return try after()
+}
+func see() throws -> Screen { let s = try look(); try s.see(shot(s)); return s }
+
+// ── 부탁 하나를 해낸다 ──
+func run(_ q: Obj) throws -> Any {
+    func show(_ s: Screen) -> Obj { cur = s; return s.json }
+    let id = q["id_"] as? Int ?? q["on"] as? Int
+    switch q["do"] as? String ?? "" {
+    case "ready": return ["on": AXIsProcessTrusted(), "see": CGPreflightScreenCaptureAccess(), "ocr": korean()]
+    case "ask":
+        if q["what"] as? String == "see" { CGRequestScreenCaptureAccess(); NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!) }
+        else { AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary); NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!) }
+        return NSNull()
+    case "skip": skip = Set((q["pids"] as? [Int] ?? []).map { pid_t($0) }); return true
+    case "front":
+        guard let t = try target() else { return none() }
+        let s = try Screen(t.pid, t.win); var o = s.json; o["items"] = nil; o["more"] = nil; return o
+    case "windows":
+        if locked() { throw Oops(LOCKED) }
+        let front = try target().map { number($0.win) } ?? 0
+        return shown().filter { $0.layer == 0 && $0.box.width > 60 && $0.box.height > 40 && app($0.pid)?.activationPolicy == .regular }.compactMap { w -> Obj? in guard let e = window(w.pid, w.wid) else { return nil }; let a = app(w.pid); return ["wid": Int(w.wid), "title": a?.localizedName ?? "", "app": a?.bundleIdentifier ?? "", "window": clean(get(e, "AXTitle") as? String), "front": w.wid == front] }
+    case "go":
+        guard let w = shown().first(where: { Int($0.wid) == q["wid"] as? Int }), let e = window(w.pid, w.wid) else { throw Oops("그 창이 없습니다.") }
+        guard bring(w.pid, e) else { throw Oops("그 창을 앞으로 가져오지 못했습니다.") }
+        lastApp = w.pid; return q["quiet"] as? Bool == true ? true : show(try after())
+    case "look": return show(try look())
+    case "tap": return show(try tap(id ?? 0))
+    case "type": return show(try type(id ?? 0, q["text"] as? String ?? "", q["enter"] as? Bool ?? false))
+    case "key":
+        guard let t = try target() else { throw Oops("글쇠를 받을 창이 없습니다.") }
+        guard bring(t.pid, t.win) else { throw Oops("그 창을 앞으로 가져오지 못했습니다.") }
+        try press(q["keys"] as? String ?? ""); return show(try after())
+    case "scroll": return show(try scroll(q["dir"] as? String ?? "down", id))
+    case "see": return show(try see())
+    case "picture":
+        let s = try look(); cur = s; var o = s.json; o["items"] = nil; o["more"] = nil
+        if try s.hasSecret() { o["password"] = true; return o }
+        let img = try shot(s); o["lines"] = try letters(img).map { ["t": $0.0, "x": $0.1.minX, "y": $0.1.minY, "w": $0.1.width, "h": $0.1.height] as Obj }; o["image"] = try jpeg(img); return o
+    case "photo":
+        let s = try look(); cur = s; var o = s.json; o["items"] = nil; o["more"] = nil
+        if try s.hasSecret() { o["password"] = true; return o }
+        let img = try shot(s), k = Double(img.width) / Double(max(1, s.box.width)), best = q["whole"] as? Bool == true ? nil : try s.biggest()
+        o["whole"] = best == nil; o["image"] = try jpeg(img, best.map { CGRect(x: ($0.minX - s.box.minX) * k, y: ($0.minY - s.box.minY) * k, width: $0.width * k, height: $0.height * k) }); return o
+    case "point":
+        guard let s = cur, let x = (q["x"] as? NSNumber)?.doubleValue, let y = (q["y"] as? NSNumber)?.doubleValue else { throw Oops(CHANGED) }
+        try click(CGPoint(x: s.box.minX + s.box.width * max(0, min(99.5, x)) / 100, y: s.box.minY + s.box.height * max(0, min(99.5, y)) / 100), s); pause(0.4); return show(try see())
+    case "raise": guard let p = q["pid"] as? Int else { return false }; return bring(pid_t(p), window(pid_t(p)))
+    default: throw Oops("모르는 부탁입니다.")
+    }
+}
+
+// ── 주고받기 ──
+setvbuf(stdout, nil, _IONBF, 0)
+AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1.5)
+let args = CommandLine.arguments
+if let i = args.firstIndex(of: "--skip"), i + 1 < args.count { skip = Set(args[i + 1].split(separator: ",").compactMap { pid_t($0) }) }
+if let i = args.firstIndex(of: "--only"), i + 1 < args.count { only = pid_t(args[i + 1]) ?? 0 }
+let out = NSLock()
+func reply(_ o: Obj) { guard var d = try? JSONSerialization.data(withJSONObject: o) else { return }; d.append(10); out.lock(); FileHandle.standardOutput.write(d); out.unlock() }
+Thread.detachNewThread {
+    while let l = readLine() {
+        guard var q = (try? JSONSerialization.jsonObject(with: Data(l.utf8))) as? Obj else { continue }
+        let n = q["id"] ?? NSNull(); q["id_"] = q["item"] // 부탁 번호와 항목 번호는 다르다
+        let done = DispatchSemaphore(value: 0); var a: Obj = ["id": n, "ok": false, "why": SILENT]
+        Thread.detachNewThread {
+            var r: Obj
+            do { r = ["id": n, "ok": true, "v": try run(q)] } catch let e as Oops { r = ["id": n, "ok": false, "why": e.why] } catch is None { r = ["id": n, "ok": true, "v": none()] } catch { r = ["id": n, "ok": false, "why": "화면을 읽지 못했습니다."] }
+            a = r; done.signal()
+        }
+        _ = done.wait(timeout: .now() + 8); reply(a)
+    }
+    exit(0)
+}
+NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { n in
+    if let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, !skip.contains(a.processIdentifier), a.activationPolicy == .regular { lastApp = a.processIdentifier }
+}
+if let a = NSWorkspace.shared.frontmostApplication, !skip.contains(a.processIdentifier), a.activationPolicy == .regular { lastApp = a.processIdentifier }
+NSApplication.shared.setActivationPolicy(.prohibited)
+NSApplication.shared.run()
