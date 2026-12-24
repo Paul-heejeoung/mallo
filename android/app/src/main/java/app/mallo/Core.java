@@ -92,6 +92,7 @@ final class Core {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOME.equals(r.getUrl().toString()); }
         });
         brain.addJavascriptInterface(new Object() {
+            @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
             @JavascriptInterface public boolean full() { return BuildConfig.FULL; }
             @JavascriptInterface public void call(int id, String name, String args) { main.post(() -> run(id, name, args)); }
         }, "MalloAndroid");
@@ -222,6 +223,7 @@ final class Core {
         if (h == null) { re.fail("접근성에서 말로가 꺼져 있습니다."); return; }
         bg(phonePool, re, () -> switch (name) {
             case "look" -> h.look();
+            case "photo" -> h.photo(a.optBoolean(0));
             case "tap" -> h.tap(a.getInt(0));
             case "type" -> h.type(a.getInt(0), a.getString(1), a.optBoolean(2));
             case "scroll" -> h.scroll(a.getString(0), a.isNull(1) ? -1 : a.getInt(1));

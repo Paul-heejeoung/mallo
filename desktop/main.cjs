@@ -117,6 +117,10 @@ const handlers = {
   oauthWait: (url) => new Promise((ok) => { doorDone = ok; if (testing) trace.push(['open', url]); else shell.openExternal(url); setTimeout(() => { if (doorDone === ok) closeDoor(null); }, 10 * 60000); }),
   oauthCancel: () => closeDoor(null),
   openApp: (n) => (testing ? (trace.push(['openApp', n]), n) : openApp(n)),
+  openUrl: (u) => { // 정해 둔 두 곳만 연다
+    if (!/^https:\/\/(github\.com\/Paul-heejeoung\/mallo\/releases\/download\/v[\d.]+\/mallo-[\w.-]+|openrouter\.ai\/settings\/privacy)$/.test(u)) throw new Error('안전하지 않은 주소');
+    if (testing) trace.push(['open', u]); else return shell.openExternal(u);
+  },
   webLoad: async (u) => { if (!/^https?:\/\//.test(u)) throw new Error('주소가 아닙니다'); const wc = webWin().webContents; let dom = false; const seen = () => { dom = true; }; wc.once('did-navigate', seen);
     try { await within(wc.loadURL(u), 12000, 'slow'); } catch (e) { if (e.message === 'slow') { wc.stop(); if (!dom) throw new Error('이 누리집이 12초 동안 대답하지 않습니다. 다른 곳에서 찾으세요.'); } else if (!/ERR_ABORTED/.test(String(e))) throw e; } finally { wc.off('did-navigate', seen); } },
   webRun: (js) => within(webWin().webContents.executeJavaScriptInIsolatedWorld(999, [{ code: js }]), 8000, '화면이 대답하지 않습니다'),
@@ -128,7 +132,7 @@ const handlers = {
   testListen: () => ({ error: 'silence' }), testRoute: () => global.testRoute ?? { headphones: false, name: '스피커' },
 };
 for (const [k, f] of Object.entries(handlers)) ipcMain.handle(k, (e, ...a) => { if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('허락되지 않은 곳'); return f(...a); });
-ipcMain.on('info', (e) => { e.returnValue = { testing, sttAvailable: sttAvailable(), laptop: process.platform === 'darwin' }; });
+ipcMain.on('info', (e) => { e.returnValue = { testing, sttAvailable: sttAvailable(), laptop: process.platform === 'darwin', version: app.getVersion(), os: process.platform, arch: app.runningUnderARM64Translation ? 'arm64' : process.arch }; });
 ipcMain.on('trace', (_, k, v) => trace.push([k, v]));
 
 let quitting = false;

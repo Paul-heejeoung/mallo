@@ -12,10 +12,11 @@ export function android() {
   const full = A.full(); // 기본판에는 다른 앱의 화면과 알림을 보는 기능이 없다
   const phone = Object.fromEntries(['ready', 'openSettings', 'apps', 'look', 'tap', 'type', 'scroll', 'back', 'finish'].map((k) => [k, async (...a) => named(await call(`phone.${k}`, ...a))]));
   phone.open = async (name) => { const r = await call('phone.open', name); if (!r) throw new Error(`${name} 앱이 깔려 있지 않습니다.`); return phone.look(); };
+  phone.photo = (whole) => call('phone.photo', !!whole);
   // 화면이 바뀔 때까지 잠깐 기다렸다가 읽는다
   phone.share = async (pkg, text) => { if (!(await call('phone.share', pkg, text))) return null; let s; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 400)); s = await phone.look(); if (s.app === pkg && s.items.some((e) => e.tap)) return s; } return { ...s, self: true }; };
   return {
-    kind: 'android', guide: full, full,
+    kind: 'android', guide: full, full, version: A.version?.(),
     signal: (name) => { tone(name); call('vibrate', VIBES[name] ?? [0, 30]); },
     tts: { speak: (t, o) => call('tts.speak', t, o?.rate ?? 1, o?.volume ?? 1), stop: () => call('tts.stop') },
     stt: { listen: () => call('stt.listen'), stop: () => call('stt.stop') },
@@ -29,7 +30,7 @@ export function android() {
     openApp: async (name) => call('phone.open', name),
     battery: () => call('battery'), setVolume: (d) => call('volume', d),
     openUrl: (u) => call('openUrl', u),
-    eyes: { open: () => call('see.open'), frame: (t) => call('see.frame', t), light: (on) => call('see.light', on), close: () => call('see.close'), test: (f) => call('see.test', f) },
+    eyes: { open: () => call('see.open'), frame: (t) => call('see.frame', t), snap: () => call('see.snap'), light: (on) => call('see.light', on), close: () => call('see.close'), test: (f) => call('see.test', f) },
     share: (pkg, text) => call('share', pkg, text),
     ...(full ? { phone, messages: { ready: () => call('msg.ready'), openSettings: () => call('msg.openSettings'), list: () => call('msg.list'), reply: (id, t) => call('msg.reply', id, t) } } : {}),
     calendar: { list: (a, b) => call('calendar.list', a, b), add: (e) => call('calendar.add', e) },

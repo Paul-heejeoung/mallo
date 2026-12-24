@@ -11,7 +11,7 @@ export function desktop() {
   const pick = async () => { const v = (await voices()).filter((x) => /^ko/i.test(x.lang)); return v.find((x) => /premium|enhanced|고품질|natural|online/i.test(x.name)) ?? v.find((x) => /yuna|유나|heami|sunhi|sun-hi/i.test(x.name)) ?? v[0]; };
 
   const p = {
-    kind: 'desktop',
+    kind: 'desktop', version: n.version, os: n.os, arch: n.arch, openUrl: (u) => n.openUrl(u),
     signal: (name) => { n.trace?.('signal', name); tone(name); },
     tts: {
       async speak(text, { rate = 1, volume = 1 } = {}) {

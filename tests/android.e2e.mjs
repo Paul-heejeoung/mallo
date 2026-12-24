@@ -46,7 +46,7 @@ try {
     adb('install', '-r', APK); sh('pm clear app.mallo'); sh('settings delete secure enabled_accessibility_services'); sh('pm grant app.mallo android.permission.RECORD_AUDIO'); sh('pm grant app.mallo android.permission.POST_NOTIFICATIONS'); sh('pm grant app.mallo android.permission.READ_CALENDAR'); sh('pm grant app.mallo android.permission.WRITE_CALENDAR');
     sh('am start -W -n app.mallo/.MainActivity'); await attach();
     await until(() => page.ev("[...document.querySelectorAll('#choices button')].some((b)=>b.textContent==='괜찮아요')"), '빠르기 묻기'); shot('1-welcome');
-    await hear('괜찮아요'); await said(/이어 볼까요/); await hear('아니요'); await said(/오늘 날씨라고/); await idle();
+    await hear('괜찮아요'); await said(/연습해 볼까요/); await hear('아니요'); await said(/이어 볼까요/); await hear('아니요'); await said(/오늘 날씨라고/); await idle();
   });
   await step('시간, 배터리, 날씨', async () => {
     await mark(); await hear('지금 몇 시야'); await said(/시 .*분|시예요|정각/); await idle();
@@ -128,6 +128,27 @@ try {
   await step('카카오톡 먼저 보내기: 친구를 찾아 보내고, 같은 이름이 둘이면 보내지 않는다', async () => {
     await mark(); await hear('김철수한테 지금 간다고 카톡 보내 줘'); await said(/김철수에게 카카오톡으로, 지금 간다, 이렇게 보낼까요/); await hear('네'); await said(/김철수에게 보냈어요/, 40000); assert.ok(chat().includes('SENT 김철수 = 지금 간다')); await until(() => front() === 'app.mallo', '말로로 돌아옴'); shot('9-sent'); await idle();
     await mark(); await hear('박영희한테 늦는다고 카톡 보내 줘'); await said(/보낼까요/); await hear('네'); await said(/이름이 여럿이라 보내지 않았어요/, 40000); assert.ok(!chat().includes('SENT 박영희')); await idle();
+  });
+  await step('연습하기: 따라 하면 끝까지 간다', async () => {
+    await mark(); await hear('연습하기'); for (const [re, t] of [[/첫 번째예요/, '지금 몇 시야'], [/두 번째예요/, '다시'], [/세 번째예요/, '다음'], [/마지막이에요/, '그만'], [/진동의 뜻도/, '아니요']]) { await said(re); await until(() => page.ev('!!window.mallo.pending'), '대답 기다림'); await hear(t); } await said(/연습이 끝났어요/); await idle();
+  });
+  await step('업데이트: 진짜 목록을 보고 새 판을 알아채고, 받는 곳을 연다', async () => {
+    const v = await page.ev('window.mallo.platform.version'); assert.match(v, /^\d+\.\d+\.\d+$/);
+    await page.ev(() => { window.mallo.platform.version = '0.1.0'; }); await mark(); await hear('업데이트해 줘'); console.log('  ', await said(/새 판 .*지금 받을까요/)); await hear('네'); await said(/지우지 마세요/); await until(() => front() !== 'app.mallo', '인터넷 창'); console.log('   열린 앱', front()); await idle();
+    await page.ev((v) => { window.mallo.platform.version = v; }, v); sh('am start -W -n app.mallo/.MainActivity'); await mark(); await hear('새 판 있어?'); console.log('  ', await said(/가장 새 판이에요|지금 받을까요/)); if (await page.ev('!!window.mallo.pending')) await hear('아니요'); await idle();
+  });
+  await step('사진 설명: 사진만 잘라 여쭙고 보내고, 비밀번호 화면과 막아 둔 화면은 보내지 않는다', async () => {
+    const show = (k) => sh(`am start -W -S -n com.kakao.talk/app.mallo.fakechat.Main --es show ${k}`);
+    await page.ev(async () => { const m = window.mallo, h = window.__http = m.platform.http; window.sent = []; await m.platform.secret.set('ai.key', 'k'); await m.platform.store.set('ai', { provider: 'openrouter', tier: 'free' });
+      const { chat } = { chat: { provider: 'openrouter', p: { name: '오픈라우터' }, chat: async (x, t, o) => { window.sent.push({ x, o }); return { content: '파란 바탕에 노란 동그라미가 있어요. 글자는 없어요.' }; } } }; m.ai = chat; void h; m.gate.forgetNow(); });
+    show('photo'); await wait(800); await mark(); await hear('사진 설명해 줘'); await said(/화면에 있는 사진을 .*보낼까요/); assert.equal(await page.ev('window.sent.length'), 0); await hear('네'); await said(/주변에 다른 분이/); await hear('혼자예요'); await said(/노란 동그라미/); await idle();
+    const px = await page.ev(async () => { const i = new Image(); i.src = window.sent[0].x[1].content[1].image_url.url; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return { w: i.width, h: i.height, mid: [...g.getImageData(i.width / 2, i.height / 2, 1, 1).data], edge: [...g.getImageData(6, 6, 1, 1).data], o: window.sent[0].o }; });
+    console.log('  ', JSON.stringify(px)); assert.ok(Math.abs(px.w / px.h - 1.5) < 0.05); assert.ok(px.mid[0] > 230 && px.mid[2] < 60); assert.ok(px.edge[2] > 150 && px.edge[0] < 70); assert.equal(px.o.deny, true);
+    show('secret'); await wait(800); await mark(); await hear('사진 설명해 줘'); await said(/밖으로 보내지 않을게요/); await idle();
+    show('safe'); await wait(800); await mark(); await hear('사진 설명해 줘'); await said(/막아 두었어요/); await idle(); assert.equal(await page.ev('window.sent.length'), 1);
+    sh('am start -W -n app.mallo/.MainActivity'); await wait(600); await mark(); await hear('사진 설명해 줘'); await said(/사진이 있는 앱을 먼저/); await idle();
+    await mark(); await hear('앞에 뭐가 있어'); await said(/방금 찍은 사진을 .*보낼까요/, 30000); await hear('네'); await said(/노란 동그라미/); await idle(); const cam = await page.ev(async () => { const i = new Image(); i.src = window.sent[1].x[1].content[1].image_url.url; await i.decode(); return [i.width, i.height]; }); console.log('   카메라 사진 크기', cam.join('x')); assert.ok(cam[1] > cam[0], '세워 들고 찍으면 세로 사진');
+    await page.ev(async () => { const m = window.mallo; m.ai = null; await m.platform.store.set('ai', null); await m.platform.secret.set('ai.key', null); });
   });
   await step('큰 인공지능(시험용)이 앱을 열고, 누르고, 끝낸다. 말로는 뒤에서 일한다', async () => {
     const asked = []; const srv = http.createServer((q, s) => { let b = ''; q.on('data', (c) => { b += c; }); q.on('end', () => {

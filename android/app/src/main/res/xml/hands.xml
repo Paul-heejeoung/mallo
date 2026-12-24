@@ -4,6 +4,7 @@
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagRequestAccessibilityButton"
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
     android:description="@string/hands_about"
     android:notificationTimeout="50"
     android:settingsActivity="app.mallo.MainActivity"

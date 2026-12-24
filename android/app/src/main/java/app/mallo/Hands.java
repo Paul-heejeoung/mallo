@@ -182,6 +182,34 @@ public class Hands extends AccessibilityService {
         touched(); settle(400);
         return look();
     }
+    /** 화면에 보이는 사진 하나, 없으면 화면 전체. 저장하지 않고 두뇌에 넘긴다. 보낼지는 두뇌가 사람에게 묻는다. */
+    synchronized Object photo(boolean whole) throws Exception {
+        if (android.os.Build.VERSION.SDK_INT < 30) throw new Exception("안드로이드 11보다 낮아 화면을 볼 수 없습니다.");
+        settle(0);
+        AccessibilityNodeInfo r = root(); if (r == null) throw new Exception("화면을 읽지 못했습니다.");
+        JSONObject o = read(r);
+        if (o.getBoolean("self")) return new JSONObject().put("self", true);
+        JSONObject out = new JSONObject().put("title", o.getString("title")).put("app", o.getString("app"));
+        android.util.DisplayMetrics d = new android.util.DisplayMetrics(); getSystemService(android.view.WindowManager.class).getDefaultDisplay().getRealMetrics(d);
+        boolean[] secret = {false}; Rect best = new Rect(); picture(r, d.widthPixels, d.heightPixels, best, secret, 0);
+        if (secret[0]) return out.put("password", true);
+        android.graphics.Bitmap b = Shot.take(this);
+        if (whole) best.setEmpty();
+        if (!best.isEmpty() && best.intersect(0, 0, b.getWidth(), b.getHeight())) b = android.graphics.Bitmap.createBitmap(b, best.left, best.top, best.width(), best.height()); else whole = true;
+        if (Shot.blank(b)) throw new Exception("이 앱이 화면 찍기를 막아 두었습니다.");
+        return out.put("whole", whole).put("image", Shot.jpeg(b));
+    }
+    /** 가장 아래에 보이는 큰 그림. 화면을 거의 덮는 것은 바탕 그림일 수 있어 화면 전체로 친다 */
+    private static void picture(AccessibilityNodeInfo n, int w, int h, Rect best, boolean[] secret, int depth) {
+        if (n == null || !n.isVisibleToUser() || depth > 60) return;
+        if (n.isPassword()) secret[0] = true;
+        String c = String.valueOf(n.getClassName()), t = text(n);
+        if (n.getChildCount() == 0 && (c.contains("Image") || t.matches("(?i)(사진|이미지|그림|photo|image).{0,12}"))) {
+            Rect q = new Rect(); n.getBoundsInScreen(q);
+            if (q.width() >= w / 5 && q.height() >= h * 8 / 100 && (long) q.width() * q.height() < (long) w * h * 85 / 100 && q.bottom >= best.bottom) best.set(q);
+        }
+        for (int i = 0; i < n.getChildCount(); i++) picture(n.getChild(i), w, h, best, secret, depth + 1);
+    }
     synchronized Object back() throws Exception { performGlobalAction(GLOBAL_ACTION_BACK); touched(); settle(400); return look(); }
 
     private void stroke(int x1, int y1, int x2, int y2, long ms) {

@@ -14,6 +14,15 @@ public class Main extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); text = getIntent().getStringExtra("android.intent.extra.TEXT");
         LinearLayout r = new LinearLayout(this); r.setOrientation(LinearLayout.VERTICAL); r.setPadding(40, 140, 40, 140); setContentView(r);
+        String show = getIntent().getStringExtra("show");
+        if (show != null) { // 사진이 온 대화방
+            TextView n = new TextView(this); n.setText("딸"); r.addView(n);
+            android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888); pic.eraseColor(0xff2060c0); new android.graphics.Canvas(pic).drawCircle(300, 200, 120, new android.graphics.Paint() {{ setColor(0xffffcc00); }});
+            ImageView v = new ImageView(this); v.setImageBitmap(pic); v.setContentDescription("사진"); r.addView(v, new LinearLayout.LayoutParams(600, 400));
+            if (show.equals("secret")) { EditText w = new EditText(this); w.setInputType(129); r.addView(w); }
+            if (show.equals("safe")) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            return;
+        }
         TextView t = new TextView(this); t.setText(text == null ? "채팅 목록" : "공유할 대상 선택"); r.addView(t); if (text == null) return;
         EditText e = new EditText(this); e.setHint("이름 검색"); e.setVisibility(android.view.View.GONE);
         ImageButton s = new ImageButton(this); s.setContentDescription("검색"); s.setImageResource(android.R.drawable.ic_menu_search); s.setOnClickListener(v -> { s.setVisibility(android.view.View.GONE); e.setVisibility(android.view.View.VISIBLE); }); r.addView(s); r.addView(e);

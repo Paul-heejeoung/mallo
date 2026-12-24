@@ -8,7 +8,7 @@ const app = new Mallo(platform);
 window.mallo = app; // 안드로이드 껍데기와 시험이 부른다
 const root = document.documentElement;
 
-const EASY = [['지금 몇 시야', '시간'], ['오늘 날씨', '날씨'], ['뉴스 읽어 줘', '새 소식'], ...(platform.messages ? [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']] : []), ...(platform.calendar ? [['오늘 일정 알려 줘', '오늘 일정']] : []), ...(platform.eyes ? [['카메라로 읽어 줘', '카메라로 종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기']] : []), ...(platform.phone ? [['화면 읽어 줘', '화면 읽기']] : []), ['인공지능 이어 줘', '인공지능 잇기'], ...(platform.messages ? [] : [['카카오 연결해 줘', '카카오 잇기']]), ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기'], ['도와줘', '도움말']];
+const EASY = [['지금 몇 시야', '시간'], ['오늘 날씨', '날씨'], ['뉴스 읽어 줘', '새 소식'], ...(platform.messages ? [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']] : []), ...(platform.calendar ? [['오늘 일정 알려 줘', '오늘 일정']] : []), ...(platform.eyes ? [['카메라로 읽어 줘', '카메라로 종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기']] : []), ...(platform.phone ? [['화면 읽어 줘', '화면 읽기']] : []), ...(platform.eyes?.snap ? [['앞에 뭐가 있어', '앞에 있는 것 보기']] : []), ['인공지능 이어 줘', '인공지능 잇기'], ...(platform.messages ? [] : [['카카오 연결해 줘', '카카오 잇기']]), ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기'], ['연습하기', '쓰는 법 연습'], ['업데이트해 줘', '새 판 확인'], ['도와줘', '도움말']];
 for (const [say, name] of EASY) { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => app.hear(say); $('easy').append(b); }
 
 const rows = [];

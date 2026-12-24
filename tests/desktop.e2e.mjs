@@ -9,7 +9,7 @@ const said = (re, ms) => until(async () => (await spoken()).find((s) => re.test(
 const step = async (n, f) => { const t = Date.now(); await f(); console.log(`✔ ${n} (${Date.now() - t}ms)`); };
 const shots = process.env.SHOTS; const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${n}.png` }); };
 try {
-  await step('처음 인사와 빠르기 묻기', async () => { await said(/저는 말로예요/); await page.getByRole('button', { name: '괜찮아요', exact: true }).click(); await said(/이어 볼까요/); await shot('first'); await page.getByRole('button', { name: '아니요', exact: true }).click(); await said(/오늘 날씨라고/); });
+  await step('처음 인사와 빠르기 묻기', async () => { await said(/저는 말로예요/); await page.getByRole('button', { name: '괜찮아요', exact: true }).click(); await said(/연습해 볼까요/); await page.getByRole('button', { name: '아니요', exact: true }).click(); await said(/이어 볼까요/); await shot('first'); await page.getByRole('button', { name: '아니요', exact: true }).click(); await said(/오늘 날씨라고/); });
   await step('날씨: 도시를 묻고 진짜 날씨를 말한다', async () => { await page.getByRole('button', { name: '날씨' }).click(); await said(/어느 도시/); await page.getByLabel('글자로 시키기').fill('수원이요'); await page.keyboard.press('Enter'); await said(/지금 수원 기온은 .*도/); });
   await step('새 소식', async () => { await page.getByRole('button', { name: '새 소식' }).click(); await said(/새 소식 \d+가지/); });
   await step('개인정보: 확인 전 화면에도 없다가, 확인 뒤 읽고, 이어폰이 빠지면 다시 가린다', async () => {

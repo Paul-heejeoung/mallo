@@ -34,7 +34,7 @@ final class Eyes {
     private final TextRecognizer reader = TextRecognition.getClient(new KoreanTextRecognizerOptions.Builder().build());
     private HandlerThread thread; private Handler h;
     private CameraDevice cam; private CameraCaptureSession session; private CaptureRequest.Builder req; private ImageReader out;
-    private int sensor; private boolean torch; private Core.Reply want; private int turn; private int no;
+    private int sensor; private boolean torch; private Core.Reply want; private int turn; private int no; private boolean still;
     private Bitmap test;
 
     Eyes(Core c) { core = c; }
@@ -43,6 +43,7 @@ final class Eyes {
         switch (name) {
             case "open" -> open(re);
             case "frame" -> { if (test != null) { read(InputImage.fromBitmap(turned(test, a.getInt(0)), 0), light(test), re, null); return; } if (h == null) { re.fail("카메라가 꺼져 있습니다."); return; } h.post(() -> { if (want != null) want.fail("새로 읽습니다."); turn = a.optInt(0); want = re; }); core.main.postDelayed(() -> re.fail("카메라가 대답하지 않습니다."), 9000); }
+            case "snap" -> { if (test != null) { re.ok(new JSONObject().put("light", light(test)).put("image", Shot.jpeg(test))); return; } if (h == null) { re.fail("카메라가 꺼져 있습니다."); return; } h.post(() -> { if (want != null) want.fail("새로 봅니다."); turn = 0; still = true; want = re; }); }
             case "light" -> { boolean on = a.getBoolean(0); if (h != null) h.post(() -> { torch = on; repeat(); }); re.ok(torch); }
             case "close" -> { close(); re.ok(null); }
             case "test" -> { if (!BuildConfig.DEBUG) { re.fail("없는 기능"); return; } test = a.isNull(0) ? null : BitmapFactory.decodeFile(a.getString(0)); re.ok(test != null); }
@@ -88,7 +89,21 @@ final class Eyes {
     private void arrived(ImageReader r) {
         Image i; try { i = r.acquireLatestImage(); } catch (Exception e) { return; } if (i == null) return;
         Core.Reply re = want; if (re == null) { i.close(); return; } want = null;
+        if (still) {
+            still = false;
+            try { int l = light(i); Bitmap b = turned(color(i), sensor % 360); re.ok(new JSONObject().put("light", l).put("image", Shot.jpeg(b))); } catch (Exception e) { re.fail("찍지 못했습니다."); } finally { i.close(); }
+            return;
+        }
         try { read(InputImage.fromMediaImage(i, (sensor + turn) % 360), light(i), re, i); } catch (Exception e) { i.close(); re.fail("글자를 읽지 못했습니다."); }
+    }
+    /** 카메라가 주는 밝기와 색 판을 보통 그림으로 바꾼다 */
+    private static Bitmap color(Image i) throws Exception {
+        int w = i.getWidth(), t = i.getHeight(); byte[] n = new byte[w * t * 3 / 2]; Image.Plane[] p = i.getPlanes();
+        ByteBuffer y = p[0].getBuffer(); int ys = p[0].getRowStride(); for (int r = 0; r < t; r++) { y.position(r * ys); y.get(n, r * w, w); }
+        ByteBuffer u = p[1].getBuffer(), v = p[2].getBuffer(); int s = p[1].getRowStride(), k = p[1].getPixelStride(), at = w * t;
+        for (int r = 0; r < t / 2; r++) for (int c = 0; c < w / 2; c++) { n[at++] = v.get(r * s + c * k); n[at++] = u.get(r * s + c * k); }
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); new android.graphics.YuvImage(n, ImageFormat.NV21, w, t, null).compressToJpeg(new Rect(0, 0, w, t), 90, o);
+        return BitmapFactory.decodeByteArray(o.toByteArray(), 0, o.size());
     }
     /** 가운데 밝기. 어두우면 두뇌가 불을 켠다. */
     private static int light(Image i) { Image.Plane p = i.getPlanes()[0]; ByteBuffer b = p.getBuffer(); int w = i.getWidth(), t = i.getHeight(), n = 0; long s = 0; for (int y = t / 4; y < t * 3 / 4; y += 40) for (int x = w / 4; x < w * 3 / 4; x += 40) { s += b.get(y * p.getRowStride() + x * p.getPixelStride()) & 255; n++; } return n == 0 ? 0 : (int) (s / n); }

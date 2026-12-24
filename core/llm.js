@@ -73,14 +73,15 @@ export class Ai {
     if (this.provider === 'local') { await this.chat([{ role: 'system', content: '짧게 답한다.' }, { role: 'user', content: '네 라고만 답해' }]); return true; }
     await this.#call('GET', this.provider === 'openrouter' ? '/key' : '/models'); return true; }
 
-  async chat(messages, tools) {
+  /** deny: 사진처럼 민감한 것은, 배우는 데 써도 된다고 하셨더라도 배우지 않는 곳으로만 보낸다 */
+  async chat(messages, tools, { deny = false } = {}) {
     if (this.provider === 'local') {
       try { return await this.platform.localClaude.chat({ messages, tools, model: this.model }); }
       catch (e) { const t = String(e.message ?? e); throw new AiError(/log ?in|auth|credential/i.test(t) ? 'key' : /limit/i.test(t) ? 'limit' : /stopped/.test(t) ? 'other' : 'busy', t); }
     }
     const body = { model: this.model, messages, [this.provider === 'openai' ? 'max_completion_tokens' : 'max_tokens']: 4000 };
     if (tools?.length) { body.tools = tools; body.tool_choice = 'auto'; }
-    if (this.provider === 'openrouter' && !this.allowLearning) body.provider = { data_collection: 'deny' };
+    if (this.provider === 'openrouter' && (deny || !this.allowLearning)) body.provider = { data_collection: 'deny' };
     for (let i = 0; ; i++) {
       try {
         const j = await this.#call('POST', '/chat/completions', body);
