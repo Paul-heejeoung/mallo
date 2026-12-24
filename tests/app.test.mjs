@@ -119,3 +119,7 @@ test('무료가 잠깐 붐빌 때는 기다렸다 다시 하고, 하루 횟수�
   const p = or((b, n) => (n < 2 ? MANY : OK)); await p.store.set('ai', { provider: 'openrouter', tier: 'free' }); await p.secret.set('ai.key', 'k'); p.left = 30; let m = await boot(p); m.ai.crowdMs = 1; await m.hear('세종대왕 이야기 찾아 줘'); assert.doesNotMatch(p.all(), /많아요|다 썼/);
   const q = or(() => MANY); await q.store.set('ai', { provider: 'openrouter', tier: 'free' }); await q.secret.set('ai.key', 'k'); m = await boot(q); await m.hear('세종대왕 이야기 찾아 줘'); assert.match(q.all(), /오늘|내일/); console.log(q.all().slice(-120));
 });
+test('대답을 듣다가 바로 다른 부탁을 하면, 하던 말을 접고 새 부탁을 한다', async () => {
+  const p = fake(); let cut; p.tts.stop = () => { cut?.(); cut = null; }; const speak = p.tts.speak; const m = await boot(p); p.tts.speak = async (t, o) => { await speak(t, o); await new Promise((r) => { cut = r; }); };
+  const a = m.hear('지금 몇 시야'); await until(() => /시/.test(p.all())); p.clear(); const b = m.hear('오늘 며칠이야'); await until(() => /월/.test(p.all())); assert.doesNotMatch(p.all(), /하던 일이/); p.tts.stop(); await a; await b;
+});

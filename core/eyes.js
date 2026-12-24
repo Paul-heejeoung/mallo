@@ -41,7 +41,7 @@ export function hint(sides, turn) {
  * @param {{eyes, say:(t)=>void, tick:()=>void, stopped:()=>boolean, now?:()=>number, limit?:number}} o
  * @returns {Promise<{lines:string[], cut:boolean}|null>}
  */
-export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 40000, gap = 250 }) {
+export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 40000, gap = 250, enough = null }) {
   const cam = await eyes.open(); const t0 = now(); let turn = 0, best = null, before = 0, none = 0, lit = false, told = t0 + 1500, tries = 0;
   const tell = (t) => { if (now() - told > 5000) { told = now(); say(t); } };
   try {
@@ -55,9 +55,11 @@ export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 4
         if (a && tries < 4) { tries++; turn = (turn - a + 720) % 360; before = 0; continue; }
       } else if (++none % 3 === 0) turn = (turn + 90) % 360;
       if (n < 4) { before = 0; if (none >= 4) tell(none % 8 < 4 ? '글자가 아직 안 보여요. 휴대폰을 종이에서 두 뼘쯤 위로 들어 보세요.' : '글자가 안 보여요. 종이를 뒤집어 보시거나, 휴대폰을 천천히 옆으로 옮겨 보세요.'); await wait(gap); continue; }
+      if (enough?.(order(l))) return { lines: order(l), cut: false, found: true };
       tick(); const c = cut(l), score = n * (c.length ? 0.7 : 1);
       if (!best || score > best.score) best = { score, l, c };
       const steady = before && Math.abs(n - before) <= Math.max(2, before * 0.15); before = n;
+      if (enough) { tell('날짜가 아직 안 보여요. 포장을 천천히 돌려 보세요. 뚜껑이나 바닥에 있을 때도 많아요.'); if (n >= 4) turn = steady ? (turn + 90) % 360 : turn; await wait(gap); continue; }
       if (steady && !c.length || now() - t0 > 15000 && best.score >= 8 && steady) break;
       if (c.length) tell(hint(c, turn)); else if (!steady) tell('글자가 보여요. 그대로 계세요.');
       await wait(gap);
@@ -70,3 +72,31 @@ export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 4
 export function pieces(lines, max = 110) {
   const out = []; let b = ''; for (const x of lines) { if (b && b.length + x.length > max) { out.push(b); b = ''; } b += (b ? '. ' : '') + x.replace(/[.,]+$/, ''); } if (b) out.push(b); return out;
 }
+
+// ── 읽은 글에서 중요한 것 먼저 ──
+const DATE = /(?<!\d)(?:(20\d{2}|\d{2})\s?(?:[.\-/]|년)\s?)(\d{1,2})\s?(?:[.\-/]|월)\s?(\d{1,2})(?!\d)|(?<!\d)(20\d{2})(\d{2})(\d{2})(?!\d)/g;
+/** 글 속의 날짜들 → [{d: Date, at}] */
+export function dates(s) {
+  const out = []; for (const m of s.matchAll(DATE)) { const y = +(m[1] ?? m[4]), mo = +(m[2] ?? m[5]), da = +(m[3] ?? m[6]); const Y = y < 100 ? 2000 + y : y; const d = new Date(Y, mo - 1, da); if (Y >= 2020 && Y <= 2045 && mo >= 1 && d.getMonth() === mo - 1 && d.getDate() === da) out.push({ d, at: m.index }); } return out;
+}
+export const wantsDate = (t) => /(유통|소비)\s?기한|(먹어도|상했|지났)/.test(t) && /(읽|알려|봐|확인|언제|며칠|지났|돼|되|찾)/.test(t);
+const say = (d) => `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
+export function expiry(lines, now) {
+  const s = lines.join(' '), l = dates(s); if (!l.length) return null;
+  const mark = /(유통|소비)\s?기한|까지|EXP|BEST/i.test(s), last = l.reduce((a, b) => (b.d > a.d ? b : a)).d, t = new Date(now); const n = Math.round((last - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5);
+  const left = n > 0 ? `${n}일 남았어요` : n === 0 ? '오늘까지예요' : `${-n}일 지났어요`;
+  return mark || l.length > 1 && n >= 0 ? `기한은 ${say(last)}, ${left}.` : `찍힌 날짜는 ${say(last)}, ${n < 0 ? `${-n}일 전이에요` : left}. 기한인지 만든 날인지는 적혀 있지 않아요.`;
+}
+/** 고지서면 {amount, due}, 아니면 null */
+export function bill(lines) {
+  const s = lines.join('\n'); if (!/고지서|청구서|납부|관리비|청구\s?금액|과태료|체납|독촉/.test(s) || /영수증|납부\s?완료/.test(s)) return null;
+  const money = (x) => [...x.matchAll(/(\d{1,3}(?:,\d{3})+|\d{4,8})\s?원?/g)].map((m) => +m[1].replace(/,/g, '')).filter((v) => v >= 100);
+  let amount = null, due = null;
+  lines.forEach((x, i) => {
+    const near = `${x} ${lines[i + 1] ?? ''}`;
+    if (amount == null && /(납부|청구|내실|납기\s?내|합계|총)\s?(하실|할)?\s?(금액|액|요금)?/.test(x) && !/기한|마감|기일|기간/.test(x)) amount = money(x.replace(DATE, ''))[0] ?? (/(금액|액)/.test(x) ? money((lines[i + 1] ?? '').replace(DATE, ''))[0] : null) ?? null;
+    if (!due && /(납부|납기)\s?(기한|마감|기일|일)?|기한|까지/.test(x)) { const c = dates(/기한|마감|기일|까지|납기/.test(x) ? near : x).filter(() => /기한|마감|기일|까지|납기/.test(near)); due = c.at(-1)?.d ?? null; }
+  });
+  return amount || due ? { amount, due } : null;
+}
+export function billSay(b) { return `돈 내라는 종이 같아요. ${[b.amount && `금액은 ${b.amount.toLocaleString('en')}원`, b.due && `내는 날은 ${say(b.due)}까지`].filter(Boolean).join(', ')}${b.due ? '예요' : '이에요'}. 숫자는 제가 잘못 읽을 수 있어요.`; }

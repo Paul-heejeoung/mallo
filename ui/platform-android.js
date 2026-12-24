@@ -1,5 +1,6 @@
 import { tone, VIBES } from './signals.js';
 import { makeWeb } from '../core/web-page.js';
+import { named } from '../core/names.js';
 
 // 안드로이드 껍데기(Java)와 이야기한다. call(이름, 인자들) → 약속
 export function android() {
@@ -8,12 +9,13 @@ export function android() {
   window.__malloRoute = (json) => routeFn?.(JSON.parse(json));
   const call = (name, ...a) => new Promise((r, j) => { const id = ++n; wait.set(id, [r, j]); A.call(id, name, JSON.stringify(a)); });
   let opening = false;
-  const phone = Object.fromEntries(['ready', 'openSettings', 'apps', 'look', 'tap', 'type', 'scroll', 'back', 'finish'].map((k) => [k, (...a) => call(`phone.${k}`, ...a)]));
+  const full = A.full(); // 기본판에는 다른 앱의 화면과 알림을 보는 기능이 없다
+  const phone = Object.fromEntries(['ready', 'openSettings', 'apps', 'look', 'tap', 'type', 'scroll', 'back', 'finish'].map((k) => [k, async (...a) => named(await call(`phone.${k}`, ...a))]));
   phone.open = async (name) => { const r = await call('phone.open', name); if (!r) throw new Error(`${name} 앱이 깔려 있지 않습니다.`); return phone.look(); };
   // 화면이 바뀔 때까지 잠깐 기다렸다가 읽는다
   phone.share = async (pkg, text) => { if (!(await call('phone.share', pkg, text))) return null; let s; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 400)); s = await phone.look(); if (s.app === pkg && s.items.some((e) => e.tap)) return s; } return { ...s, self: true }; };
   return {
-    kind: 'android', guide: true,
+    kind: 'android', guide: full, full,
     signal: (name) => { tone(name); call('vibrate', VIBES[name] ?? [0, 30]); },
     tts: { speak: (t, o) => call('tts.speak', t, o?.rate ?? 1, o?.volume ?? 1), stop: () => call('tts.stop') },
     stt: { listen: () => call('stt.listen'), stop: () => call('stt.stop') },
@@ -28,9 +30,9 @@ export function android() {
     battery: () => call('battery'), setVolume: (d) => call('volume', d),
     openUrl: (u) => call('openUrl', u),
     eyes: { open: () => call('see.open'), frame: (t) => call('see.frame', t), light: (on) => call('see.light', on), close: () => call('see.close'), test: (f) => call('see.test', f) },
-    messages: { ready: () => call('msg.ready'), openSettings: () => call('msg.openSettings'), list: () => call('msg.list'), reply: (id, t) => call('msg.reply', id, t) },
+    share: (pkg, text) => call('share', pkg, text),
+    ...(full ? { phone, messages: { ready: () => call('msg.ready'), openSettings: () => call('msg.openSettings'), list: () => call('msg.list'), reply: (id, t) => call('msg.reply', id, t) } } : {}),
     calendar: { list: (a, b) => call('calendar.list', a, b), add: (e) => call('calendar.add', e) },
-    phone,
     web: makeWeb({ load: (u) => call('web.load', u), run: (js) => call('web.run', js), loading: () => call('web.loading'), back: () => call('web.back'), show: () => call('web.show'), hide: () => call('web.hide') }),
     log: (t) => call('log', t), ready: () => { window.mallo.on((e) => { if (e.type === 'state') call('state', e.state); }); return call('ready'); },
   };

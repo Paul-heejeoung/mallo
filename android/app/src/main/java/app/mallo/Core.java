@@ -92,6 +92,7 @@ final class Core {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOME.equals(r.getUrl().toString()); }
         });
         brain.addJavascriptInterface(new Object() {
+            @JavascriptInterface public boolean full() { return BuildConfig.FULL; }
             @JavascriptInterface public void call(int id, String name, String args) { main.post(() -> run(id, name, args)); }
         }, "MalloAndroid");
         web = new Web(this);
@@ -196,6 +197,7 @@ final class Core {
             case "volume": { AudioManager m = app.getSystemService(AudioManager.class); int d = a.getInt(0) > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER; for (int i = 0; i < 2; i++) for (int s : new int[]{AudioManager.STREAM_MUSIC, AudioManager.STREAM_ACCESSIBILITY}) try { m.adjustStreamVolume(s, d, 0); } catch (Exception e) { /* 바꿀 수 없는 소리는 둔다 */ } re.ok(null); break; }
             case "calendar.list": calendar(re, () -> Dates.list(app, a.getString(0), a.getString(1))); break;
             case "calendar.add": calendar(re, () -> Dates.add(app, a.getJSONObject(0))); break;
+            case "share": re.ok(Apps.share(this, a.getString(0), a.getString(1))); break;
             case "msg.ready": re.ok(Letters.self != null); break;
             case "msg.openSettings": Letters.openSettings(this); re.ok(null); break;
             case "msg.list": re.ok(Letters.list()); break;

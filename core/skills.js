@@ -49,6 +49,7 @@ export async function readScreen(platform) {
   const lines = [];
   for (const e of s.items) { if (!e.label || e.password) continue; const t = e.role === '단추' ? `${e.label} 단추` : e.role === '입력칸' ? `${e.label} 입력칸${e.value ? `, ${e.value}` : ''}` : e.label; if (lines.at(-1) !== t) lines.push(t); }
   if (!lines.length) return { summary: '화면에서 읽을 글을 찾지 못했어요.' };
+  const no = s.items.filter((e) => e.tap && !e.label && !e.password && e.role !== '입력칸').length; if (no) lines.push(`이름을 알 수 없는 단추가 ${no}개 더 있어요`);
   const groups = []; for (const l of lines) { if (groups.length && groups.at(-1).length + l.length < 90) groups[groups.length - 1] += `. ${l}`; else groups.push(l); }
   return { summary: `${s.title ? `${josa(s.title, '이에요/예요')}. ` : ''}${groups[0]}`, details: groups.slice(1), private: PRIVATE_APPS.test(s.title ?? '') };
 }

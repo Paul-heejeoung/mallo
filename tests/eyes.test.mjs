@@ -14,3 +14,23 @@ test('앱: 약 봉투를 읽을 때 이름은 확인 뒤에 말하고, 약은 �
   const p = fake({ kind: 'android', eyes: eyes([F(L('아침 식후 30분 복용', 0.2, 0.2), L('전화 010-2345-6789', 0.2, 0.3))]) }); const m = await boot(p); m.autoListen = false;
   const h = m.hear('약 봉투 읽어 줘'); await until(() => m.pending); assert.doesNotMatch(p.all(), /2345/); await m.hear('다른 분이 있어요'); await h; assert.match(p.all(), /식후 30분/); assert.doesNotMatch(p.all(), /2345/); assert.match(p.all(), /약국에/); assert.equal(p.eyes.log.at(-1), 'close');
 });
+import { expiry, bill, billSay, wantsDate, dates } from '../core/eyes.js'; import { guess, named } from '../core/names.js'; import { suspect } from '../core/messages.js';
+const NOW = new Date(2026, 11, 24, 15).getTime();
+test('소비기한: 며칠 남았는지, 지났는지, 모르면 모른다고', () => {
+  assert.match(expiry(['소비기한 2026.12.31까지'], NOW), /12월 31일, 7일 남았어요/); assert.match(expiry(['유통기한: 26.12.20'], NOW), /4일 지났어요/); assert.match(expiry(['제조 2026.11.01', '2027.05.01'], NOW), /2027년 5월 1일/);
+  assert.match(expiry(['20261101'], NOW), /만든 날인지는/); assert.equal(expiry(['100g 당 32.5kcal'], NOW), null); assert.equal(dates('2026.13.45').length, 0); assert.ok(wantsDate('소비기한 찾아 줘')); assert.ok(wantsDate('이거 먹어도 돼')); assert.ok(!wantsDate('오늘 며칠이야'));
+});
+test('고지서: 금액과 내는 날을 먼저', () => {
+  const b = bill(['12월 관리비 고지서', '납부하실 금액, 132,500원', '납부기한, 2027년 1월 5일']); assert.equal(b.amount, 132500); assert.equal(b.due.getMonth(), 0); assert.match(billSay(b), /132,500원, 내는 날은 2027년 1월 5일까지예요/); assert.equal(bill(['내복약', '1일 3회']), null); assert.equal(bill(['영수증', '합계 5,000원']), null);
+});
+test('앱: 고지서의 내는 날을 물어보고 달력에 넣는다', async () => {
+  const add = []; const p = fake({ kind: 'android', calendar: { list: async () => [], add: async (e) => { add.push(e); } }, eyes: eyes([F(L('관리비 고지서', 0.2, 0.1), L('납부금액 52,000원', 0.2, 0.2), L('납부기한 2027.01.05', 0.2, 0.3))]) }); const m = await boot(p, { now: () => NOW }); m.autoListen = false; await m.gate.confirm('alone', p.route);
+  const h = m.hear('고지서 읽어 줘'); await until(() => /달력에 넣어/.test(p.all()) && m.pending); assert.match(p.all(), /52,000원/); await m.hear('네'); await h; assert.deepEqual(add, [{ title: '고지서 내는 날', start: '2027-01-05T09:00' }]);
+});
+test('앱: 소비기한을 찾을 때까지 본다', async () => { const p = fake({ kind: 'android', eyes: eyes([F(L('맛있는 우유 900밀리리터', 0.2, 0.2)), F(L('소비기한 2026.12.26', 0.2, 0.2))]) }); const m = await boot(p, { now: () => NOW }); m.autoListen = false; await m.hear('이거 소비기한 알려 줘'); assert.match(p.all(), /2일 남았어요/); assert.equal(p.eyes.log.at(-1), 'close'); });
+test('이름 없는 단추는 짐작이라고 밝힌다', () => { assert.equal(guess('btn_send'), '보내기'); assert.equal(guess('ivSearch'), '검색'); assert.equal(guess('resend_code'), null); assert.equal(guess('x'), null); assert.equal(named({ items: [{ tap: true, label: '', hint: 'btn_close', role: '단추' }] }).items[0].label, '이름 없는 단추, 아마 닫기'); });
+test('수상한 글은 조심하라고 하고, 보통 글은 그냥 둔다', () => { assert.match(suspect('[국세청] 환급금 확인 https://a.xyz/1'), /조심하세요/); assert.match(suspect('엄마 나 폰 액정 깨졌어 이 계좌로 송금 좀'), /조심하세요/); assert.match(suspect('사진 여기 https://photos.example.com'), /열지 않았어요/); assert.equal(suspect('저녁 먹었니?'), null); assert.equal(suspect('내일 3.5도래'), null); });
+test('기본판: 읽지 못한다고 말하고, 보내기는 카카오톡 화면까지 연다', async () => {
+  const sent = []; const p = fake({ kind: 'android', full: false, share: async (...a) => { sent.push(a); return true; } }); const m = await boot(p); m.autoListen = false; await m.hear('카톡 읽어 줘'); assert.match(p.all(), /기본판이라/);
+  const h = m.hear('엄마한테 지금 간다고 카톡 보내 줘'); await until(() => m.pending); await m.hear('네'); await h; assert.deepEqual(sent, [['com.kakao.talk', '지금 간다']]); assert.match(p.all(), /엄마를 찾아 고르고/);
+});

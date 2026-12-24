@@ -2,6 +2,7 @@
 // 읽기와 답장은 휴대폰에 온 알림으로, 먼저 보내기는 카카오톡의 공유 화면을 대신 눌러서 한다.
 import { josa } from './text.js';
 import { wait } from './speaker.js';
+import { MAYBE } from './names.js';
 
 const APP = '카카오톡|카톡|까톡|문자\\s?메시지|문자|메시지|메세지|톡';
 const TO = '(?:한테|에게|께|(?<=방|톡방|단톡)에|(?<=방|톡방|단톡)에다)';
@@ -50,6 +51,15 @@ export function ago(ms, now) {
   const m = Math.floor((now - ms) / 60000);
   if (m < 1) return '방금'; if (m < 60) return `${m}분 전`; if (m < 1440) return `${Math.floor(m / 60)}시간 전`; return `${Math.floor(m / 1440)}일 전`;
 }
+/** 돈이나 링크로 꾀는 글처럼 보이면 조심하라는 말, 아니면 null. 안전하다는 말은 절대 하지 않는다. */
+export function suspect(t) {
+  const link = /https?:\/\/|www\.|[a-z0-9-]+\.(?:com|net|kr|me|ly|gl|xyz|top|shop|link|cc|info)(?:\/|\b)/i.test(t);
+  const ask = /(송금|이체|입금|계좌|상품권|기프트\s?카드|돈\s?(좀|을)?\s?(보내|빌려)|인증\s?번호\s?(좀\s?)?(알려|보내|불러)|비밀\s?번호|신분증|앱\s?(을\s?)?(설치|깔))/.test(t);
+  const lure = /(검찰|경찰|금융감독|국세청|법원|공단|정부\s?24|지원금|환급|미납|과태료|벌금|택배|배송|주소\s?(불명|오류|확인)|당첨|결제\s?(완료|승인)|해외\s?(결제|승인)|청첩장|부고|(폰|휴대폰|핸드폰|액정).{0,8}(고장|깨|파손|잃))/.test(t);
+  if (link && (ask || lure) || ask && lure) return '조심하세요. 돈이나 정보를 노리는 글일 수 있어요. 주소를 누르거나 돈을 보내기 전에, 원래 알던 번호로 직접 전화해서 확인하세요. 1 1 8번에 물어보셔도 돼요.';
+  if (link) return '인터넷 주소가 들어 있어요. 저는 열지 않았어요. 아는 곳이 아니면 누르지 마세요.';
+  return null;
+}
 /** 한 대화를 한 번에 들을 글로. 새 메시지만, 많으면 마지막 다섯 개. */
 /** 휴대폰 설정 때문에 내용이 알림에 안 나오는 경우 */
 export const hidden = (t) => t.items.length > 0 && t.items.filter((x) => x.from !== '나').every((x) => /메시지가\s?(도착|왔)|내용(이|을)?\s?숨|숨겨진|^새 메시지$/.test(x.text));
@@ -57,7 +67,7 @@ export function tell(t, since, now) {
   let l = t.items.filter((x) => x.from !== '나' && x.time > since); if (!l.length) l = t.items.filter((x) => x.from !== '나').slice(-1);
   const cut = l.length > 5 ? `앞의 ${l.length - 5}개는 건너뛰고, ` : ''; l = l.slice(-5);
   let last = null; const body = l.map((x) => { const head = t.group && x.from !== last ? `${josa(x.from, '이/가')}, ` : ''; last = x.from; return `${head}${x.text}`; }).join('. ');
-  return `${t.group ? `${t.who} 방` : t.who}, ${ago(l.at(-1).time, now)}. ${cut}${body}`;
+  return `${t.group ? `${t.who} 방` : t.who}, ${ago(l.at(-1).time, now)}. ${cut}${body}${body.match(/[.?!]$/) ? '' : '.'}${suspect(l.map((x) => x.text).join(' ')) ? ` ${suspect(l.map((x) => x.text).join(' '))}` : ''}`;
 }
 
 const shown = (l) => (l ?? '').split(/[,\n]/)[0].trim();
@@ -79,7 +89,7 @@ export async function kakaoSend(phone, who, text) {
   };
   // 목록에 보이는 이름만으로는 같은 이름이 또 있는지 모르므로, 찾기 칸이 있으면 늘 이름으로 찾는다
   let box = s.items.find((e) => e.role === '입력칸' && !e.password);
-  if (!box) { const b = rows().find((e) => /^(검색|찾기|통합검색|친구 검색)/.test(e.label)); if (b) { s = await phone.tap(b.id); box = s.items.find((e) => e.role === '입력칸' && !e.password); } }
+  if (!box) { const b = rows().find((e) => /^(검색|찾기|통합검색|친구 검색)/.test(e.label.replace(MAYBE, ''))); if (b) { s = await phone.tap(b.id); box = s.items.find((e) => e.role === '입력칸' && !e.password); } }
   if (box) s = await phone.type(box.id, who);
   let hit = exact();
   for (let i = 0; i < 4 && !hit.length; i++) { await wait(500); s = await phone.look(); hit = exact(); } // 목록이 늦게 뜨는 휴대폰이 있다
@@ -87,7 +97,7 @@ export async function kakaoSend(phone, who, text) {
   s = await phone.tap(hit[0].id);
   let pressed = false;
   for (let i = 0; i < 2; i++) {
-    const go = s.items.find((e) => e.tap && !e.disabled && /^(확인|전송|보내기|공유하기|공유)(\s|,|\(|\d|$)/.test(e.label ?? '')); if (!go || pressed && !/공유|고르기|선택/.test(s.items.map((e) => e.label).join(' '))) break;
+    const go = s.items.find((e) => e.tap && !e.disabled && /^(확인|전송|보내기|공유하기|공유)(\s|,|\(|\d|$)/.test((e.label ?? '').replace(MAYBE, ''))); if (!go || pressed && !/공유|고르기|선택/.test(s.items.map((e) => e.label).join(' '))) break;
     if (!norm(s.items.map((e) => `${e.label} ${e.value ?? ''}`).join(' ')).includes(bare(who))) return { ok: false, why: 'screen' };
     s = await phone.tap(go.id); pressed = true;
   }

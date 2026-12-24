@@ -31,6 +31,12 @@ android {
     buildTypes {
         release { minifyEnabled = false; if (keyFile.exists()) signingConfig = signingConfigs.release }
     }
+    // 전체판은 다른 앱을 대신 쓰고 카카오톡을 읽는다. 기본판은 그 허락이 아예 없다.
+    flavorDimensions = ['edition']
+    productFlavors {
+        full { dimension 'edition'; buildConfigField 'boolean', 'FULL', 'true' }
+        basic { dimension 'edition'; buildConfigField 'boolean', 'FULL', 'false' }
+    }
     buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { jniLibs { useLegacyPackaging = true } } // 내려받는 크기를 줄인다

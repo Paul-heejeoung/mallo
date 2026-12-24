@@ -24,7 +24,7 @@
     // 지금 쓰는 기기용을 맨 앞에 놓는다
     const m = document.getElementById('mine'), list = document.getElementById('files'); if (!m) return;
     const u = navigator.userAgent; const front = (ids, text) => { for (const id of ids.reverse()) { const li = list.querySelector(`[data-os=${id}]`); li.classList.add('mine'); list.prepend(li); } m.textContent = text; m.hidden = false; };
-    if (/android/i.test(u)) front(['android'], '지금 쓰시는 휴대폰용이 맨 앞에 있어요.');
+    if (/android/i.test(u)) front(['android', 'basic'], '지금 쓰시는 휴대폰용이 맨 앞에 있어요.');
     else if (/iphone|ipad/i.test(u)) { m.textContent = '지금 쓰시는 아이폰용은 아직 없어요. 안드로이드 휴대폰이나 컴퓨터에서 받아 주세요.'; m.hidden = false; }
     else if (/windows/i.test(u)) front(['win'], '지금 쓰시는 윈도우용이 맨 앞에 있어요.');
     else if (/mac/i.test(u)) {

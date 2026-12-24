@@ -6,7 +6,7 @@ const ADB = path.join(process.env.ANDROID_HOME ?? path.join(os.homedir(), 'Libra
 const adb = (...a) => execFileSync(ADB, a, { encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'pipe'] });
 const sh = (c) => adb('shell', c).trim();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const APK = new URL('../android/app/build/outputs/apk/debug/app-debug.apk', import.meta.url).pathname;
+const APK = new URL('../android/app/build/outputs/apk/full/debug/app-full-debug.apk', import.meta.url).pathname;
 const FAKE = new URL('../android/fakechat/build/outputs/apk/debug/fakechat-debug.apk', import.meta.url).pathname; const LETTERS = 'app.mallo/app.mallo.Letters';
 const SERVICE = 'app.mallo/app.mallo.Hands';
 const errors = []; let page, browser;
@@ -40,6 +40,7 @@ const front = () => sh('dumpsys activity activities').match(/topResumedActivity=
 const only = process.env.ONLY && new RegExp(process.env.ONLY); // 앱이 이미 깔려 있을 때 한 단계만 다시 본다
 const step = async (n, f) => { if (only && !only.test(n)) return; if (only && !page) { await attach(); await page.ev(() => window.mallo.stop()); await wait(600); } const t = Date.now(); await f(); console.log(`✔ ${n} (${Date.now() - t}ms)`); };
 
+sh('cmd statusbar collapse');
 try {
   await step('깔고 켜면 말로가 먼저 인사한다', async () => {
     adb('install', '-r', APK); sh('pm clear app.mallo'); sh('settings delete secure enabled_accessibility_services'); sh('pm grant app.mallo android.permission.RECORD_AUDIO'); sh('pm grant app.mallo android.permission.POST_NOTIFICATIONS'); sh('pm grant app.mallo android.permission.READ_CALENDAR'); sh('pm grant app.mallo android.permission.WRITE_CALENDAR');
@@ -80,6 +81,7 @@ try {
     const x = await fullTree(); const names = [...x.matchAll(/<node [^>]*clickable="true"[^>]*>/g)].map((m) => (m[0].match(/ text="([^"]*)"/)?.[1] || m[0].match(/content-desc="([^"]*)"/)?.[1]) ?? '');
     assert.ok(names.filter(Boolean).length >= 5, names.join('|')); assert.ok(names.filter(Boolean).every((n) => /[가-힣]/.test(n)), names.join('|'));
   });
+  sh('am force-stop com.android.settings'); // 지난 시험이 내려 둔 자리에서 시작하지 않게
   await step('접근성을 켜면 설정 앱을 열고, 읽고, 눌러 준다', async () => {
     assert.equal(await page.ev('window.mallo.platform.phone.ready()'), false);
     sh(`settings put secure enabled_accessibility_services ${SERVICE}`); sh('settings put secure accessibility_enabled 1');
@@ -156,6 +158,7 @@ try {
     assert.match(sh(`printf 'GET /callback?code=abc&state=s1 HTTP/1.0\\r\\n\\r\\n' | nc localhost ${new URL(cb).port}`), /로그인이 끝났어요/);
     assert.deepEqual(await page.ev('window.oa'), { code: 'abc', state: 's1' }); await until(() => front() === 'app.mallo', '말로로 돌아옴');
   });
+  adb('uninstall', 'com.kakao.talk'); // 흉내 앱의 알림이 남아 있으면 멈추기 단추를 가린다
   await step('돌리기, 뒤로 보내기, 도우미 단추 부르기 뒤에도 그대로 산다', async () => {
     await page.ev('window.alive = 7'); sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await wait(1200); assert.equal(await page.ev('window.alive'), 7); shot('6-rotated'); sh('settings put system user_rotation 0');
     sh('input keyevent KEYCODE_HOME'); await wait(1500); const t0 = Date.now(); assert.ok(await page.ev(() => new Promise((r) => { let n = 0; const i = setInterval(() => { if (++n === 10) { clearInterval(i); r(true); } }, 100); }))); assert.ok(Date.now() - t0 < 2500, '뒤에서 시계가 느려짐'); 

@@ -84,6 +84,7 @@ public class Hands extends AccessibilityService {
         if (act(n)) {
             String role = role(n), label = label(n, 0, true);
             JSONObject o = add(items, n, role, label).put("tap", true);
+            if (label.isEmpty() && n.getViewIdResourceName() != null) o.put("hint", n.getViewIdResourceName().replaceAll(".*[/:]", ""));
             if (n.isPassword()) o.put("password", true);
             else if (n.isEditable()) { String v = s(n.getText()); if (!n.isShowingHintText() && !v.isEmpty() && !v.equals(label)) o.put("value", v.length() > 200 ? v.substring(0, 200) : v); }
             if (n.isCheckable()) o.put("checked", n.isChecked()); else if (n.isSelected()) o.put("checked", true);

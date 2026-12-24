@@ -13,8 +13,13 @@ if [ ! -e "$K/mallo-release.jks" ]; then
 fi
 umask 022
 node tools/bundle.mjs
-(cd android && ./gradlew -q :app:assembleRelease "$@")
+(cd android && ./gradlew -q :app:assembleFullRelease :app:assembleBasicRelease "$@")
 V="$(node -p "require('./package.json').version")"; mkdir -p dist
-cp android/app/build/outputs/apk/release/app-release.apk "dist/mallo-$V.apk"
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 "dist/mallo-$V.apk"
-echo "dist/mallo-$V.apk $(stat -f %z "dist/mallo-$V.apk") bytes"; shasum -a 256 "dist/mallo-$V.apk"
+for E in full basic; do
+  O="dist/mallo-$V.apk"; [ $E = basic ] && O="dist/mallo-basic-$V.apk"
+  cp "android/app/build/outputs/apk/$E/release/app-$E-release.apk" "$O"
+  "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 "$O"
+  echo "$O $(stat -f %z "$O") bytes"; shasum -a 256 "$O"
+done
+# 기본판에 막히는 허락이 섞이지 않았는지 확인한다
+if "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump xmltree --file AndroidManifest.xml "dist/mallo-basic-$V.apk" | grep -E "BIND_ACCESSIBILITY|BIND_NOTIFICATION|_SMS"; then echo "기본판에 있으면 안 되는 허락"; exit 1; fi

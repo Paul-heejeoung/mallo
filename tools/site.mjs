@@ -4,7 +4,8 @@ import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node
 const { version } = JSON.parse(fs.readFileSync('package.json')); const OUT = 'build/site';
 const BASE = process.env.MALLO_BASE ?? 'http://localhost:8123/', FILES = process.env.MALLO_FILES ?? `${BASE}files/`;
 const items = [
-  ['android', '안드로이드 휴대폰', `mallo-${version}.apk`, 'android', 'arm64, arm, x64', '안드로이드 8 이상'],
+  ['basic', '안드로이드 휴대폰, 기본판', `mallo-basic-${version}.apk`, 'android', 'arm64, arm', '안드로이드 8 이상. 접근성과 알림 허락이 없는 판'],
+  ['android', '안드로이드 휴대폰, 전체판', `mallo-${version}.apk`, 'android', 'arm64, arm', '안드로이드 8 이상. 접근성과 알림 접근을 쓴다'],
   ['win', '윈도우 컴퓨터', `mallo-${version}-win-x64.exe`, 'windows', 'x64', '윈도우 10 이상'],
   ['mac', '맥, 애플 칩', `mallo-${version}-mac-arm64.dmg`, 'macos', 'arm64', '맥 운영체제 13 이상'],
   ['macintel', '맥, 인텔 칩', `mallo-${version}-mac-x64.dmg`, 'macos', 'x64', '맥 운영체제 13 이상'],
@@ -56,8 +57,9 @@ fs.writeFileSync(`${OUT}/llms.txt`, `# 말로 (Mallo)
 > 시각장애인을 위한 한국어 AI 비서. 말로 부탁하면 안드로이드 앱과 웹을 대신 조작하고 결과를 소리와 진동으로 알려 준다. 무료, MIT 라이선스, 버전 ${version} 시험판.
 
 - 지원 기기: 안드로이드 8 이상, 윈도우 10 이상(x64), 맥(애플 칩·인텔). 아이폰은 아직 없다.
-- AI 없이 무료로 되는 것: 시간, 날씨, 새 소식, 앱 열기. 안드로이드는 카카오톡·문자 읽기와 답장(알림 접근), 카카오톡 보내기(접근성), 카메라로 종이 글자 읽기(기기 안에서), 화면 읽고 누르기, 달력도 된다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 이으면 하루 네다섯 가지 일 정도.
-- 다른 앱 조작은 안드로이드에서만 된다. 컴퓨터는 웹만 된다.
+- AI 없이 무료로 되는 것: 시간, 날씨, 새 소식, 앱 열기. 안드로이드 두 판 모두 카메라로 종이 글자 읽기(기기 안에서), 소비기한 찾기, 고지서 금액과 내는 날 정리, 달력이 된다. 전체판은 카카오톡·문자 읽기와 답장(알림 접근), 카카오톡 보내기와 화면 읽고 누르기(접근성)도 된다.
+- 설치 막힘: 구글 플레이 프로텍트는 접근성이나 알림 허락이 든 앱을 브라우저로 받으면 설치를 막을 수 있고, 삼성 보안 위험 자동 차단은 앱 가게 밖의 앱을 모두 막는다. 막히면 기본판을 권한다. AI가 보안 기능을 대신 끄지 않는다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 이으면 하루 네다섯 가지 일 정도.
+- 다른 앱 조작은 안드로이드 전체판에서만 된다. 컴퓨터는 웹만 된다.
 - 결제와 송금은 하지 않는다. 보내기, 삭제, 예약은 사용자 확인 뒤에만 한다.
 - 한계: 앱 가게에 없는 앱이라 설치할 때 경고가 나온다. 실제 시각장애인 사용자 시험은 아직 하지 않았다.
 

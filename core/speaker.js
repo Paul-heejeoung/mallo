@@ -20,6 +20,7 @@ export class Speaker {
 
   /** 안내 말. 혹시 번호가 섞여도 언제나 가린다. */
   async say(text, { remember = true, show = true, keepTerms = false } = {}) {
+    if (this.hush) return 'stopped';
     const { text: safe } = mask(text);
     const out = speakable(keepTerms ? safe : plain(safe));
     if (remember) this.last = { text, private: false, guide: true };
@@ -29,6 +30,7 @@ export class Speaker {
 
   /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. */
   async present({ summary, details = [], private: priv = false }) {
+    if (this.hush) return;
     const items = [summary, ...details].filter((t) => t && String(t).trim()).map((t) => ({ text: String(t), private: priv }));
     if (!items.length) return;
     this.deck = { items, at: 0 };

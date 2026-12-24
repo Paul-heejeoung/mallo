@@ -27,5 +27,5 @@ await p.locator('#viewset summary').click(); await p.selectOption('#v-zoom', '3'
 for (const [n, i, s] of [['오른쪽', 0, 1], ['아래', 1, 1], ['왼쪽', 0, -1], ['위', 1, -1]]) { const a = await pos(); await p.getByRole('button', { name: n, exact: true }).click(); await p.waitForTimeout(100); const c = await pos(); assert.ok((c[i] - a[i]) * s > 50, `${n} 단추`); }
 await p.getByRole('button', { name: '끄기' }).click(); assert.equal(await p.evaluate(() => document.documentElement.hasAttribute('data-zoom')), false);
 await p.selectOption('#v-size', '1.8'); await p.goto(`${U}install.html`); assert.equal(await p.evaluate(() => getComputedStyle(document.documentElement).fontSize), '32.4px');
-const nojs = await (await b.newContext({ javaScriptEnabled: false })).newPage(); await nojs.goto(U); assert.equal(await nojs.locator('.get a').count(), 4);
+const nojs = await (await b.newContext({ javaScriptEnabled: false })).newPage(); await nojs.goto(U); assert.equal(await nojs.locator('.get a').count(), 5);
 await b.close(); srv.close(); if (bad.length) { console.error(bad.join('\n')); process.exitCode = 1; } else console.log(`전부 통과: ${pages.length}개 화면 × ${looks.length}가지 모양`);
