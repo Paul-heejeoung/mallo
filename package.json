@@ -10,13 +10,14 @@
     "train": "node tools/train-helper.mjs",
     "bundle": "node tools/bundle.mjs",
     "test": "node --test tests/*.test.mjs",
-    "test:ui": "node tests/ui.e2e.mjs",
+    "test:ui": "npm run build:site && node tests/ui.e2e.mjs",
     "test:desktop": "npm run bundle && node tests/desktop.e2e.mjs",
     "start": "npm run bundle && electron .",
     "icon": "node tools/icon.mjs",
     "build:mac": "npm run bundle && node tools/native.mjs darwin-arm64 darwin-x64 && electron-builder --mac --publish never",
     "build:win": "npm run bundle && node tools/native.mjs win-x64 && electron-builder --win --publish never",
-    "build:apk": "bash tools/build-apk.sh"
+    "build:apk": "bash tools/build-apk.sh",
+    "build:site": "node tools/site.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

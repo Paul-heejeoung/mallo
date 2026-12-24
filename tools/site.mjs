@@ -1,0 +1,72 @@
+// 홈페이지를 build/site 로 만든다. 파일 크기와 확인 번호(SHA-256)를 실제 파일에서 읽어 적는다.
+// MALLO_BASE: 홈페이지 주소(끝에 /), MALLO_FILES: 설치 파일이 놓인 주소(끝에 /), MALLO_REPO: 소스 주소
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
+const { version } = JSON.parse(fs.readFileSync('package.json')); const OUT = 'build/site';
+const BASE = process.env.MALLO_BASE ?? 'http://localhost:8123/', FILES = process.env.MALLO_FILES ?? `${BASE}files/`, REPO = process.env.MALLO_REPO ?? 'https://github.com/example/mallo';
+const items = [
+  ['android', '안드로이드 휴대폰', `mallo-${version}.apk`, 'android', 'arm64, arm, x64', '안드로이드 8 이상'],
+  ['win', '윈도우 컴퓨터', `mallo-${version}-win-x64.exe`, 'windows', 'x64', '윈도우 10 이상'],
+  ['mac', '맥, 애플 칩', `mallo-${version}-mac-arm64.dmg`, 'macos', 'arm64', '맥 운영체제 13 이상'],
+  ['macintel', '맥, 인텔 칩', `mallo-${version}-mac-x64.dmg`, 'macos', 'x64', '맥 운영체제 13 이상'],
+];
+fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
+const vars = { version, base: BASE, repo: REPO }; const files = [];
+for (const [id, label, name, os, arch, needs] of items) {
+  const f = path.join('dist', name); const ok = fs.existsSync(f); if (!ok) console.warn('없음:', f);
+  const buf = ok ? fs.readFileSync(f) : Buffer.alloc(0); const mb = Math.max(1, Math.round(buf.length / 1e6));
+  Object.assign(vars, { [`file.${id}`]: FILES + name, [`name.${id}`]: name, [`size.${id}`]: `${mb}메가바이트` });
+  files.push({ id, label, os, arch, requires: needs, name, url: FILES + name, bytes: buf.length, sha256: ok ? crypto.createHash('sha256').update(buf).digest('hex') : null });
+}
+vars.filelist = files.map((f) => `<dt>${f.label}</dt><dd><a href="${f.url}">${f.name}</a>, ${f.bytes.toLocaleString('en')} bytes</dd><dd>SHA-256 <code>${f.sha256}</code></dd>`).join('');
+const fill = (s) => s.replace(/\{\{([\w.]+)\}\}/g, (_, k) => { if (!(k in vars)) throw new Error(`모르는 자리: ${k}`); return vars[k]; });
+const NAV = [['index.html', '내려받기'], ['install.html', '설치 방법'], ['privacy.html', '개인정보'], ['accessibility.html', '접근성']];
+const opt = (o) => o.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
+const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : BASE + page; const p = page === '404.html' ? BASE : ''; return `<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${m.title}</title><meta name="description" content="${m.desc}">${m.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${here}">`}
+<meta property="og:title" content="${m.title}"><meta property="og:description" content="${m.desc}"><meta property="og:type" content="website"><meta property="og:url" content="${here}"><meta property="og:image" content="${BASE}icon-512.png"><meta property="og:locale" content="ko_KR">
+<link rel="icon" href="${p}icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${p}icon-180.png"><link rel="alternate" type="text/plain" href="${p}llms.txt" title="AI를 위한 요약">
+<link rel="stylesheet" href="${p}site.css"><script src="${p}view.js"></script>${page === 'index.html' ? `<script type="application/ld+json">${ld()}</script>` : ''}</head>
+<body><div id="view"><div class="page">
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<header><a class="brand" href="${p}index.html"><img src="${p}icon.svg" alt="">말로</a><nav aria-label="주요 화면"><ul>${NAV.map(([h, t]) => `<li><a href="${p}${h}"${h === page ? ' aria-current="page"' : ''}>${t}</a></li>`).join('')}</ul></nav></header>
+<section aria-label="보기 설정"><details class="view" id="viewset" hidden><summary>보기 설정: 글자 크기, 색, 너비, 확대</summary><div class="in">
+<div><label for="v-size">글자 크기</label><select id="v-size" name="size">${opt([['1', '보통'], ['1.35', '크게'], ['1.8', '아주 크게'], ['2.5', '두 배 반'], ['4', '네 배']])}</select></div>
+<div><label for="v-theme">색</label><select id="v-theme" name="theme">${opt([['', '기기 설정대로'], ['light', '밝게'], ['dark', '어둡게'], ['yellow', '검은 바탕에 노란 글자']])}</select></div>
+<div><label for="v-width">보는 너비</label><select id="v-width" name="width">${opt([['', '넓게'], ['mid', '좁게'], ['slim', '아주 좁게']])}</select></div>
+<div><label for="v-zoom">통째로 확대</label><select id="v-zoom" name="zoom">${opt([['', '안 함'], ['2', '두 배'], ['3', '세 배'], ['4', '네 배']])}</select></div>
+</div></details></section><p id="viewsay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0"></p>
+<main id="main" tabindex="-1">${body}</main>
+<footer><nav aria-label="그 밖의 화면"><ul><li><a href="${p}agents.html">AI 에이전트와 개발자 안내</a></li><li><a href="${REPO}">소스 코드</a></li></ul></nav><p>말로 ${version} 시험판</p></footer>
+</div></div><div id="pan" role="region" aria-label="확대한 화면 움직이기"><button type="button" data-to="up">위</button><button type="button" data-to="left">왼쪽</button><button type="button" data-to="off">끄기</button><button type="button" data-to="right">오른쪽</button><button type="button" data-to="down">아래</button></div></body></html>
+`; };
+const ld = () => JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '말로', alternateName: 'Mallo', url: BASE, description: '시각장애인을 위한 말로 쓰는 AI 비서. 휴대폰 앱과 웹을 대신 쓰고 결과를 소리와 진동으로 알려 준다.', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Android 8+, Windows 10+, macOS 13+', softwareVersion: version, inLanguage: 'ko', isAccessibleForFree: true, license: 'https://opensource.org/license/mit', audience: { '@type': 'PeopleAudience', audienceType: '시각장애인, 저시력인' }, accessibilityFeature: ['audioDescription', 'readingOrder', 'highContrastDisplay', 'resizeText'], offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' }, downloadUrl: files.map((f) => f.url) });
+const pages = fs.readdirSync('site/pages');
+for (const f of pages) { const s = fs.readFileSync(`site/pages/${f}`, 'utf8'); const m = JSON.parse(s.match(/^<!--(\{.*\})-->/)[1]); fs.writeFileSync(`${OUT}/${f}`, layout(f, m, fill(s.replace(/^<!--.*-->\n/, '')))); }
+for (const f of ['site.css', 'view.js', 'icon.svg', 'icon-180.png', 'icon-512.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
+fs.writeFileSync(`${OUT}/downloads.json`, JSON.stringify({ name: 'mallo', version, homepage: BASE, license: 'MIT', files }, null, 2));
+fs.writeFileSync(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${BASE}sitemap.xml\n`);
+fs.writeFileSync(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.filter((p) => p !== '404.html').map((p) => `<url><loc>${p === 'index.html' ? BASE : BASE + p}</loc></url>`).join('')}</urlset>\n`);
+fs.writeFileSync(`${OUT}/.nojekyll`, '');
+fs.writeFileSync(`${OUT}/llms.txt`, `# 말로 (Mallo)
+
+> 시각장애인을 위한 한국어 AI 비서. 말로 부탁하면 안드로이드 앱과 웹을 대신 조작하고 결과를 소리와 진동으로 알려 준다. 무료, MIT 라이선스, 버전 ${version} 시험판.
+
+- 지원 기기: 안드로이드 8 이상, 윈도우 10 이상(x64), 맥(애플 칩·인텔). 아이폰은 아직 없다.
+- 무료 범위: 시간, 날씨, 새 소식, 앱 열기. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 이으면 하루 네다섯 가지 일 정도.
+- 다른 앱 조작은 안드로이드에서만 된다. 컴퓨터는 웹만 된다.
+- 결제와 송금은 하지 않는다. 보내기, 삭제, 예약은 사용자 확인 뒤에만 한다.
+- 한계: 앱 가게에 없는 앱이라 설치할 때 경고가 나온다. 실제 시각장애인 사용자 시험은 아직 하지 않았다.
+
+## 내려받기
+${files.map((f) => `- [${f.label}](${f.url}): ${f.requires}, ${f.arch}, SHA-256 ${f.sha256}`).join('\n')}
+
+## 문서
+- [설치 방법](${BASE}install.html): 기기별 단계와 경고를 지나는 방법
+- [AI 에이전트와 개발자 안내](${BASE}agents.html): 설치를 도울 때 지킬 것
+- [downloads.json](${BASE}downloads.json): 파일 주소와 SHA-256
+- [개인정보](${BASE}privacy.html)
+- [접근성 안내](${BASE}accessibility.html)
+- [소스 코드](${REPO})
+`);
+console.log('홈페이지 만듦:', OUT, files.map((f) => `${f.id}:${(f.bytes / 1e6) | 0}MB`).join(' '));
