@@ -95,6 +95,21 @@ async function byLogin(c) {
   if (!key) { await say('로그인은 됐는데 연결을 마치지 못했어요. 한 번만 다시 해 볼까요? 인공지능 이어 줘라고 말씀해 주세요.'); return null; }
   const ai = new Ai({ platform, provider: 'openrouter', key, tier });
   await saveAi(platform, { provider: 'openrouter', tier, key });
+  // 열쇠를 받은 것과 진짜 대답하는 것은 다르다. 한 번 말을 걸어 보고 되면 됐다고 한다.
+  await say('로그인이 됐어요. 인공지능이 대답하는지 확인해 볼게요.');
+  const hi = () => ai.chat([{ role: 'user', content: '네 라고만 답해' }]);
+  try {
+    try { await hi(); } catch (e) {
+      if (e.code !== 'nofree') throw e;
+      if (await ask('대화를 배우는 데 쓰지 않는 무료 인공지능이 지금은 없어요. 말씀하신 내용이 인공지능을 가르치는 데 쓰여도 괜찮으세요? 네, 아니요로 말씀해 주세요.', { want: { yes: true, no: false }, hint: '네, 아니요' }) !== true) { await say('네, 그러면 무료로는 아직 쓸 수 없어요. 유료로 바꿔 줘라고 하시면 배우지 않는 인공지능을 쓸 수 있어요.'); return ai; }
+      ai.allowLearning = true; await saveAi(platform, { provider: 'openrouter', tier, allowLearning: true });
+      await hi();
+    }
+  } catch (e) {
+    platform.log?.(String(e.detail ?? e));
+    await say(e.code === 'nofree' ? '이어지기는 했는데, 오픈라우터 설정에서 무료 인공지능이 막혀 있어요. 일을 시키시면 그 설정을 여는 것부터 도와드릴게요.' : e.code === 'money' ? '이어지기는 했는데, 오픈라우터에 넣어 둔 요금이 없어요. 요금을 채우시거나, 무료로 바꿔 줘라고 말씀해 주세요.' : `이어지기는 했는데 아직 대답이 없어요. ${e.spoken ?? ''}`);
+    return ai;
+  }
   await say('다 됐어요. 이제 큰일도 시키실 수 있어요. 예를 들어, 내일 부산 가는 기차 찾아 줘라고 말씀해 보세요.');
   return ai;
 }

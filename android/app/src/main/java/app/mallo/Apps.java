@@ -33,6 +33,13 @@ final class Apps {
     static Object list(Context c) throws Exception { JSONArray a = new JSONArray(); for (One o : all(c)) a.put(new JSONObject().put("name", o.name)); return a; }
     private static String norm(String s) { return s.toLowerCase(Locale.ROOT).replaceAll("[\\s.·-]", ""); }
 
+    /** 글을 들고 그 앱의 "누구에게 보낼까요" 화면을 연다. 아직 아무에게도 보내지 않는다. */
+    static boolean share(Core core, String pkg, String text) {
+        try { core.start(new Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(pkg).putExtra(Intent.EXTRA_TEXT, text).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)); }
+        catch (android.content.ActivityNotFoundException e) { return false; }
+        Hands.touched(); return true;
+    }
+
     static String open(Core core, String name) {
         String w = norm(name == null ? "" : name); if (w.isEmpty()) return null;
         List<One> l = all(core.app); One hit = null;

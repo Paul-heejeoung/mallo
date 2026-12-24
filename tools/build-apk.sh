@@ -13,7 +13,7 @@ if [ ! -e "$K/mallo-release.jks" ]; then
 fi
 umask 022
 node tools/bundle.mjs
-(cd android && ./gradlew -q assembleRelease "$@")
+(cd android && ./gradlew -q :app:assembleRelease "$@")
 V="$(node -p "require('./package.json').version")"; mkdir -p dist
 cp android/app/build/outputs/apk/release/app-release.apk "dist/mallo-$V.apk"
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 26 "dist/mallo-$V.apk"

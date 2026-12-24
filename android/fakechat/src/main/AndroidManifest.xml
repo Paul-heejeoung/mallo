@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application android:label="카카오톡" android:icon="@android:drawable/sym_action_chat" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <activity android:name=".Main" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter>
+        </activity>
+        <receiver android:name=".Post" android:exported="true"><intent-filter><action android:name="fake.POST" /><action android:name="fake.REPLY" /></intent-filter></receiver>
+    </application>
+</manifest>

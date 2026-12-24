@@ -40,7 +40,7 @@ const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : 
 <footer><nav aria-label="그 밖의 화면"><ul><li><a href="${p}share.html">말로를 알려 주실 분께</a></li><li><a href="${p}agents.html">AI 에이전트와 개발자 안내</a></li></ul></nav><p>말로 ${version} 시험판</p></footer>
 </div></div><div id="pan" role="region" aria-label="확대한 화면 움직이기"><button type="button" data-to="up">위</button><button type="button" data-to="left">왼쪽</button><button type="button" data-to="off">끄기</button><button type="button" data-to="right">오른쪽</button><button type="button" data-to="down">아래</button></div></body></html>
 `; };
-const ld = () => JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '말로', alternateName: 'Mallo', url: BASE, description: '시각장애인을 위한 말로 쓰는 AI 비서. 휴대폰 앱과 웹을 대신 쓰고 결과를 소리와 진동으로 알려 준다.', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Android 8+, Windows 10+, macOS 13+', softwareVersion: version, inLanguage: 'ko', isAccessibleForFree: true, license: 'https://opensource.org/license/mit', audience: { '@type': 'PeopleAudience', audienceType: '시각장애인, 저시력인' }, accessibilityFeature: ['audioDescription', 'readingOrder', 'highContrastDisplay', 'resizeText'], offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' }, downloadUrl: files.map((f) => f.url) });
+const ld = () => JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '말로', alternateName: 'Mallo', url: BASE, description: '시각장애인을 위한 말로 쓰는 AI 비서. 카카오톡을 읽고 답장하고, 종이의 글자를 읽고, 휴대폰 앱과 웹을 대신 쓰고 결과를 소리와 진동으로 알려 준다.', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Android 8+, Windows 10+, macOS 13+', softwareVersion: version, inLanguage: 'ko', isAccessibleForFree: true, license: 'https://opensource.org/license/mit', audience: { '@type': 'PeopleAudience', audienceType: '시각장애인, 저시력인' }, accessibilityFeature: ['audioDescription', 'readingOrder', 'highContrastDisplay', 'resizeText'], offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' }, downloadUrl: files.map((f) => f.url) });
 const pages = fs.readdirSync('site/pages');
 for (const f of pages) { const s = fs.readFileSync(`site/pages/${f}`, 'utf8'); const m = JSON.parse(s.match(/^<!--(\{.*\})-->/)[1]); fs.writeFileSync(`${OUT}/${f}`, layout(f, m, fill(s.replace(/^<!--.*-->\n/, '')))); }
 for (const f of ['site.css', 'view.js', 'demo.js', 'icon.svg', 'icon-180.png', 'icon-512.png', 'card.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
@@ -56,7 +56,7 @@ fs.writeFileSync(`${OUT}/llms.txt`, `# 말로 (Mallo)
 > 시각장애인을 위한 한국어 AI 비서. 말로 부탁하면 안드로이드 앱과 웹을 대신 조작하고 결과를 소리와 진동으로 알려 준다. 무료, MIT 라이선스, 버전 ${version} 시험판.
 
 - 지원 기기: 안드로이드 8 이상, 윈도우 10 이상(x64), 맥(애플 칩·인텔). 아이폰은 아직 없다.
-- 무료 범위: 시간, 날씨, 새 소식, 앱 열기. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 이으면 하루 네다섯 가지 일 정도.
+- AI 없이 무료로 되는 것: 시간, 날씨, 새 소식, 앱 열기. 안드로이드는 카카오톡·문자 읽기와 답장(알림 접근), 카카오톡 보내기(접근성), 카메라로 종이 글자 읽기(기기 안에서), 화면 읽고 누르기, 달력도 된다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 이으면 하루 네다섯 가지 일 정도.
 - 다른 앱 조작은 안드로이드에서만 된다. 컴퓨터는 웹만 된다.
 - 결제와 송금은 하지 않는다. 보내기, 삭제, 예약은 사용자 확인 뒤에만 한다.
 - 한계: 앱 가게에 없는 앱이라 설치할 때 경고가 나온다. 실제 시각장애인 사용자 시험은 아직 하지 않았다.

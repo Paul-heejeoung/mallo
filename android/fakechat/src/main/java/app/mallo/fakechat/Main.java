@@ -1,0 +1,29 @@
+package app.mallo.fakechat;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.util.Log;
+import android.widget.*;
+
+/** 공유할 친구 고르기 화면과 대화방 화면의 흉내. */
+public class Main extends Activity {
+    private static final String[][] PARTS = {{"친구", "엄마", "엄마 친구", "김철수", "박영희", "박영희"}, {"채팅", "엄마", "가족"}};
+    private String text, sel, q = ""; private LinearLayout list; private Button ok;
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b); text = getIntent().getStringExtra("android.intent.extra.TEXT");
+        LinearLayout r = new LinearLayout(this); r.setOrientation(LinearLayout.VERTICAL); r.setPadding(40, 140, 40, 140); setContentView(r);
+        TextView t = new TextView(this); t.setText(text == null ? "채팅 목록" : "공유할 대상 선택"); r.addView(t); if (text == null) return;
+        EditText e = new EditText(this); e.setHint("이름 검색"); e.setVisibility(android.view.View.GONE);
+        ImageButton s = new ImageButton(this); s.setContentDescription("검색"); s.setImageResource(android.R.drawable.ic_menu_search); s.setOnClickListener(v -> { s.setVisibility(android.view.View.GONE); e.setVisibility(android.view.View.VISIBLE); }); r.addView(s); r.addView(e);
+        e.addTextChangedListener(new TextWatcher() { public void beforeTextChanged(CharSequence c, int x, int y, int z) { } public void onTextChanged(CharSequence c, int x, int y, int z) { } public void afterTextChanged(Editable x) { q = x.toString(); draw(); } });
+        list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); r.addView(list);
+        ok = new Button(this); ok.setText("확인"); ok.setEnabled(false); r.addView(ok); draw();
+        ok.setOnClickListener(v -> { Log.i("fakechat", "SENT " + sel + " = " + text); r.removeAllViews(); for (String l : new String[]{sel, text}) { TextView w = new TextView(this); w.setText(l); r.addView(w); } EditText m = new EditText(this); m.setHint("메시지 입력"); r.addView(m); });
+    }
+    private void draw() {
+        list.removeAllViews();
+        for (String[] p : PARTS) { TextView h = new TextView(this); h.setText(p[0]); list.addView(h); for (int i = 1; i < p.length; i++) if (p[i].contains(q)) { String n = p[i]; LinearLayout row = new LinearLayout(this); row.setPadding(0, 24, 0, 24); TextView w = new TextView(this); w.setText(n); row.addView(w); row.setOnClickListener(v -> { sel = n; ok.setEnabled(true); }); list.addView(row); } }
+    }
+}

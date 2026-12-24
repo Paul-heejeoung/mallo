@@ -57,6 +57,7 @@ final class Core {
     private final Ears ears;
     private final Web web;
     private final Door door;
+    private final Eyes eyes;
     private final Secrets secrets;
     private final SharedPreferences store;
     private final Map<Integer, Runnable> asked = new HashMap<>();
@@ -74,6 +75,7 @@ final class Core {
         voice = new Voice(this);
         ears = new Ears(this);
         door = new Door(this);
+        eyes = new Eyes(this);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         wrap = new MutableContextWrapper(c);
         // 다른 앱이 앞에 있어도 두뇌의 시계가 느려지지 않게 늘 보이는 것으로 알린다
@@ -135,6 +137,8 @@ final class Core {
         try { app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); }
         catch (Exception e) { log(e.getClass().getSimpleName()); }
     }
+    /** 화면을 벗어나면 카메라도 끈다 */
+    void shut() { eyes.close(); }
     static void log(String s) { if (BuildConfig.DEBUG) Log.d("mallo", s); }
 
     // ── 허락 ──
@@ -167,6 +171,8 @@ final class Core {
     private void route(String name, JSONArray a, Reply re) throws Exception {
         if (name.startsWith("phone.")) { phone(name.substring(6), a, re); return; }
         if (name.startsWith("web.")) { web.call(name.substring(4), a, re); return; }
+        if (name.equals("see.open")) { ask(() -> { if (!has(Manifest.permission.CAMERA)) re.fail("카메라를 쓸 수 있는 허락이 없습니다."); else try { eyes.call("open", a, re); } catch (Exception e) { re.fail("카메라를 켜지 못했습니다."); } }, Manifest.permission.CAMERA); return; }
+        if (name.startsWith("see.")) { eyes.call(name.substring(4), a, re); return; }
         switch (name) {
             case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } re.ok(null); break;
             case "state": WorkService.state(this, a.getString(0)); re.ok(null); break;
@@ -190,6 +196,11 @@ final class Core {
             case "volume": { AudioManager m = app.getSystemService(AudioManager.class); int d = a.getInt(0) > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER; for (int i = 0; i < 2; i++) for (int s : new int[]{AudioManager.STREAM_MUSIC, AudioManager.STREAM_ACCESSIBILITY}) try { m.adjustStreamVolume(s, d, 0); } catch (Exception e) { /* 바꿀 수 없는 소리는 둔다 */ } re.ok(null); break; }
             case "calendar.list": calendar(re, () -> Dates.list(app, a.getString(0), a.getString(1))); break;
             case "calendar.add": calendar(re, () -> Dates.add(app, a.getJSONObject(0))); break;
+            case "msg.ready": re.ok(Letters.self != null); break;
+            case "msg.openSettings": Letters.openSettings(this); re.ok(null); break;
+            case "msg.list": re.ok(Letters.list()); break;
+            case "msg.reply": Letters.reply(app, a.getString(0), a.getString(1), re); break;
+            case "openUrl": openOutside(a.getString(0)); re.ok(null); break;
             case "log": log(a.optString(0)); re.ok(null); break;
             default: re.fail("없는 기능: " + name);
         }
@@ -204,6 +215,7 @@ final class Core {
         if (name.equals("finish")) { if (!visible) bringFront(); re.ok(null); return; }
         if (name.equals("apps")) { bg(pool, re, () -> Apps.list(app)); return; }
         if (name.equals("open")) { re.ok(Apps.open(this, a.getString(0))); return; }
+        if (name.equals("share")) { re.ok(Apps.share(this, a.getString(0), a.getString(1))); return; }
         Hands h = Hands.self;
         if (h == null) { re.fail("접근성에서 말로가 꺼져 있습니다."); return; }
         bg(phonePool, re, () -> switch (name) {

@@ -69,7 +69,7 @@ public class Hands extends AccessibilityService {
         walk(r, items, more, 0, new HashSet<>());
         String pkg = String.valueOf(r.getPackageName()), title = pkg;
         try { title = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString(); } catch (Exception e) { /* 이름을 못 찾으면 묶음 이름 */ }
-        return new JSONObject().put("title", title).put("items", items).put("more", more[0]).put("self", pkg.equals(getPackageName()));
+        return new JSONObject().put("title", title).put("app", pkg).put("items", items).put("more", more[0]).put("self", pkg.equals(getPackageName()));
     }
 
     private static String s(CharSequence c) { return c == null ? "" : c.toString().replaceAll("[\\s\\u200b\\ufffc]+", " ").trim(); }

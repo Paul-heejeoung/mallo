@@ -28,6 +28,7 @@ export class AiError extends Error {
       limit: '지금은 쓸 수 있는 횟수를 다 썼어요. 잠시 뒤에 다시 말씀해 주세요. 무료로 쓰고 계시면 내일 아침 아홉 시에 다시 채워져요.',
       nofree: '대화를 저장하지 않는 무료 인공지능이 지금은 없어요.',
       net: '인터넷이 끊긴 것 같아요. 연결을 확인하고 다시 말씀해 주세요.',
+      crowd: '무료 인공지능을 쓰는 사람이 지금 많아요. 횟수가 끝난 것은 아니니 조금 뒤에 다시 말씀해 주세요.',
       busy: '큰 인공지능이 잠시 바빠요. 조금 뒤에 다시 말씀해 주세요.',
     }[this.code] ?? '큰 인공지능에 문제가 생겼어요. 잠시 뒤에 다시 말씀해 주세요.';
   }
@@ -57,10 +58,15 @@ export class Ai {
     if (status === 401 || status === 403) throw new AiError('key', err);
     if (status === 402 || /insufficient_quota|credit balance/i.test(err)) throw new AiError('money', err);
     if (status === 404 && /data policy|No endpoints/i.test(err)) throw new AiError('nofree', err);
-    if (status === 429) throw new AiError('limit', err);
+    if (status === 429) throw new AiError(await this.#left() ? 'crowd' : 'limit', err);
     if (status >= 500) throw new AiError('busy', err);
     if (status >= 400) throw new AiError('other', `${status} ${err}`);
     return j;
+  }
+  /** 오픈라우터가 429로 답할 때, 하루 횟수를 다 쓴 것인지 잠깐 붐비는 것인지 */
+  async #left() {
+    if (this.provider !== 'openrouter') return false;
+    try { const r = await this.platform.http({ url: `${this.base}/key`, method: 'GET', headers: this.#headers(), timeout: 8000 }); const f = JSON.parse(r.text)?.data?.free_model_daily_requests; return f ? f.remaining > 0 : false; } catch { return false; }
   }
   /** 열쇠가 진짜 되는지 */
   async verify() {
@@ -82,6 +88,7 @@ export class Ai {
         if (!m) throw new AiError('busy', 'empty');
         return m;
       } catch (e) {
+        if (i < 3 && e.code === 'crowd') { await new Promise((r) => setTimeout(r, this.crowdMs ?? 4000 * (i + 1))); continue; } // 1분에 부를 수 있는 횟수도 있어 조금 쉬었다 다시 한다
         if (i < 2 && ['busy', 'net'].includes(e.code)) { await new Promise((r) => setTimeout(r, 1200 * (i + 1))); continue; }
         throw e;
       }

@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation") @Override public void onBackPressed() { goBack(); }
 
     @Override protected void onStart() { super.onStart(); App.core().visible = true; }
-    @Override protected void onStop() { App.core().visible = false; super.onStop(); }
+    @Override protected void onStop() { App.core().visible = false; App.core().shut(); super.onStop(); }
     @Override protected void onDestroy() { App.core().detach(this); super.onDestroy(); }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { App.core().permissionResult(code); }

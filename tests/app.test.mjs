@@ -97,3 +97,25 @@ test('말 길이: 짧게는 결론만, 자세히는 끝까지, 다시 켜도 그
   m = new Mallo(p); await m.start(); assert.equal(m.speaker.length, 'long');
   p.clear(); await m.hear('원래대로 말해 줘'); assert.equal(m.speaker.length, 'normal');
 });
+test('앱 열기: 처음 듣는 앱 이름도 큰 인공지능 없이 연다', async () => {
+  const p = fake(); const opened = []; p.openApp = async (n) => { opened.push(n); return n; }; const m = await boot(p);
+  for (const t of ['계산기 열어 줘', '크롬 켜 줘', '메모장 열어 줘']) { p.clear(); await m.hear(t); assert.match(p.all(), /열었어요/, t); }
+  assert.deepEqual(opened, ['계산기', '크롬', '메모장']);
+});
+
+// ── 무료로 잇기 ──
+const or = (chat) => { let n = 0; const seen = []; const p = fake({ openUrl: async (u) => { seen.push(u); }, oauth: async (f) => { const u = new URL(await f('http://localhost:5555/callback')); return { code: 'C', state: u.searchParams.get('state') }; }, http: async (r) => {
+  if (/auth\/keys$/.test(r.url)) return { status: 200, text: JSON.stringify({ key: 'sk-' + 'or-v1-' + 'x'.repeat(24) }), headers: {} };
+  if (/\/key$/.test(r.url)) return { status: 200, text: JSON.stringify({ data: { free_model_daily_requests: { limit: 50, remaining: p.left ?? 0 } } }), headers: {} };
+  const [status, body] = chat(JSON.parse(r.body), n++); return { status, text: JSON.stringify(body), headers: {} }; } }); p.seen = seen; return p; };
+const OK = [200, { choices: [{ message: { role: 'assistant', content: '네' } }] }], NO = [404, { error: { code: 404, message: 'No endpoints available matching your guardrail restrictions and data policy.' } }], MANY = [429, { error: { code: 429, message: 'Rate limit exceeded' } }];
+const login = async (p) => { const m = await boot(p); m.autoListen = false; const d = m.hear('인공지능 이어 줘'); await until(() => m.pending); await m.hear('처음이에요'); await until(() => m.pending); await m.hear('무료'); await until(() => m.pending?.hint === '네, 아니요'); await m.hear('네'); return { m, d }; };
+test('무료로 잇기: 진짜 대답이 와야 됐다고 한다', async () => { const p = or(() => OK); const { d } = await login(p); await d; assert.match(p.all(), /다 됐어요/); });
+test('무료로 잇기: 배우는 데 쓰는 것을 먼저 여쭙고, 그래도 막히면 되풀이하지 않고 설정을 열어 준다', async () => {
+  const p = or(() => NO); const { m, d } = await login(p); await until(() => /배우는 데 쓰지 않는/.test(p.all())); await until(() => m.pending); await m.hear('네'); await d; assert.match(p.all(), /설정에서 무료 인공지능이 막혀/); assert.doesNotMatch(p.all(), /다 됐어요/);
+  p.clear(); const h = m.hear('세종대왕 이야기 찾아 줘'); await until(() => m.pending); assert.match(p.all(), /그 설정 화면을 열어 드릴까요/); await m.hear('네'); await h; assert.deepEqual(p.seen, ['https://openrouter.ai/settings/privacy']);
+});
+test('무료가 잠깐 붐빌 때는 기다렸다 다시 하고, 하루 횟수가 끝났으면 그렇게 말한다', async () => {
+  const p = or((b, n) => (n < 2 ? MANY : OK)); await p.store.set('ai', { provider: 'openrouter', tier: 'free' }); await p.secret.set('ai.key', 'k'); p.left = 30; let m = await boot(p); m.ai.crowdMs = 1; await m.hear('세종대왕 이야기 찾아 줘'); assert.doesNotMatch(p.all(), /많아요|다 썼/);
+  const q = or(() => MANY); await q.store.set('ai', { provider: 'openrouter', tier: 'free' }); await q.secret.set('ai.key', 'k'); m = await boot(q); await m.hear('세종대왕 이야기 찾아 줘'); assert.match(q.all(), /오늘|내일/); console.log(q.all().slice(-120));
+});

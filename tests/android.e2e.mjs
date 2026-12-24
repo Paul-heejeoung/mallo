@@ -7,6 +7,7 @@ const adb = (...a) => execFileSync(ADB, a, { encoding: 'utf8', maxBuffer: 1e8, s
 const sh = (c) => adb('shell', c).trim();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const APK = new URL('../android/app/build/outputs/apk/debug/app-debug.apk', import.meta.url).pathname;
+const FAKE = new URL('../android/fakechat/build/outputs/apk/debug/fakechat-debug.apk', import.meta.url).pathname; const LETTERS = 'app.mallo/app.mallo.Letters';
 const SERVICE = 'app.mallo/app.mallo.Hands';
 const errors = []; let page, browser;
 const shots = process.env.SHOTS; const shot = (n) => { if (shots) fs.writeFileSync(`${shots}/${n}.png`, execFileSync(ADB, ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 })); };
@@ -36,7 +37,8 @@ const tree = () => { sh('uiautomator dump /sdcard/mallo.xml'); return sh('cat /s
 // 웹뷰는 누가 읽기 시작해야 화면 정보를 만들어서, 첫 번째는 비어 있을 수 있다
 const fullTree = () => until(() => { const t = tree(); return /말하기/.test(t) ? t : ''; }, '화면 정보');
 const front = () => sh('dumpsys activity activities').match(/topResumedActivity=.*? ([\w.]+)\//)?.[1];
-const step = async (n, f) => { const t = Date.now(); await f(); console.log(`✔ ${n} (${Date.now() - t}ms)`); };
+const only = process.env.ONLY && new RegExp(process.env.ONLY); // 앱이 이미 깔려 있을 때 한 단계만 다시 본다
+const step = async (n, f) => { if (only && !only.test(n)) return; if (only && !page) { await attach(); await page.ev(() => window.mallo.stop()); await wait(600); } const t = Date.now(); await f(); console.log(`✔ ${n} (${Date.now() - t}ms)`); };
 
 try {
   await step('깔고 켜면 말로가 먼저 인사한다', async () => {
@@ -91,6 +93,38 @@ try {
     const l2 = await page.ev('window.mallo.platform.phone.look()'); assert.notDeepEqual(l2.items.map((e) => e.label).slice(0, 6), l.items.map((e) => e.label).slice(0, 6)); shot('4-tapped');
     const b = await page.ev('window.mallo.platform.phone.back()'); assert.ok(b.items.length > 3);
     const d = await page.ev("window.mallo.platform.phone.scroll('down', null)"); assert.notDeepEqual(d.items.map((e) => e.label), b.items.map((e) => e.label));
+  });
+  await step('카메라로 종이 읽기: 약 봉투를 읽고, 거꾸로 놓여도 읽는다', async () => {
+    sh('pm grant app.mallo android.permission.CAMERA');
+    adb('push', new URL('./paper.png', import.meta.url).pathname, '/data/local/tmp/paper.png'); sh('run-as app.mallo cp /data/local/tmp/paper.png cache/paper.png');
+    await page.ev(() => window.mallo.platform.eyes.test('/data/user/0/app.mallo/cache/paper.png')); await page.ev(() => window.mallo.gate.confirm('alone', { headphones: false }));
+    await mark(); await hear('약 봉투 읽어 줘'); await said(/식후 30분/, 40000); await said(/약국에 한 번 더/); console.log('  ', (await spoken()).join(' / ')); await idle();
+    const up = await page.ev(async () => (await window.mallo.platform.eyes.frame(180)).lines.map((l) => Math.round(l.a))); console.log('   거꾸로 볼 때 기울기', JSON.stringify(up));
+    await page.ev(() => window.mallo.platform.eyes.test(null));
+  });
+  await step('카메라: 진짜로 켜고 한 장을 보고 끈다', async () => {
+    sh('pm grant app.mallo android.permission.CAMERA'); const r = await page.ev(async () => { const e = window.mallo.platform.eyes; const o = await e.open(); const a = await e.frame(0); const b = await e.frame(90); await e.close(); return { o, light: a.light, n: b.lines.length }; }); console.log('  ', JSON.stringify(r)); assert.ok(r.light >= 0);
+  });
+  // 진짜 카카오톡은 가상 휴대폰에 깔 수 없어, 같은 알림과 비슷한 화면을 내는 흉내 앱으로 확인한다
+  const post = (o) => sh(`am broadcast -n com.kakao.talk/app.mallo.fakechat.Post -a fake.POST ${Object.entries(o).map(([k, v]) => (v === true ? `--ez ${k} true` : `--es ${k} '${v}'`)).join(' ')}`);
+  const chat = () => sh('logcat -d -s fakechat:I');
+  await step('카카오톡 읽기: 허락을 켜고, 주변을 묻고, 읽는다', async () => {
+    adb('install', '-r', FAKE); sh('pm grant com.kakao.talk android.permission.POST_NOTIFICATIONS'); sh('logcat -c'); sh(`cmd notification disallow_listener ${LETTERS}`);
+    post({ who: '엄마', text: '저녁 먹었니?' }); await wait(500);
+    await page.ev(() => { window.mallo.gate.forgetNow(); }); await mark(); await hear('카톡 읽어 줘'); await said(/알림을 볼 수 있게/); await hear('네'); await said(/알림 접근 화면이 열려요/); await until(() => /알림/.test(tree()) && tree().includes('말로'), '알림 허락 화면에 말로가 있음', 25000); await wait(4500); shot('8-allow');
+    sh(`cmd notification allow_listener ${LETTERS}`); await said(/잘 켜졌어요/, 15000); sh('input keyevent KEYCODE_BACK');
+    await said(/새 카카오톡이 1개/); await said(/주변에 다른 분이/); assert.ok(!(await spoken()).some((x) => x.includes('저녁'))); await hear('혼자예요'); await said(/엄마, .*저녁 먹었니/); await idle();
+  });
+  await step('카카오톡 답장: 확인한 뒤에만 나간다', async () => {
+    await mark(); await hear('답장해 줘'); await said(/엄마에게 뭐라고 보낼까요/); await hear('네 먹었어요'); await said(/네 먹었어요, 이렇게 보낼까요/); await wait(500); assert.ok(!chat().includes('REPLY')); await hear('네'); await said(/엄마에게 보냈어요/); await until(() => chat().includes('REPLY 엄마 = 네 먹었어요'), '답장이 도착'); await idle();
+  });
+  await step('카카오톡 단체방: 방 이름과 보낸 사람을 함께 읽는다 (새 방식, 예전 방식)', async () => {
+    post({ who: '형', room: '가족', text: '몇 시에 와' }); await wait(700); await mark(); await hear('새 카톡 왔어?'); await said(/가족 방, 방금\. 형이, 몇 시에 와/); await idle();
+    post({ who: '이모', room: '친척', text: '설에 보자', old: true }); await wait(700); await mark(); await hear('새 카톡 왔어?'); await said(/친척 방, 방금\. 이모가, 설에 보자/); await idle();
+  });
+  await step('카카오톡 먼저 보내기: 친구를 찾아 보내고, 같은 이름이 둘이면 보내지 않는다', async () => {
+    await mark(); await hear('김철수한테 지금 간다고 카톡 보내 줘'); await said(/김철수에게 카카오톡으로, 지금 간다, 이렇게 보낼까요/); await hear('네'); await said(/김철수에게 보냈어요/, 40000); assert.ok(chat().includes('SENT 김철수 = 지금 간다')); await until(() => front() === 'app.mallo', '말로로 돌아옴'); shot('9-sent'); await idle();
+    await mark(); await hear('박영희한테 늦는다고 카톡 보내 줘'); await said(/보낼까요/); await hear('네'); await said(/이름이 여럿이라 보내지 않았어요/, 40000); assert.ok(!chat().includes('SENT 박영희')); await idle();
   });
   await step('큰 인공지능(시험용)이 앱을 열고, 누르고, 끝낸다. 말로는 뒤에서 일한다', async () => {
     const asked = []; const srv = http.createServer((q, s) => { let b = ''; q.on('data', (c) => { b += c; }); q.on('end', () => {

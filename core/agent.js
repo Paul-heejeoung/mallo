@@ -38,6 +38,11 @@ export function toolsFor(platform, services) {
     fn('phone_scroll', '휴대폰 화면을 넘긴다. id를 주면 그 목록만 넘긴다.', { direction: { type: 'string', enum: ['down', 'up', 'left', 'right'] }, id: N('목록 번호') }, ['direction']),
     fn('phone_back', '휴대폰의 뒤로 단추.'),
   );
+  if (platform.messages) t.push(
+    fn('messages_read', '휴대폰 알림으로 온 카카오톡과 문자를 본다. 새것부터.'),
+    fn('message_send', '카카오톡이나 문자로 답장하거나 보낸다. 사용자에게 자동으로 확인한다. 결과 문장을 돌려준다.', { who: S('받는 사람 이름. 카카오톡에 저장된 그대로'), text: S('보낼 말') }, ['who', 'text']),
+  );
+  if (platform.eyes) t.push(fn('camera_read', '사용자 앞의 종이, 약 봉투, 우편물의 글자를 카메라로 읽는다. 방금(10분 안) 읽은 것이 있으면 그것을 돌려준다.'));
   if (platform.calendar) t.push(
     fn('calendar_list', '휴대폰 달력의 일정을 본다.', { from: S('시작 날짜 YYYY-MM-DD'), to: S('끝 날짜 YYYY-MM-DD') }, ['from', 'to']),
     fn('calendar_add', '일정을 넣는다. 사용자에게 자동으로 확인한다.', { title: S('제목'), start: S('YYYY-MM-DDTHH:MM'), end: S('YYYY-MM-DDTHH:MM') }, ['title', 'start']),
@@ -201,6 +206,12 @@ export class Agent {
       case 'phone_type': return this.#type('phone', a);
       case 'phone_scroll': return this.#screen('phone', await phone.scroll(a.direction, a.id == null ? null : Number(a.id)));
       case 'phone_back': return this.#screen('phone', await phone.back());
+      case 'messages_read': {
+        const L = this.platform.messages; if (!(await L.ready())) throw new Error('알림을 볼 수 있는 허락이 없습니다. 사용자에게 카카오톡 읽어 줘라고 말해 켜라고 알려 주세요.');
+        return `<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: t.items.slice(-6).map((x) => ({ from: x.from, text: x.text })) }))))}\n</메시지>`;
+      }
+      case 'camera_read': { const l = await this.ui.look(); if (!l) throw new Error('글자를 찾지 못했습니다.'); return `<종이의 글>\n${this.vault.redact(l.join('\n'))}\n</종이의 글>`; }
+      case 'message_send': return this.vault.redact(await this.ui.message(this.vault.restore(a.who), this.vault.restore(a.text)));
       case 'calendar_list': return this.vault.redact(JSON.stringify(await calendar.list(a.from, a.to)));
       case 'calendar_add': {
         const no = await this.#permit('confirm', `${spokenTime(a.start)}에 ${josa(this.vault.restore(a.title), '이라는/라는')} 일정을 넣을까요?`);

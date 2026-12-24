@@ -1,0 +1,9 @@
+// 가상 휴대폰 시험에만 쓰는 흉내 앱. 배포하지 않는다. 진짜 카카오톡이 깔린 휴대폰에는 설치되지 않는다(서명이 다르다).
+plugins { id 'com.android.application' }
+android {
+    namespace = 'app.mallo.fakechat'
+    compileSdk = 36
+    buildToolsVersion = '36.0.0'
+    defaultConfig { applicationId = 'com.kakao.talk'; minSdk = 26; targetSdk = 36; versionCode = 1; versionName = 'fake' }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+}
