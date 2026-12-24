@@ -291,3 +291,17 @@ test('AI 없이도 늘 쓰는 말은 여러 말투로 알아듣고, 옆에 사�
   const talk = { id: 'k', app: '카카오톡', kind: 'kakao', who: '엄마', group: false, fresh: true, canReply: true, items: [{ from: '엄마', text: '저녁 먹고 오니', time: Date.now() - 60000 }] };
   for (const w of ['언니랑 같이 있어', '나 혼자 아니야', '옆에 사람 왔어', '간병인 옆에 있어']) { const p = fake({ kind: 'android', messages: { ready: async () => true, list: async () => [talk], reply: async () => true, openSettings: async () => {} } }), m = await boot(p); m.autoListen = false; await m.hear('나 혼자 있어'); await m.hear(w); p.clear(); const h = m.hear('카톡 읽어 줘'); await until(() => m.pending || !m.busy); assert.doesNotMatch(p.all(), /저녁 먹고/, w); await m.stop(); await h; }
 });
+test('알림은 틀린 때로 잡지 않고, 하루만 쉬려다 지우지 않으며, 119는 일하는 도중에도 받는다', async () => {
+  const at = new Date(2026, 11, 25, 14).getTime(), night = new Date(2026, 11, 25, 22, 30).getTime(), W = (t, n = at) => alarms.when(alarms.parse(t, n), n);
+  for (const t of ['내일 오전 10시에 은행 가라고 알려 주고 3시에 손주 데리러 가라고 알려 줘', '매일 아침 8시에 약 먹으라고 알려 주고 1시에 점심약 먹으라고 알려 줘', '저녁 7시에 밥 먹으라고 알려 주고 30분 뒤에 약 먹으라고 알려 줘']) { assert.equal(alarms.split(t, at), null, t); assert.equal(alarms.parse(t, at).do, 'tell', t); }
+  assert.deepEqual(alarms.split('모레 아침 9시에 병원 가라고 알려 주고 오후 2시에 약 먹으라고 알려 줘', at).map((x) => W(x)), ['모레 오전 9시', '모레 오후 2시']);
+  assert.deepEqual(alarms.split('날씨 알려 주고 7시에 깨워 줘', at), ['7시에 깨워 줘', '날씨 알려 줘']);
+  assert.equal(W('8시에 약 먹으라고 알려 줘', night), '내일 오전 8시'); assert.equal(W('8시에 약 먹으라고 알려 줘'), '오늘 오후 8시'); assert.equal(W('매일 8시에 약 먹는 거 잊지 않게 해 줘'), '매일 오전 8시');
+  for (const t of ['오늘만 약 알림 꺼 줘', '내일은 약 알림 꺼 줘', '8시 약 알림 9시로 바꿔 줘']) assert.equal(alarms.wants(t).do, 'tell', t); assert.equal(alarms.wants('약 알림 꺼 줘').do, 'drop'); assert.equal(alarms.wants('혈압약 알림 몇 시야').do, 'list');
+  const mk = async (o = {}) => { const list = [], opened = [], p = fake({ kind: 'android', eyes: { open: async () => ({}), frame: async () => ({ light: 100, lines: [] }), light: async () => {}, close: async () => {} }, openApp: async (n) => { opened.push(n); return n; }, alarms: { list: async () => ({ list }), add: async (a) => { list.push(a); return { exact: true }; } }, ...o }), m = await boot(p, { now: () => at }); m.autoListen = false; return { list, opened, p, m }; };
+  { const { p, m } = await mk(); await m.hear('내일 아침에 깨워 줘'); assert.match(p.all(), /몇 시에 알려/); const h = m.hear('일곱시'); await until(() => m.pending); assert.match(m.pending.question, /내일 오전 7시/); await m.stop(); await h; }
+  { const { opened, p, m } = await mk(); m.ai = { chat: () => new Promise(() => {}) }; const h = m.hear('기차표 예매해 줘'); await until(() => m.agent); await m.hear('119 불러 줘'); assert.match(p.all(), /1 1 9/); assert.deepEqual(opened, ['전화']); assert.ok(!m.agent); await h; }
+  for (const [t, y] of [['어머니가 쓰러지셨어요', 1], ['엄마가 숨을 안 쉬어', 1], ['불이야', 1], ['119 번호 눌러 줘', 1], ['버튼 일일이 눌러 줘', 0], ['전화번호 일일이 불러 줘', 0], ['119번 버스 언제 와', 0], ['불 꺼 줘', 0]]) { const { opened, m } = await mk(); const h = m.hear(t); await until(() => m.pending || !m.busy); await m.stop(); await h; assert.equal(opened.includes('전화'), !!y, t); }
+  assert.equal(memory.dated('내일모레 병원 간다', at), '12월 27일 병원 간다'); assert.match(memory.dated('방금 약 먹었다', at), /12월 25일 오후 2시쯤 약 먹었다/); assert.ok(memory.secret('도어락 1234 별')); assert.ok(!memory.secret('내 키는 158'));
+  const eyes = await import('../core/eyes.js'); assert.equal(eyes.wantsDate('이거 먹어도 되는 약이야'), false); assert.equal(eyes.wantsDate('유통기한 알려 줘'), true);
+});

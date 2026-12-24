@@ -90,7 +90,7 @@ const DATE = /(?<!\d)(?:(20\d{2}|\d{2})\s?(?:[.\-/]|년)\s?)(\d{1,2})\s?(?:[.\-/
 export function dates(s) {
   const out = []; for (const m of s.matchAll(DATE)) { const y = +(m[1] ?? m[4]), mo = +(m[2] ?? m[5]), da = +(m[3] ?? m[6]); const Y = y < 100 ? 2000 + y : y; const d = new Date(Y, mo - 1, da); if (Y >= 2020 && Y <= 2045 && mo >= 1 && d.getMonth() === mo - 1 && d.getDate() === da) out.push({ d, at: m.index }); } return out;
 }
-export const wantsDate = (t) => !/지난|지났는데|넘었는데|어떻게|방법|\s법/.test(t) && (/(유통|소비)\s?기한|날짜\s?(가|는)?\s?지났/.test(t) && /(읽|알려|봐|확인|언제|며칠|지났|돼|되|찾)/.test(t) || /^(이거|이것|이게|이건|요거)\s?(지금\s?)?(먹어도\s?(돼|되)|상했)/.test(t.trim()));
+export const wantsDate = (t) => !/지나면|보통|얼마나|약이|약인데|버섯|술|임신|(신청|반납|회의|내는|표|예약)\s?날짜|지난\s?(우유|약|거\s?먹|것\s?먹)|지났는데\s?먹|넘었는데|어떻게|방법|\s법/.test(t) && (/(유통|소비)\s?기한|날짜\s?(가|는)?\s?지났/.test(t) && /(읽|알려|봐|확인|언제|며칠|지났|돼|되|찾)/.test(t) || /^(이거|이것|이게|이건|요거)\s?(지금\s?)?(먹어도\s?(돼|되)|상했)/.test(t.trim()));
 const say = (d) => `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
 export function expiry(lines, now) {
   const s = lines.join(' '), l = dates(s); if (!l.length) return null;

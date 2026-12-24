@@ -154,6 +154,7 @@ export class Mallo {
     this.speaker.stop();
     if (!later) this.emit({ type: 'user', text });
     // 앞 대답을 듣다가 바로 다음 부탁을 하는 일이 흔하다. 말하던 것을 접고 새 부탁을 받는다.
+    const sos = !forced && calls(text); if (sos && sos !== 'call' && this.agent) { await this.stop(); this.platform.signal('heard'); return this.#guard(() => this.#call(sos)); } // 일하는 도중이라도 119는 바로 받는다
     if (this.busy && !forced && quick(text) === 'stop' && !this.pending) return this.stop(); // 그만은 한순간도 미루지 않는다
     if (this.picking && !forced && quick(text) !== 'stop') { // 사진을 기다리는 중
       if (/사진|카메라|앨범|찍|고르|고를/.test(text) && text.length < 16) return this.speaker.say('카메라는 말로 열 수 없어요. 화면의 사진 찍기 버튼을 한 번 눌러 주세요.', { remember: false });
@@ -167,12 +168,13 @@ export class Mallo {
     }
     const turn = !forced && !this.pending && !this.agent && !this.busy && text.match(/^(다른\s?앱\s?(대신\s?쓰기|조작)|접근성|카카오톡과\s?문자(\s?읽기)?|알림\s?(접근|읽기))\s?(권한)?\s?(을|를)?\s?(다시\s?)?켜\s?(줘|줘요|주세요|기)[.!?]?$/);
     if (turn) { const o = /다른|접근성/.test(turn[1]) ? 'phone' : 'letters'; if (this.platform[o === 'phone' ? 'phone' : 'messages']) { this.platform.signal('heard'); return this.setup(o, true); } }
+    if (this.ringAsk && !forced && !this.pending && !this.agent && !this.busy) { const a = this.ringAsk; this.ringAsk = null; if (this.now() - a.at < 120000) text = alarms.fill(a.text, text) ?? text; } // "몇 시에 알려 드릴까요?"에 "일곱 시"라고만 답하신 말
     const care = !forced && !this.pending && !this.agent && !this.busy && (trap(text) ?? undo(text));
     if (care) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(care)); }
     const both = !forced && !this.pending && !this.agent && !this.busy && this.platform.alarms && this.queue.length < 5 && alarms.split(text, at);
     if (both) { this.queue.push({ text: both[1], at }); text = both[0]; } // "7시에 깨워 주고 뉴스 틀어 줘"는 두 가지 부탁이다
     let ring = forced ? null : alarms.wants(text) ?? alarms.parse(text, at);
-    if (!ring && !forced && (/(라고|야\s?(해|돼|한다고|된다고)|기로\s?(했|한)\S*)\s?(꼭|잘)?\s?기억해/.test(text) || /(오늘|내일|모레|글피|다음\s?주|이번\s?주|\d\s?일)/.test(text) && /(?<![았었했갔왔됐났샀였])다고\s?(꼭|잘)?\s?기억해/.test(text))) { ring = alarms.parse(text.replace(/\s?(꼭|잘)?\s?기억해\s?(줘|둬|두어|놔|줄래|주세요|두세요)?(요)?[.!?]?$/, ' 알려 줘'), at); if (ring?.do) ring = null; } // 때가 있으면 알림이다
+    if (!ring && !forced && (/(라고|야\s?(해|돼|한다고|된다고)|기로\s?(했|한)\S*)\s?(꼭|잘)?\s?기억해/.test(text) || /(오늘|내일|모레|글피|다음\s?주|이번\s?주|\d\s?일)/.test(text) && /(?<![았었했갔왔됐났샀였])다고\s?(꼭|잘)?\s?(기억해|적어|메모해)/.test(text))) { ring = alarms.parse(text.replace(/\s?(꼭|잘)?\s?(기억해|적어|메모해)\s?(줘|둬|두어|놔|줄래|주세요|두세요)?(요)?[.!?]?$/, ' 알려 줘'), at); if (ring?.do) ring = null; } // 때가 있으면 알림이다
     if (ring?.maybe && this.platform.alarms && !alarms.hits((await this.#alarmList()).l, ring, at).length) ring = null;
     const p0 = this.pending, open = !!ring && !!this.agent && !!p0 && !p0.want && !ring.do; // AI가 자유롭게 답하실 것을 여쭙는 중
     const twice = open && this.queue.some((x) => x.text === text); if (twice) this.queue = this.queue.filter((x) => x.text !== text); // 같은 말을 두 번 하셨으면 답으로 하신 말이다
@@ -185,6 +187,7 @@ export class Mallo {
     }
     // 알람 이야기인데 알아듣지 못했다. 알림을 못 맞추는 곳이면 AI를 연결하시라고 헛걸음시키지 않는다
     if (!ring && !forced && alarms.about(text) && (!this.platform.alarms || !this.ai)) ring = { do: 'tell', say: '언제 알려 드릴지 알아듣지 못했어요. 10분 뒤에 알려 줘, 또는 아침 8시에 약 먹으라고 알려 줘처럼 말씀해 주세요.' };
+    if (ring?.do === 'tell' && /^(그날\s)?몇 시에 알려/.test(ring.say) && !this.pending && !this.agent && !this.busy) this.ringAsk = { text, at: this.now() };
     if (ring && !this.pending && !this.agent && !this.busy) { this.platform.signal('heard'); return this.#guard(() => this.#alarms(ring)); }
     const mem = !forced && !this.pending && !this.agent && !this.busy && memory.wants(text);
     if (mem) { this.platform.signal('heard'); return this.#guard(() => this.#memory(mem)); }
@@ -1078,11 +1081,12 @@ function consent(t, q) {
 function calls(t) {
   t = t.trim().replace(/[.!?~]+$/, ''); if (/(라고|다고|자고)\s/.test(t) || t.length > 30) return null;
   if (/^(사람\s?)?(살려|도와주세요\s?살려)\s?(줘|줘요|주세요)?$/.test(t)) return '119';
-  const m = t.match(/(119|일일구|구급차|응급차|앰뷸런스|소방서|112|일일이|경찰)(에|를|을|로|한테|서에)?\s?(전화|신고|연락)?(를|을)?\s?(좀\s?|빨리\s?)?(불러|걸어|해|연결해|눌러)\s?(줘|줘요|주세요|줄래)$/);
+  const m = t.match(/(119|일일구|구급차|응급차|앰뷸런스|소방서|112|일일이(?=에)|경찰)(에|를|을|로|한테|서에)?\s?(번호|구급대)?\s?(좀\s?|빨리\s?|얼른\s?)*(전화|신고|연락)?(를|을)?\s?(좀\s?|빨리\s?|얼른\s?)*(불러|걸어|해|연결해|눌러)\s?(줘|줘요|주세요|줄래)(\s?(제발|빨리|얼른))?$/);
   if (m) return /112|일일이|경찰/.test(m[1]) ? '112' : '119';
-  const q = t.match(/^(아\s?|야\s?|저기\s?)?(빨리\s?|얼른\s?|좀\s?)?(119|일일구|구급차|응급차|앰뷸런스|소방서|112|일일이|경찰)(에|를|을|로|한테|서에)?\s?(좀\s?|빨리\s?|얼른\s?)?(전화|신고|연락)?(를|을)?\s?(좀\s?|빨리\s?)?(불러|걸어|해|연결해|눌러|좀)?(라|라고)?(요)?$/);
+  const q = t.match(/^(아\s?|야\s?|저기\s?)?(빨리\s?|얼른\s?|좀\s?)?(119|일일구|구급차|응급차|앰뷸런스|소방서|112|일일이(?=에)|경찰)(에|를|을|로|한테|서에)?\s?(좀\s?|빨리\s?|얼른\s?)?(전화|신고|연락)?(를|을)?\s?(좀\s?|빨리\s?)?(불러|걸어|해|연결해|눌러|좀)?(라|라고)?(요)?$/);
   if (q && !/^일일이\s?(불러|해)$/.test(t)) return /112|일일이|경찰/.test(q[3]) ? '112' : '119';
-  if (/^(지금\s?|여기\s?|집에\s?|우리\s?집에?\s?)*(불이?\s?났(어|어요|다)|(사람|남편|아내|엄마|아빠|어머니|아버지)(이|가)\s?쓰러졌(어|어요|다)|숨(이|을)?\s?(안\s?쉬어(져)?|못\s?쉬겠)(어|어요)?)$/.test(t)) return '119';
+  const WHO = '(사람|남편|아내|집사람|마누라|영감|엄마|아빠|어머니|아버지|할머니|할아버지|딸|아들|아이|애|아기|친구|옆\\s?사람|동생|언니|오빠|누나|형)(이|가)\\s?';
+  if (new RegExp(`^(지금\\s?|여기\\s?|갑자기\\s?|(우리\\s?)?집에?\\s?|(부엌|주방|방|옆집|거실)에?\\s?|우리\\s?)*(불이야|불이?\\s?났(어|어요|다|습니다)|${WHO}(갑자기\\s?)?쓰러(졌|지셨)(어|어요|다|습니다)|(${WHO})?숨(이|을)?\\s?(안\\s?쉬어(져)?|안\\s?쉬셔|못\\s?쉬겠어|못\\s?쉬어|막혀)(요)?)$`).test(t)) return '119';
   return /(전화|통화)(를)?\s?(좀\s?)?(걸어|해|연결해|시켜)\s?(줘|줘요|주세요|줄래|줄래요)$/.test(t) ? 'call' : null;
 }
 /** 글자 크기와 화면 색에 대한 말. "흰색 약이 뭐야"를 화면 색으로 듣지 않게, 말 전체가 화면 이야기일 때만 */

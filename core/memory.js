@@ -20,6 +20,12 @@ export function wants(t) {
 }
 const tidy = (s, tail) => (/^다고/.test(tail ?? '') ? `${s}다` : /^는/.test(tail ?? '') ? `${s}는 것` : tail === '라고' && /으$/.test(s) ? `${s}라고` : s).replace(/^(앞으로|내가|나는|난|나)\s/, (x) => (x.startsWith('앞') ? '늘 ' : '')).trim();
 /** 번호나 주소처럼 새면 안 되는 것은 적어 두지 않는다 */
-export const secret = (t) => new Vault().redact(t) !== t || /비밀\s?번호|비번|인증\s?번호|주민|계좌|카드\s?번호/.test(t) || /번호/.test(t) && /\d{3,}|[공영일이삼사오육칠팔구]{3,}/.test(t);
+export const secret = (t) => new Vault().redact(t) !== t || /비밀\s?번호|비번|인증\s?번호|주민|계좌|카드\s?번호/.test(t) || /번호|현관|대문|출입문|도어\s?락|통장|금고/.test(t) && /\d{3,}|[공영일이삼사오육칠팔구]{3,}/.test(t);
 /** "내일 병원 간다"를 그대로 적으면 모레에는 틀린 말이 된다. 날짜로 바꿔 적는다 */
-export const dated = (t, now) => t.replace(/(^|\s)(오늘|내일|모레|글피)(?=\s|에|은|는|도|이|$)/g, (_, a, w) => { const d = new Date(now); d.setDate(d.getDate() + { 오늘: 0, 내일: 1, 모레: 2, 글피: 3 }[w]); return `${a}${d.getMonth() + 1}월 ${d.getDate()}일`; });
+export function dated(t, now) {
+  const say = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일`, OFF = { 그저께: -2, 그제: -2, 어제: -1, 오늘: 0, 내일: 1, 모레: 2, 내일모레: 2, 글피: 3 }, on = (n) => { const d = new Date(now); d.setDate(d.getDate() + n); return d; }, w = (i) => (i + 6) % 7;
+  const out = t.replace(/(^|\s)(이번|다음)\s?주\s?([일월화수목금토])요일/g, (_, a, k, y) => `${a}${say(on(w('일월화수목금토'.indexOf(y)) - w(new Date(now).getDay()) + (k === '다음' ? 7 : 0)))} ${y}요일`)
+    .replace(/(^|\s)(내일\s?모레|그저께|그제|어제|오늘|내일|모레|글피)(?=\s(?!같은)|에|은|는|도|이|가|까지|부터|$)/g, (_, a, k) => `${a}${say(on(OFF[k.replace(/\s/g, '')]))}`);
+  if (out !== t || !/(약|인슐린|주사).*(먹었|맞았)/.test(t)) return out;
+  const d = new Date(now), h = d.getHours(); return `${say(d)} ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시쯤 ${t.replace(/(^|\s)(방금|지금|아까)\s/, '$1')}`; // 언제 드셨는지 모르면 늘 드신 것으로 들린다
+}
