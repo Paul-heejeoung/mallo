@@ -199,7 +199,10 @@ try {
     sh('input keyevent KEYCODE_HOME'); await wait(1500); const t0 = Date.now(); assert.ok(await page.ev(() => new Promise((r) => { let n = 0; const i = setInterval(() => { if (++n === 10) { clearInterval(i); r(true); } }, 100); }))); assert.ok(Date.now() - t0 < 2500, '뒤에서 시계가 느려짐'); 
     await mark(); await hear('지금 몇 시야'); await said(/시/); await idle();
     await page.ev(() => { window.mallo.ask('시험 질문이에요.').catch(() => { window.stopped = true; }); }); await until(() => sh('dumpsys activity services app.mallo').includes('isForeground=true'), '알림'); await wait(1500);
-    sh('cmd statusbar expand-notifications'); const b = await until(() => tree().match(/text="멈추기"[^>]*package="com.android.systemui"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), '알림의 멈추기'); shot('7-notice');
+    sh('cmd statusbar expand-notifications'); await wait(1200);
+    const shut = !/text="멈추기"/.test(tree()) && tree().match(/text="말로가 일하고 있어요"[\s\S]*?content-desc="(?:펼치기|확장|Expand)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); // 다른 알림이 위에 있으면 접혀 있다
+    if (shut) { sh(`input tap ${(+shut[1] + +shut[3]) / 2} ${(+shut[2] + +shut[4]) / 2}`); await wait(800); }
+    const b = await until(() => tree().match(/text="멈추기"[^>]*package="com.android.systemui"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), '알림의 멈추기'); shot('7-notice');
     sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); await until(() => page.ev('window.stopped === true'), '알림에서 멈춤'); sh('cmd statusbar collapse'); await idle();
     await page.ev(() => { window.heardStart = 0; window.mallo.on((e) => { if (e.type === 'state' && e.state === 'listening') window.heardStart++; }); });
     sh('am start -a android.intent.action.ASSIST -n app.mallo/.MainActivity'); await until(() => page.ev('window.heardStart > 0'), '듣기 시작'); assert.equal(await page.ev('window.alive'), 7); await page.ev('window.mallo.stop()');

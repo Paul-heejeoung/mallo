@@ -153,7 +153,7 @@ export function parse(text, now) {
   return o?.say != null && !o.wake ? { ...o, say: `${off.days ? `${r.getMonth() + 1}월 ${r.getDate()}일 ` : ''}${c} ${o.say || '알림이에요.'}` } : o;
 }
 /** 때맞춰 알려 달라는 말 같은데 알아듣지 못한 것. "기차 시간 알려 줘"는 물음이다 */
-export const about = (t) => !forOther(t) && /알람|타이머|모닝콜|깨워\s?(줘|주|달)|((분|시간|초)(\s?반)?\s?(쯤|정도|만)?\s?(뒤|후|있다가?)에?|이따가?)\s?(다시\s?|꼭\s?|좀\s?|나\s?|저\s?|.{0,20}(라고|다고)\s?)*(알려|말해|불러)/.test(t) && !/(앱|어플|톡백|소리|진동)/.test(t);
+export const about = (t) => !forOther(t) && /알람|^알림\s?(을|를|좀|하나)?\s?(맞춰|맞추|설정)|타이머|모닝콜|깨워\s?(줘|주|달)|((분|시간|초)(\s?반)?\s?(쯤|정도|만)?\s?(뒤|후|있다가?)에?|이따가?)\s?(다시\s?|꼭\s?|좀\s?|나\s?|저\s?|.{0,20}(라고|다고)\s?)*(알려|말해|불러)/.test(t) && !/(앱|어플|톡백|소리|진동)/.test(t);
 /** AI가 알아들은 때. 'YYYY-MM-DD HH:mm' */
 export function made({ time, every = 'once', what: w = '' }, now) {
   const m = String(time).match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})/); if (!m) return null;

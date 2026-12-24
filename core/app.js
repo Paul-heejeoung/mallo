@@ -229,7 +229,7 @@ export class Mallo {
     }
     let { intent: guess, score } = forced ? { intent: forced, score: 1 } : understand(text);
     // 도우미는 낱말 하나로도 자신 있게 고른다. 말 전체가 그 뜻일 때만 받고, 아니면 AI에게 맡긴다
-    if (!forced && !quick(text) && !(this.pending?.want && guess in this.pending.want) && (!this.pending || CONTROL.has(guess)) && (!fits(guess, text) || this.ai && more(text))) { guess = 'unsure'; score = Math.max(score, SURE); }
+    if (!forced && !quick(text) && !(this.pending?.want && guess in this.pending.want) && (!this.pending || CONTROL.has(guess)) && (!fits(guess, text) || this.ai && more(text))) { guess = 'unsure'; if (this.ai || score >= SURE) score = Math.max(score, SURE); }
     // '네'와 '아니요'는 일을 벌이는 말이라 훨씬 확실할 때만 받아들인다
     if (this.agent && !this.pending && HALT.test(text.trim())) return this.stop(); // 일하는 중에 그만두시라는 말
     const opens = guess === 'open_app' && /(열어|켜|실행해)\s?(줘|줘요|주세요|봐|줄래)?[.!?]?$/.test(text); // 모르는 앱 이름이라 자신이 없어도 여는 말은 분명하다
@@ -365,7 +365,7 @@ export class Mallo {
     if (!p.want) { this.pending = null; this.platform.signal('heard'); p.resolve(text); return; }
     // 보내기처럼 되돌릴 수 없는 일이 있어서, 네/아니요 질문은 분명한 승낙만 받는다. "괜찮아요"는 사양일 때가 많고 "어"는 머뭇거림일 때가 많다
     const vague = p.strict && /^(괜찮아|괜찮아요|괜찮습니다|괜찮은데|괜찮은데요|어+|음+|으+음*|글쎄|글쎄요|아)$/.test(text.replace(/[\s.,!?~…]/g, ''));
-    if (p.strict) intent = vague || /^(네|예|응|그래|그래요|맞아|맞아요|정말|진짜)\s?\?+$/.test(text.trim()) ? 'unsure' : consent(text, p.question) ?? intent;
+    if (p.strict) intent = vague || /^(네|예|응|그래|그래요|맞아|맞아요|정말|진짜)\s?\?+$/.test(text.trim()) ? 'unsure' : consent(text, p.question) ?? (intent === 'yes' && quick(text) !== 'yes' && /안|못|싫|않|아니|말|둘게|취소|그만|나중|이따/.test(text) ? 'unsure' : intent); // 거절하는 낱말이 섞였으면 승낙으로 듣지 않는다
     if (intent in p.want) { this.pending = null; this.platform.signal('heard'); this.emit({ type: 'ask', choices: [] }); p.resolve(p.want[intent]); return; }
     if (p.tries && --p.tries === 0) { this.pending = null; this.emit({ type: 'ask', choices: [] }); p.resolve(null); return; }
     // 묻는 도중에 되물을 수 있다. 대답을 듣고 원래 질문으로 돌아온다.
@@ -686,7 +686,10 @@ export class Mallo {
   async #send(r) {
     const L = this.platform.messages, say = (t) => this.speaker.say(t); const all = (await L.ready()) ? await L.list() : [];
     let talk = null, who = r.who;
-    if (r.do === 'send' && !who) who = (await this.ask('누구에게 보낼까요? 이름을 말씀해 주세요.')).replace(/(한테|에게|께)?(요|이요)?$/, '').trim();
+    if (r.do === 'send' && !who) {
+      const a = await this.ask('누구에게 보낼까요? 이름을 말씀해 주세요.'), p = parse(a); if (p?.do === 'send' && p.who) return this.#send({ ...p, app: p.app ?? r.app });
+      who = a.replace(/[.!?]+$/, '').replace(/\s?(한테|에게|께)\s?(좀\s?)?(보내|전해|해)\s?(줘|줘요|주세요)?$/, '').replace(/(한테|에게|께)?(요|이요)?$/, '').trim();
+    }
     if (r.do === 'reply') {
       talk = this.read && (this.read.deck === this.speaker.deck ? this.read.talks[this.speaker.deck.at] : this.read.talks[0]);
       if (!talk) { who = await this.ask('누구에게 답장할까요? 이름을 말씀해 주세요.'); who = who.replace(/(한테|에게|께)?(요|이요)?$/, '').trim(); }
@@ -695,7 +698,7 @@ export class Mallo {
     if (!talk) {
       const c = match(all.filter((t) => (!r.app || t.kind === r.app)), who);
       if (c.length > 1 && !c.every((t) => t.who === c[0].who)) {
-        const pick = match(c, await this.ask(`비슷한 이름이 있어요. ${c.slice(0, 3).map((t) => t.who).join(', ')} 가운데 누구인가요?`)); if (pick.length !== 1) return say('누구인지 정하지 못해서 보내지 않았어요.'); talk = pick[0];
+        const pick = match(c, await this.ask(`비슷한 이름이 있어요. ${c.slice(0, 3).map((t) => t.who).join(', ')} 가운데 누구인가요?`).then((x) => x.replace(/^(네|응|예)[,.]?\s/, '').replace(/(한테|에게|께)?\s?(요|이요|이에요|예요)?[.!?]?$/, ''))); if (pick.length !== 1) return say('누구인지 정하지 못해서 보내지 않았어요.'); talk = pick[0];
       } else talk = c[0] ?? null;
     }
     const how = talk ? appName(talk) : r.app === 'sms' ? '문자' : '카카오톡', to = talk?.who ?? who;
@@ -1106,12 +1109,13 @@ function LENGTH(t) {
 }
 function quick(t) {
   const s = t.replace(/[\s.,!?~]/g, '');
-  if (/^(말로)?(목소리|소리|말소리|볼륨)(를|을)?(좀|더|조금)*(크게|키워|올려)(줘|해|해줘|해주세요|말해줘)?$/.test(s)) return 'louder';
-  if (/^(말로)?(목소리|소리|말소리|볼륨)(를|을)?(좀|더|조금)*(작게|줄여|낮춰)(줘|해|해줘|해주세요|말해줘)?$/.test(s)) return 'quieter';
+  if (/^(말로)?(목소리|소리|말소리|볼륨)(를|을)?(좀|더|조금)*(크게|키워|올려|높여)(줘|봐|해|해줘|해주세요|주세요|말해줘)?$/.test(s)) return 'louder';
+  if (/^(말로)?(목소리|소리|말소리|볼륨)(를|을)?(좀|더|조금)*(작게|줄여|낮춰|내려)(줘|봐|해|해줘|해주세요|주세요|말해줘)?$/.test(s)) return 'quieter';
   if (/^(네|예|응|어|네네|그래|그래요|좋아|좋아요|맞아|맞아요|해줘|해주세요|오케이|부탁해요|네해주세요|괜찮아요|괜찮아)$/.test(s)) return 'yes';
   if (/^(아니|아니요|아니오|아뇨|싫어|싫어요|싫습니다|하지마|하지마세요|안돼|안돼요|안해|안할래|안할래요|안할게|안할게요|아냐|아니야|아니에요|됐어|됐어요|누르지마|나중에|나중에요|필요없어요)$/.test(s)) return 'no';
   if (/^(그만|그만해|그만해요|그만하세요|이제그만|멈춰|멈춰요|멈추세요|스톱|정지|중지|취소|조용히해)$/.test(s)) return 'stop';
   if (/^(고마해|고마해라|고만해|고만|됐다마|치아라|시끄러|시끄러워|말그만해?)$/.test(s)) return 'stop';
+  if (/^(나)?(좀)?도와(줘|주세요|줘요|주라|주이소)$/.test(s)) return 'help';
   if (/^여보세요+$/.test(s)) return 'hello';
   if (/^다음(뉴스|소식|기사)(는|은|를|을)?(좀)?(읽어|들려|알려|말해)?(줘|줘요|주세요|봐)?$/.test(s)) return 'next';
   if (/^(이|지금)?화면(을|좀)?(다시|한번더|한번만더)(읽어|봐|말해)(줘|주세요|줄래)?$/.test(s)) return 'read_screen';

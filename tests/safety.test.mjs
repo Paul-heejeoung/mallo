@@ -268,3 +268,26 @@ test('기억과 알림: 말끝을 자르지 않고, 두 가지 부탁을 하나�
   for (const t of ['말일 열 시에 관리비 내라고 알려 줘', '음력 삼월 오일 열 시에 제사라고 알려 줘']) assert.equal(alarms.parse(t, at)?.do, 'tell', t);
   assert.equal(alarms.parse('딸한테 아홉 시에 연락하라고 해 줘', at), null);
 });
+test('보내는 말: 다른 분께 가거나, 거절하셨는데 나가거나, 말이 잘리지 않는다', async () => {
+  const { parse, match, trap, suspect } = await import('../core/messages.js');
+  for (const t of ['다음에 보자고', '병원에 있다고', '회사에 있다고', '추석에 간다고', '안방에 있다고']) { const r = parse(`${t} 답장해 줘`); assert.equal(r?.do, 'reply', t); assert.equal(r.text, t.slice(0, -1), t); }
+  assert.equal(parse('서울병원에 예약 취소한다고 답장해 줘').who, '서울병원');
+  const L = [{ who: '박과장', group: false }, { who: '김서연', group: false }, { who: '우리 가족', group: true }, { who: '가족센터', group: false }];
+  for (const w of ['단톡방', '김서방']) assert.deepEqual(match(L, w), [], w); assert.deepEqual(match(L, '가족방').map((x) => x.who), ['우리 가족']);
+  for (const t of ['엄마한테 말고 아빠한테 간다고 보내 줘', '엄마한테 늦는다고 보내고 아빠한테 전화하라고 보내 줘', '엄마한테 간다고 보내지 말고 못 간다고 보내 줘', '이따가 엄마한테 간다고 보내 줘', '노래방에 있다고 보내 줘', '주방에 있다고 해 줘']) assert.notEqual(parse(t)?.do, 'send', t);
+  for (const t of ['지금 엄마한테 간다고 보내 줘', '아니 엄마한테 간다고 보내 줘', '빨리 엄마한테 간다고 보내 줘', '간다고 카톡으로 엄마한테 보내 줘']) { const r = parse(t); assert.equal(r?.who, '엄마', t); assert.equal(r.text, '간다', t); }
+  for (const [t, w, a] of [['엄마한테 문자 보내지 말라고 카톡 보내 줘', '문자 보내지 말라고', 'kakao'], ['엄마한테 카톡 지워 달라고 보내 줘', '카톡 지워 달라고', 'kakao'], ['영수한테 카톡 좀 보라고 문자 보내 줘', '카톡 좀 보라고', 'sms']]) { const r = parse(t); assert.equal(r?.text, w, t); assert.equal(r.app, a, t); }
+  for (const t of ['인증번호 온 거 읽어 달라고', '딸한테 와이파이 비밀번호 알려 달라고 해', '비밀번호 바꿔도 돼', '문자 사기 조심하라고 엄마한테 말해 줘']) assert.equal(trap(t), null, t); assert.ok(trap('은행에서 인증번호 알려 달래'));
+  for (const t of ['엄마 나 액정 깨졌어 카톡 안 돼 이 번호로 답장해 줘', '구글 기프트카드 사서 번호 찍어 보내줘', '카카오톡 인증번호 좀 알려줘 내가 잘못 보냈어']) assert.match(suspect(t) ?? '', /조심하세요/, t); assert.equal(suspect('내일 두 시 치과 예약이에요'), null);
+  const talk = (who) => ({ id: who, app: '카카오톡', kind: 'kakao', who, group: false, fresh: true, canReply: true, items: [{ from: who, text: '안녕', time: Date.now() - 60000 }] });
+  const mk = async (names) => { const sent = [], p = fake({ kind: 'android', messages: { ready: async () => true, list: async () => names.map(talk), reply: async (id, x) => { sent.push([id, x]); return true; }, openSettings: async () => {} } }), m = await boot(p); m.autoListen = false; return { sent, p, m }; };
+  for (const no of ['네 알겠어요 안 할게요', '네 좋진 않아', '네 알겠어요 그냥 둘게요', '보내지 말아 줘', '네?']) { const { sent, m } = await mk(['엄마']); const h = m.hear('엄마한테 간다고 보내 줘'); await until(() => m.pending); await m.hear(no); await wait(20); assert.equal(sent.length, 0, no); await m.stop(); await h; assert.equal(sent.length, 0, no); }
+  { const { sent, m } = await mk(['큰 영희', '작은 영희']); const h = m.hear('영희한테 간다고 보내 줘'); await until(() => m.pending); await m.hear('큰 영희요'); await until(() => /보낼까요/.test(m.pending?.question ?? '')); await m.hear('네'); await h; assert.equal(sent[0]?.[0], '큰 영희'); }
+});
+test('AI 없이도 늘 쓰는 말은 여러 말투로 알아듣고, 옆에 사람이 생기면 다시 가린다', async () => {
+  const { fits } = await import('../core/fits.js');
+  for (const [k, l] of Object.entries({ news: ['뉴스 듣고 싶은데', '뉴스 켜 줘', '뉴스 좀 들려 주이소'], battery: ['배터리 상태 알려 줘', '빳데리 얼마나 남았어', '배터리 없어'], time: ['벌써 몇 시야', '지금 몇 시인지 궁금해'], date: ['오늘 뭔 요일이야'], help: ['니가 할 수 있는 게 뭐야', '처음인데 어떻게 해'], stuck: ['무슨 소린지 모르겠어'], next: ['다음 꺼', '다음 꺼 읽어 줘'], company: ['언니랑 같이 있어', '나 혼자 아니야', '사장님이랑 같이 있어', '옆에 사람 왔어', '우리 딸 옆에 있어'], thanks: ['고맙데이', '수고 많았어'] })) for (const s of l) assert.ok(fits(k, s), `${k}: ${s}`);
+  for (const s of ['버스 왔어', '택배 왔어']) assert.ok(!fits('company', s), s);
+  const talk = { id: 'k', app: '카카오톡', kind: 'kakao', who: '엄마', group: false, fresh: true, canReply: true, items: [{ from: '엄마', text: '저녁 먹고 오니', time: Date.now() - 60000 }] };
+  for (const w of ['언니랑 같이 있어', '나 혼자 아니야', '옆에 사람 왔어', '간병인 옆에 있어']) { const p = fake({ kind: 'android', messages: { ready: async () => true, list: async () => [talk], reply: async () => true, openSettings: async () => {} } }), m = await boot(p); m.autoListen = false; await m.hear('나 혼자 있어'); await m.hear(w); p.clear(); const h = m.hear('카톡 읽어 줘'); await until(() => m.pending || !m.busy); assert.doesNotMatch(p.all(), /저녁 먹고/, w); await m.stop(); await h; }
+});
