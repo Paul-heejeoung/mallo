@@ -5,6 +5,9 @@ import { speakable, chunks } from './text.js';
 import { plain } from './words.js';
 
 const NTH = ['', '첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+/** 사람이 보낸 메시지는 번호만 가려서는 안 된다. 통째로 가린다. 은행이나 공단의 답장할 수 없는 안내 문자는 금액과 번호만 가리고 읽는다 */
+const ORG = /은행|뱅크|카드|농협|신협|수협|금고|우체국|공단|연금|보험|증권|페이|택배|관리사무소|구청|시청|군청|주민센터|세무서|전력|가스|수도/;
+const whole = (it) => !!it.talk && !(it.talk.canReply === false && ORG.test(it.talk.who ?? '') && !isHealth(it.text));
 export class Speaker {
   /** @param {{platform, gate, emit:(e)=>void, askPrivacy:(why:string, route)=>Promise<'earphones'|'alone'|'company'>}} o */
   constructor({ platform, gate, emit, askPrivacy }) {
@@ -74,7 +77,7 @@ export class Speaker {
   }
   #heard(...l) { for (const x of l) { x.heard = true; x.done?.(); } this.held = this.held.filter((x) => !l.includes(x)); }
 
-  #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text); return m.spans.length && !it.talk ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
+  #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text); return m.spans.length && !whole(it) ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
   /** 화면 낭독기용: 물어볼 것을 먼저 묻고, 결론과 자세한 내용을 한꺼번에 올린다. 넘기는 것은 화면 낭독기의 손짓이 한다 */
   async #lay(items) {
     this.last = items[0];
@@ -190,7 +193,7 @@ export class Speaker {
     }
     this.#keep(item);
     const m = mask(item.text);
-    const hidden = !!item.talk || m.spans.length === 0; // 번호는 없지만 내용 자체가 개인적인 경우
+    const hidden = whole(item) || m.spans.length === 0; // 번호는 없지만 내용 자체가 개인적인 경우
     const text = hidden ? '개인적인 내용이라 읽지 않고 보관했어요.' : speakable(plain(m.text));
     this.emit({ type: 'result', text, at: this.deck?.items.indexOf(item) });
     const r = await this.#voice(`${prefix}${text}`);
