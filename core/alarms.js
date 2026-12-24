@@ -82,6 +82,7 @@ export function parse(text, now) {
   }
   if (!(m = t.match(CLOCK))) {
     // 때를 말씀하셨는데 몇 시인지가 없다. 짐작하지 않고 여쭌다
+    if (/(인지|는지|은지|을지)(\s?좀)?\s?(알려|말해)/.test(t)) return null;
     if (/하루에?\s?(두|세|네|\d)\s?번|아침\s?점심\s?저녁/.test(t)) return tell('알림은 한 번에 하나씩 맞출 수 있어요. 매일 아침 8시에 약 먹으라고 알려 줘처럼, 시각을 하나씩 말씀해 주세요.');
     return sure && new RegExp(`(^|\\s)(${PART.slice(1, -1)}|이따가?|조금\\s?있다가?|좀\\s?있다가?|나중에|내일|모레|매일|\\d{1,2}\\s?일|[월화수목금토일]요일)(에|마다)?(\\s|$)`).test(t) || sure && hard(t) ? tell('몇 시에 알려 드릴까요? 아침 8시에 약 먹으라고 알려 줘처럼, 시각을 넣어서 다시 말씀해 주세요.') : null;
   }
@@ -149,8 +150,8 @@ export function parse(text, now) {
   const o = body(pre, post, { at: when, every, wake }, !!mark, true), r = new Date(real), c = clock(r.getHours(), r.getMinutes());
   return o?.say != null && !o.wake ? { ...o, say: `${off.days ? `${r.getMonth() + 1}월 ${r.getDate()}일 ` : ''}${c} ${o.say || '알림이에요.'}` } : o;
 }
-/** 때맞춰 알려 달라는 말 같은데 알아듣지 못한 것 */
-export const about = (t) => !forOther(t) && /알람|타이머|모닝콜|깨워\s?(줘|주|달)|(분|시간|있다가?|이따가?)\s?(뒤|후)?에?\s.{0,20}알려/.test(t) && !/(앱|어플|톡백|소리|진동)/.test(t);
+/** 때맞춰 알려 달라는 말 같은데 알아듣지 못한 것. "기차 시간 알려 줘"는 물음이다 */
+export const about = (t) => !forOther(t) && /알람|타이머|모닝콜|깨워\s?(줘|주|달)|((분|시간|초)(\s?반)?\s?(쯤|정도|만)?\s?(뒤|후|있다가?)에?|이따가?)\s?(다시\s?|꼭\s?|좀\s?|나\s?|저\s?|.{0,20}(라고|다고)\s?)*(알려|말해|불러)/.test(t) && !/(앱|어플|톡백|소리|진동)/.test(t);
 /** AI가 알아들은 때. 'YYYY-MM-DD HH:mm' */
 export function made({ time, every = 'once', what: w = '' }, now) {
   const m = String(time).match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})/); if (!m) return null;
