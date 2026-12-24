@@ -9,6 +9,6 @@ const wait = async (re, from, ms = 15000) => { const t = Date.now(); for (;;) { 
 const ask = async (text, re) => { const from = (await said()).length, t = Date.now(); await page.getByLabel('글자로 시키기').fill(text); await page.keyboard.press('Enter'); const a = await wait(re, from); if (a.miss) bad++; console.log(`${a.miss ? '✖' : '✔'} ${text} (${((Date.now() - t) / 1000).toFixed(1)}초) → ${a.join(' / ').slice(0, 170)}`); };
 try {
   await wait(/빠르기가 괜찮/, 0); await page.getByRole('button', { name: '괜찮아요', exact: true }).click(); await wait(/이어 볼까요/, 0); await page.getByRole('button', { name: '아니요', exact: true }).click(); await new Promise((r) => setTimeout(r, 1200));
-  await ask('지금 몇 시야', /시 \d+분|시예요|시이에요/); await ask('서울 날씨 알려 줘', /도/); await ask('뉴스 읽어 줘', /소식|첫|다음/); await ask('짧게 말해 줘', /짧게/); await ask('계산기 열어 줘', /계산기를 열었어요/); await ask('기차표 찾아 줘', /큰 인공지능/);
+  await ask('지금 몇 시야', /시 \d+분|시예요|시이에요/); await ask('서울 날씨 알려 줘', /도/); await ask('뉴스 읽어 줘', /새 소식 \d+가지/); await ask('짧게 말해 줘', /짧게/); await ask('계산기 열어 줘', /계산기를 열었어요/); await ask('기차표 찾아 줘', /큰 인공지능/);
 } finally { await app.close().catch(() => {}); fs.rmSync(dir, { recursive: true, force: true }); }
 if (bad) process.exit(1);

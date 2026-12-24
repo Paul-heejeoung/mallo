@@ -101,6 +101,7 @@ try {
     adb('push', new URL('./paper.png', import.meta.url).pathname, '/data/local/tmp/paper.png'); sh('run-as app.mallo cp /data/local/tmp/paper.png cache/paper.png');
     await page.ev(() => window.mallo.platform.eyes.test('/data/user/0/app.mallo/cache/paper.png')); await page.ev(() => window.mallo.gate.confirm('alone', { headphones: false }));
     await mark(); await hear('약 봉투 읽어 줘'); await said(/식후 30분/, 40000); await said(/약국에 한 번 더/); console.log('  ', (await spoken()).join(' / ')); await idle();
+    await mark(); await hear('맞는지 다시 봐 줘'); await said(/모두 같아요|다르게 읽혔어요/, 40000); console.log('  ', (await spoken()).at(-1)); await idle();
     const up = await page.ev(async () => (await window.mallo.platform.eyes.frame(180)).lines.map((l) => Math.round(l.a))); console.log('   거꾸로 볼 때 기울기', JSON.stringify(up));
     await page.ev(() => window.mallo.platform.eyes.test(null));
   });

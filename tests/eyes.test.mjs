@@ -6,7 +6,7 @@ test('읽는 차례: 위에서 아래, 같은 줄은 왼쪽부터', () => assert
 test('잘린 쪽을 알고, 종이가 돌아가 있어도 휴대폰 기준으로 말한다', () => { assert.deepEqual(cut([L('가', 0.71, 0.3)]), ['오른']); assert.match(hint(['오른'], 0), /오른쪽으로/); assert.match(hint(['오른'], 180), /왼쪽으로/); assert.equal(real('위', 90), '왼'); assert.match(hint(['왼', '오른'], 0), /멀리/); });
 const eyes = (frames) => { let i = 0; const log = []; return { log, open: async () => (log.push('open'), { flash: true }), frame: async (t) => { log.push(t); const f = frames[Math.min(i++, frames.length - 1)]; return typeof f === 'function' ? f(t) : f; }, light: async (on) => { log.push(`light ${on}`); }, close: async () => { log.push('close'); } }; };
 const F = (...lines) => ({ light: 120, lines }); const run = (e, o = {}) => { const said = []; return read({ eyes: e, say: (t) => said.push(t), tick() {}, stopped: () => false, gap: 1, ...o }).then((r) => ({ r, said })); };
-test('두 번 똑같이 보이면 스스로 읽고 카메라를 끈다', async () => { const e = eyes([F(), F(L('내복약 3일분', 0.2, 0.2))]); const { r } = await run(e); assert.deepEqual(r, { lines: ['내복약 3일분'], cut: false }); assert.equal(e.log.at(-1), 'close'); });
+test('두 번 똑같이 보이면 스스로 읽고 카메라를 끈다', async () => { const e = eyes([F(), F(L('내복약 3일분', 0.2, 0.2))]); const { r } = await run(e); assert.deepEqual(r, { lines: ['내복약 3일분'], cut: false, doubt: [] }); assert.equal(e.log.at(-1), 'close'); });
 test('거꾸로 놓인 종이는 돌려 읽는다', async () => { const e = eyes([(t) => F(L('관리비 고지서', 0.2, 0.2, { a: t === 180 ? 0 : 180 }))]); const { r } = await run(e); assert.deepEqual(r.lines, ['관리비 고지서']); assert.ok(e.log.includes(180)); });
 test('어두우면 불을 켜고, 글이 없으면 없다고 한다', async () => { const e = eyes([{ light: 10, lines: [] }, F()]); const { r } = await run(e, { limit: 60 }); assert.equal(r, null); assert.ok(e.log.includes('light true')); assert.equal(e.log.at(-1), 'close'); });
 test('긴 글은 덩어리로', () => assert.equal(pieces(Array(10).fill('가나다라마바사아자차카타파하'), 50).length, 4));
@@ -33,4 +33,16 @@ test('수상한 글은 조심하라고 하고, 보통 글은 그냥 둔다', () 
 test('기본판: 읽지 못한다고 말하고, 보내기는 카카오톡 화면까지 연다', async () => {
   const sent = []; const p = fake({ kind: 'android', full: false, share: async (...a) => { sent.push(a); return true; } }); const m = await boot(p); m.autoListen = false; await m.hear('카톡 읽어 줘'); assert.match(p.all(), /기본판이라/);
   const h = m.hear('엄마한테 지금 간다고 카톡 보내 줘'); await until(() => m.pending); await m.hear('네'); await h; assert.deepEqual(sent, [['com.kakao.talk', '지금 간다']]); assert.match(p.all(), /엄마를 찾아 고르고/);
+});
+import { wantsCheck, numbers, differ } from '../core/eyes.js';
+test('다시 봐 달라는 말', () => { for (const t of ['맞는지 다시 봐 줘', '숫자 맞는지 확인해 줘', '한 번 더 확인해 줘', '다시 봐 줘', '금액이 맞는지 봐 줘']) assert.ok(wantsCheck(t), t); for (const t of ['다시 말해 줘', '다시', '날씨 다시 알려 줘', '일정 확인해 줘', '맞아']) assert.ok(!wantsCheck(t), t); });
+test('숫자는 여러 번 읽어 맞춰 보고, 흔들리면 그렇다고 말한다', async () => {
+  assert.deepEqual(numbers(['132,500원 3일']), ['132500']); assert.deepEqual(differ(['52,000원', '2027'], ['62,000원 2027']), ['52000']);
+  const good = await run(eyes([F(L('납부금액 52,000원', 0.2, 0.2))])); assert.deepEqual(good.r.doubt, []);
+  const bad = await run(eyes([F(L('납부금액 52,000원', 0.2, 0.2)), F(L('납부금액 52,000원', 0.2, 0.2)), F(L('납부금액 62,000원', 0.2, 0.2))])); assert.deepEqual(bad.r.doubt, ['52000']);
+});
+test('앱: 다시 봐 달라고 하면 다르게 읽힌 숫자를 말한다', async () => {
+  let amt = '52,000'; const p = fake({ kind: 'android', eyes: { open: async () => ({}), close: async () => {}, light: async () => {}, frame: async () => F(L(`납부금액 ${amt}원`, 0.2, 0.2), L('고객번호 7788', 0.2, 0.3)) } });
+  const m = await boot(p, { now: () => NOW }); m.autoListen = false; await m.gate.confirm('alone', p.route); await m.hear('종이 읽어 줘'); assert.match(p.all(), /숫자가 같았어요/);
+  p.clear(); await m.hear('맞는지 다시 봐 줘'); assert.match(p.all(), /모두 같아요/); p.clear(); amt = '62,000'; await m.hear('맞는지 다시 봐 줘'); assert.match(p.all(), /1개가 다르게/); assert.match(p.all(), /5 ?2 ?0 ?0 ?0/);
 });

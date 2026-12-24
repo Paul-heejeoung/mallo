@@ -78,6 +78,7 @@ export class Mallo {
     if (!forced && !this.pending && LENGTH(text)) return this.setLength(LENGTH(text));
     const letter = this.platform.messages && !forced && !this.pending && !this.agent ? parse(text) : null;
     if (letter && !this.busy) { this.platform.signal('heard'); return this.#guard(() => this.#letters(letter, text)); }
+    if (this.platform.eyes && this.paper && this.now() - this.paper.at < 600000 && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsCheck(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeAgain()); }
     if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && (eyes.wants(text) || eyes.wantsDate(text))) { this.platform.signal('heard'); return this.#guard(() => (eyes.wantsDate(text) ? this.#seeDate() : this.#see())); }
     if (this.platform.full === false && !forced && !this.pending && !this.agent && !this.busy) { const r = parse(text); if (r && !r.soft) { this.platform.signal('heard'); return this.#guard(() => this.#lettersBasic(r)); } }
     const { intent: guess, score } = forced ? { intent: forced, score: 1 } : understand(text);
@@ -251,18 +252,27 @@ export class Mallo {
   async #see() {
     const r = await this.#look(); if (!r) return;
     const all = r.lines.join(' '), p = eyes.pieces(r.lines), pay = eyes.bill(r.lines);
-    if (pay) p.unshift(eyes.billSay(pay));
+    if (pay) p.unshift(eyes.billSay(pay, r.doubt));
     const care = /(1일|하루)\s?\d\s?(회|번)|식후|식전|복용|투약|mg|밀리그램/i.test(all) && !this.toldPill;
     await this.speaker.present({ summary: `${r.cut ? '끝이 조금 잘렸을 수 있어요. ' : ''}${p[0]}`, details: p.slice(1), private: true });
-    if (care) { this.toldPill = true; await this.speaker.say('약 이름이나 먹는 양은 제가 잘못 읽을 수 있어요. 중요한 것은 약국에 한 번 더 확인해 주세요.', { remember: false }); }
+    if (care) { this.toldPill = true; await this.speaker.say((r.doubt?.length ? '숫자가 읽을 때마다 조금 달라요. ' : '') + '약 이름이나 먹는 양은 제가 잘못 읽을 수 있어요. 중요한 것은 약국에 한 번 더 확인해 주세요.', { remember: false }); }
     if (pay?.due && this.platform.calendar && pay.due > this.now() && this.speaker.length !== 'short' && await this.confirm('내는 날을 휴대폰 달력에 넣어 드릴까요?')) {
       const d = pay.due, z = (n) => String(n).padStart(2, '0'); await this.platform.calendar.add({ title: '고지서 내는 날', start: `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T09:00` });
       await this.speaker.say(`${d.getMonth() + 1}월 ${d.getDate()}일 달력에 넣었어요. 그 전에 오늘 일정 알려 줘라고 물어보시면 알려 드려요.`);
     }
   }
+  /** 앞에 읽은 종이를 처음부터 다시 보고, 숫자가 같은지 견준다 */
+  async #seeAgain() {
+    const old = this.paper.lines, r = await this.#look({ intro: '같은 종이를 다시 볼게요. 아까처럼 들어 주세요.' }); if (!r) return;
+    const had = eyes.numbers(old); if (!had.length) return this.speaker.say('견줄 숫자가 없는 글이었어요. 글을 다시 들으시려면 종이 읽어 줘라고 말씀해 주세요.');
+    const gone = eyes.differ(old, r.lines);
+    if (gone.length === had.length) return this.speaker.say('아까와 다른 종이 같아요. 숫자가 하나도 같지 않아요. 새로 읽으시려면 종이 읽어 줘라고 말씀해 주세요.');
+    if (!gone.length) return this.speaker.say(`숫자 ${had.length}개가 아까와 모두 같아요. 같은 카메라로 본 것이라, 아주 중요한 것은 다른 분께도 확인해 주세요.`);
+    return this.speaker.present({ summary: `숫자 ${had.length}개 가운데 ${gone.length}개가 다르게 읽혔어요. 이 숫자는 믿지 마세요. ${gone.slice(0, 5).map(eyes.spoken).join(', ')}`, details: ['다른 분께 확인하시거나, 밝은 곳에서 다시 읽어 보세요.'], private: true });
+  }
   async #seeDate() {
     const now = this.now(), r = await this.#look({ enough: (l) => !!eyes.expiry(l, now), limit: 60000, intro: this.toldDate ? '카메라로 날짜를 찾을게요.' : '카메라로 날짜를 찾을게요. 물건에서 한 뼘 반쯤 떼고, 천천히 돌려 주세요.' }); this.toldDate = true; if (!r) return;
-    return this.speaker.present({ summary: eyes.expiry(r.lines, now) ?? '날짜를 찾지 못했어요. 밝은 곳에서 다른 면을 비춰 보세요.', details: r.found ? [] : eyes.pieces(r.lines).slice(0, 3) });
+    return this.speaker.present({ summary: (eyes.expiry(r.lines, now) && `${eyes.expiry(r.lines, now)}${r.doubt?.length ? ' 숫자가 읽을 때마다 조금 달라요. 한 번 더 비춰 보세요.' : ''}`) ?? '날짜를 찾지 못했어요. 밝은 곳에서 다른 면을 비춰 보세요.', details: r.found ? [] : eyes.pieces(r.lines).slice(0, 3) });
   }
   async #look({ enough = null, limit = this.seeLimit, intro = null } = {}) {
     const say = (t) => this.speaker.say(t, { remember: false }); const stops = this.stops; this.#state('working', '카메라로 보고 있어요');

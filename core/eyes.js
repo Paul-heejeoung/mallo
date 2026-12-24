@@ -38,12 +38,21 @@ export function hint(sides, turn) {
   const s = real(sides[0], turn); return `${s === '왼' || s === '오른' ? `${s}쪽` : s === '위' ? '위쪽' : '아래쪽'}이 잘렸어요. 휴대폰을 ${s === '왼' || s === '오른' ? `${s}쪽으로` : s === '위' ? '위로' : '아래로'} 조금 옮겨 주세요.`;
 }
 
+/** 틀리면 곤란한 숫자들(두 자리 이상). 쉼표와 띄어쓰기는 무시한다 */
+export const numbers = (lines) => [...new Set((lines.join('\n').match(/\d[\d,]*/g) ?? []).map((x) => x.replace(/,/g, '')).filter((x) => x.length >= 2))];
+/** 앞에 읽은 숫자 가운데 다시 읽었을 때 안 보인 것 */
+export const differ = (a, b) => { const s = new Set(numbers(b)); return numbers(a).filter((x) => !s.has(x)); };
+export const wantsCheck = (t) => /^(이거|그거|방금\s?(거|것|읽은\s?(거|것))|숫자|금액|날짜)?(이|가|은|는)?\s?(맞는지|맞나|확실한지|틀린\s?거?\s?없는지)\s?(좀\s?)?(한\s?번\s?더\s?|다시\s?)?(봐|확인해|읽어|알려)?\s?(줘|줘요|주세요|줄래)?[.?!]?$|^(한\s?번\s?더|다시)\s?(확인해|봐)\s?(줘|줘요|주세요|줄래)[.?!]?$/.test(t.trim());
+export const spoken = (n) => (n.length <= 4 ? n : [...n].join(' '));
+
 /**
  * @param {{eyes, say:(t)=>void, tick:()=>void, stopped:()=>boolean, now?:()=>number, limit?:number}} o
  * @returns {Promise<{lines:string[], cut:boolean}|null>}
  */
 export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 40000, gap = 250, enough = null }) {
-  const cam = await eyes.open(); const t0 = now(); let turn = 0, best = null, before = 0, none = 0, lit = false, told = t0 + 1500, tries = 0;
+  const cam = await eyes.open(); const t0 = now(); /** 눈으로 확인할 수 없는 사람을 대신해, 숫자는 몇 번 더 읽어 맞춰 본다 */
+  const twice = async (lines) => { let left = numbers(lines); for (let i = 0; i < 3 && left.length && !stopped(); i++) { await wait(gap); const f = await eyes.frame(turn); const s = new Set(numbers(order(clean(f.lines)))); left = left.filter((x) => !s.has(x)); } return left; };
+  let turn = 0, best = null, before = 0, none = 0, lit = false, told = t0 + 1500, tries = 0;
   const tell = (t) => { if (now() - told > 5000) { told = now(); say(t); } };
   try {
     while (!stopped() && now() - t0 < limit) {
@@ -56,7 +65,7 @@ export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 4
         if (a && tries < 4) { tries++; turn = (turn - a + 720) % 360; before = 0; continue; }
       } else if (++none % 3 === 0) turn = (turn + 90) % 360;
       if (n < 4) { before = 0; if (none >= 4) tell(none % 8 < 4 ? '글자가 아직 안 보여요. 휴대폰을 종이에서 두 뼘쯤 위로 들어 보세요.' : '글자가 안 보여요. 종이를 뒤집어 보시거나, 휴대폰을 천천히 옆으로 옮겨 보세요.'); await wait(gap); continue; }
-      if (enough?.(order(l))) return { lines: order(l), cut: false, found: true };
+      if (enough?.(order(l))) { const lines = order(l), doubt = await twice(lines); return stopped() ? null : { lines, cut: false, found: true, doubt }; }
       tick(); const c = cut(l), score = n * (c.length ? 0.7 : 1);
       if (!best || score > best.score) best = { score, l, c };
       const steady = before && Math.abs(n - before) <= Math.max(2, before * 0.15); before = n;
@@ -65,8 +74,9 @@ export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 4
       if (c.length) tell(hint(c, turn)); else if (!steady) tell('글자가 보여요. 그대로 계세요.');
       await wait(gap);
     }
+    if (best && !stopped()) { best.lines = order(best.l); best.doubt = await twice(best.lines); }
   } finally { await eyes.close().catch(() => {}); }
-  return best && !stopped() ? { lines: order(best.l), cut: best.c.length > 0 } : null;
+  return best && !stopped() ? { lines: best.lines, cut: best.c.length > 0, doubt: best.doubt } : null;
 }
 
 /** 귀로 듣기 좋은 덩어리로 묶는다 */
@@ -100,4 +110,9 @@ export function bill(lines) {
   });
   return amount || due ? { amount, due } : null;
 }
-export function billSay(b) { return `돈 내라는 종이 같아요. ${[b.amount && `금액은 ${b.amount.toLocaleString('en')}원`, b.due && `내는 날은 ${say(b.due)}까지`].filter(Boolean).join(', ')}${b.due ? '예요' : '이에요'}. 숫자는 제가 잘못 읽을 수 있어요.`; }
+export function billSay(b, doubt) { return `돈 내라는 종이 같아요. ${[b.amount && `금액은 ${b.amount.toLocaleString('en')}원`, b.due && `내는 날은 ${say(b.due)}까지`].filter(Boolean).join(', ')}${b.due ? '예요' : '이에요'}. ${doubtSay(doubt, b)}`; }
+/** 숫자를 얼마나 믿어도 되는지. 여러 번 같아도 틀릴 수 있으니 확실하다고 말하지 않는다 */
+export function doubtSay(doubt, b) {
+  const key = b ? [b.amount && String(b.amount), b.due && String(b.due.getFullYear())].filter(Boolean) : null, bad = (doubt ?? []).filter((x) => !key || key.includes(x) || b.due && [b.due.getMonth() + 1, b.due.getDate()].some((v) => +x === v));
+  return bad.length ? '숫자가 읽을 때마다 조금 달라요. 맞는지 다시 봐 줘라고 하시거나, 다른 분께 확인해 주세요.' : '여러 번 읽어도 숫자가 같았어요. 그래도 잘못 읽을 수 있어요.';
+}
