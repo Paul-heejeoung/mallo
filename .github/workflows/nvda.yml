@@ -16,7 +16,8 @@ jobs:
       - run: mkdir nvda-run && cp tests/nvda/read.mjs nvda-run/ && cd nvda-run && npm init -y && npm i @guidepup/guidepup@0.41.1 playwright@1.66.1
         shell: bash
         env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
-      - uses: guidepup/setup-action@main
+      - run: cd nvda-run && npm i @guidepup/setup && npx @guidepup/setup setup --ci && npx @guidepup/setup install
+        shell: bash
       - run: cd nvda-run && node read.mjs
         shell: bash
         env: { SITE: '${{ inputs.site }}', PYTHONIOENCODING: utf-8 }
