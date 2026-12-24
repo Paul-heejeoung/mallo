@@ -50,16 +50,18 @@ fs.copyFileSync('ui/signals.js', `${OUT}/signals.js`);
 fs.mkdirSync(`${OUT}/try`); for (const f of ['app.js', 'style.css']) fs.copyFileSync(`build/app/${f}`, `${OUT}/try/${f}`); fs.copyFileSync('site/share.js', `${OUT}/share.js`);
 const app = fs.readFileSync('ui/index.html', 'utf8'), swap = (s, a, b) => { if (s.split(a).length !== 2) throw new Error(`체험판 자리: ${a}`); return s.replace(a, () => b); };
 const shareBox = '<div class="tell" id="tell" hidden><p>방금 화면을 안 보고 답장하셨어요. 해 보면 좋을 분이 있나요?</p><button type="button" class="tellbtn" data-url="' + BASE + 'try/">이 체험판 보내기</button><p role="status"></p></div>';
+const SEE = '<details class="group see"><summary><h2>보기 설정</h2></summary><div class="set"><label for="f-size">글자 크기</label><select id="f-size" data-look="size"><option value="1">보통</option><option value="1.3">크게</option><option value="1.7">아주 크게</option><option value="2.4">가장 크게</option></select></div><div class="set"><label for="f-theme">화면 색</label><select id="f-theme" data-look="theme"><option value="auto">기기 설정 따르기</option><option value="dark">검은 바탕에 흰 글자</option><option value="yellow">검은 바탕에 노란 글자</option><option value="light">흰 바탕에 검은 글자</option><option value="soft">눈부심이 적은 바탕</option></select></div></details>';
 let t = swap(app, "connect-src 'self'", "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com");
 t = swap(t, '<title>말로</title>', `<title>말로 써 보기 — 설치 없이 바로</title><meta name="description" content="화면을 안 보고 카톡을 읽고 답장해 보세요. 설치도 가입도 없어요."><link rel="canonical" href="${BASE}try/"><link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta property="og:title" content="화면을 안 보고 카톡에 답장해 보세요"><meta property="og:description" content="시각장애인을 위한 무료 AI 비서 말로. 설치 없이 바로 써 보기"><meta property="og:type" content="website"><meta property="og:url" content="${BASE}try/"><meta property="og:image" content="${BASE}card.png">`);
 t = swap(t, '<main>', `<main id="intro" class="intro"><h1>말로 써 보기</h1>
 <p class="big1">화면을 보지 말고, 카톡에 답장해 보세요.</p>
-<p>말로는 시각장애인을 위한 AI 비서예요. 설치도 가입도 없이 여기서 바로 써 보실 수 있어요.</p>
-<ul><li>메시지 세 개는 지어낸 연습용이에요. 진짜 카카오톡은 읽지 않고, 답장도 나가지 않아요.</li><li>말로 시키시려면 마이크를 허용해 주세요. 글로 입력하거나 버튼을 누르셔도 돼요.</li><li>마이크로 하신 말씀은 쓰시는 인터넷 앱을 만든 회사가 글자로 바꿔요. 말로는 저장하지 않아요.</li></ul>
 <h2>답을 어떻게 들으시겠어요?</h2>
 <button type="button" id="begin-reader" disabled>화면 낭독기로 듣기<span>톡백, 보이스오버, 센스리더를 켜 두신 분</span></button>
 <button type="button" id="begin" disabled>말로 목소리로 듣기<span>화면 낭독기를 쓰지 않는 분</span></button>
+${SEE}
+<p>말로는 시각장애인을 위한 AI 비서예요. 설치도 가입도 없이 여기서 바로 써 보실 수 있어요.</p>
+<ul><li>메시지 세 개는 지어낸 연습용이에요. 진짜 카카오톡은 읽지 않고, 답장도 나가지 않아요.</li><li>말로 시키시려면 마이크를 허용해 주세요. 글로 입력하거나 버튼을 누르셔도 돼요.</li><li>마이크로 하신 말씀은 쓰시는 인터넷 앱을 만든 회사가 글자로 바꿔요. 말로는 저장하지 않아요.</li></ul>
 <p><a href="../index.html">말로 홈페이지로 가기</a></p></main>
 <main id="app" hidden><p class="trial"><strong>체험판</strong> 메시지는 지어낸 것이고, 답장은 나가지 않아요. <a href="../index.html#get">말로 다운로드</a> <a href="../web/">설치 없이 쓰기</a></p>`);
 t = swap(t, '<div id="ask-bar">', `${shareBox}<div id="ask-bar">`);
@@ -76,17 +78,21 @@ w = swap(w, '<title>말로</title>', `<title>설치 없이 쓰는 말로</title>
 <meta property="og:title" content="설치 없이 쓰는 말로"><meta property="og:description" content="사진과 종이를 찍어 설명을 듣고, 궁금한 것을 말로 물어보세요. 시각장애인을 위한 무료 AI 비서"><meta property="og:type" content="website"><meta property="og:url" content="${BASE}web/"><meta property="og:image" content="${BASE}card.png">`);
 w = swap(w, '<main>', `<main id="intro" class="intro"><h1>설치 없이 쓰는 말로</h1>
 <p class="big1">휴대폰과 컴퓨터에서 설치하지 않고 바로 쓰세요.</p>
-<ul><li>날씨와 시간은 바로 알려 드려요.</li><li>AI를 연결하면 약 봉투나 사진을 찍어 설명을 듣고, 궁금한 것을 물어보실 수 있어요. 로그인 한 번이면 되고, 무료로도 돼요.</li><li>카카오톡 읽기와 다른 앱 대신 쓰기는 <a href="../index.html#get">안드로이드용 말로</a>에서 돼요.</li></ul>
 <h2>답을 어떻게 들으시겠어요?</h2>
 <button type="button" id="begin-reader" disabled>화면 낭독기로 듣기<span>보이스오버, 톡백, 센스리더를 켜 두신 분</span></button>
 <button type="button" id="begin" disabled>말로 목소리로 듣기<span>화면 낭독기를 쓰지 않는 분</span></button>
+${SEE}
+<h2>할 수 있는 일</h2>
+<ul><li>날씨와 시간은 바로 알려 드려요.</li><li>AI를 연결하면 약 봉투나 사진을 찍어 설명을 듣고, 궁금한 것을 물어보실 수 있어요. 로그인 한 번이면 되고, 무료로도 돼요.</li><li>카카오톡 읽기와 다른 앱 대신 쓰기는 <a href="../index.html#get">안드로이드용 말로</a>에서 돼요.</li></ul>
 <div id="putbox"><h2>홈 화면에 두기</h2><p>홈 화면에 두면 앱처럼 열려요. 안드로이드에서는 다른 앱의 사진이나 글을 공유로 보내실 수도 있어요.</p>
-<button type="button" id="put" hidden>홈 화면에 말로 두기</button><p id="putsay" role="status"></p>
+<button type="button" id="put" data-put hidden>홈 화면에 말로 두기</button><p id="putsay" role="status"></p>
 <p>아이폰은 사파리의 공유 버튼에서 “홈 화면에 추가”를 고르세요. 그렇게 열면 말하기 버튼이 안 될 수 있으니, 글 입력란에서 키보드의 받아쓰기를 쓰세요.</p></div>
 <p>마이크로 하신 말씀은 브라우저를 만든 회사가 글자로 바꿔요. 설정은 이 브라우저에만 남아요. <a href="../privacy.html#web">개인정보</a></p>
 <p><a href="../index.html">말로 홈페이지로 가기</a></p></main>
 <input type="file" id="photo" accept="image/*" hidden>
 <main id="app" hidden>`);
+const LINKS = (id) => `<div class="group" id="site-links"${id}><h2>말로 홈페이지</h2><a href="../index.html" target="_blank" rel="noopener">홈페이지, 새 창</a><a href="../install.html" target="_blank" rel="noopener">설치 방법, 새 창</a><a href="../homescreen.html" target="_blank" rel="noopener">홈 화면에 추가하는 방법, 새 창</a><button type="button" data-put hidden>홈 화면에 말로 두기</button><p role="status"></p></div>`;
+w = swap(w, '    <details class="group">\n    <summary><h2>나에 대해</h2></summary>', `${LINKS('')}\n    <details class="group">\n    <summary><h2>나에 대해</h2></summary>`);
 w = swap(w, '<script type="module" src="app.js"></script>', '<script type="module" src="web.js"></script><script type="module" src="app.js"></script>');
 fs.writeFileSync(`${OUT}/web/index.html`, w); fs.appendFileSync(`${OUT}/web/style.css`, fs.readFileSync('site/try.css', 'utf8'));
 fs.writeFileSync(`${OUT}/downloads.json`, JSON.stringify({ name: 'mallo', version, homepage: BASE, license: 'MIT', files }, null, 2));

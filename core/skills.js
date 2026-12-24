@@ -58,7 +58,7 @@ export async function news(platform) {
   const titles = [...r.text.matchAll(/<item>[\s\S]*?<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/g)].map((m) => decode(m[1]).trim())
     .filter((t) => t && !/^\[(부고|인사|그래픽|포토|표|게시판|동정)/.test(t)).slice(0, 8);
   if (!titles.length) throw new Error('news');
-  return { summary: `연합뉴스 주요 뉴스 ${titles.length}가지예요. 첫 번째, ${titles[0]}.`, details: titles.slice(1) };
+  return { summary: `연합뉴스 주요 뉴스 ${titles.length}가지예요. 첫 번째, ${titles[0]}.`, details: titles.slice(1), first: true };
 }
 const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
 
@@ -68,15 +68,27 @@ export function date(now, text = '') {
   return `${{ '-2': '그저께는', '-1': '어제는', 0: '오늘은', 1: '내일은', 2: '모레는', 3: '글피는' }[off]} ${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일이${off < 0 ? '었어요' : '에요'}.`;
 }
 
+/** 어느 날의 일정인지. 모르는 때를 오늘로 답하지 않는다. 약속이 없는 줄 아시게 된다 */
+export function span(text, now) {
+  const d = new Date(now); d.setHours(0, 0, 0, 0); const at = (n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; }, w = (d.getDay() + 6) % 7, D = '월화수목금토일';
+  const md = text.match(/(?:(\d{1,2})\s?월\s?)?(\d{1,2})\s?일(?!정)/), wd = text.match(/(이번\s?주|다음\s?주|담주)?\s?([월화수목금토일])요일/);
+  if (/지난|작년|어제|그저께|그제|다다음|내년|몇\s?월|다음\s?달|하반기|상반기/.test(text)) return null;
+  if (md) { const x = new Date(d.getFullYear(), md[1] ? md[1] - 1 : d.getMonth(), +md[2]); if (x.getDate() !== +md[2]) return null; if (x < d) md[1] ? x.setFullYear(x.getFullYear() + 1) : x.setMonth(x.getMonth() + 1); return [x, x, `${x.getMonth() + 1}월 ${x.getDate()}일`]; }
+  if (wd) { const t = D.indexOf(wd[2]), n = /다음|담/.test(wd[1] ?? '') ? 7 - w + t : /이번/.test(wd[1] ?? '') ? t - w : (t - w + 7) % 7; const x = at(n); return [x, x, `${x.getMonth() + 1}월 ${x.getDate()}일 ${wd[2]}요일`]; }
+  if (/다음\s?주|담주/.test(text)) return [at(7 - w), at(13 - w), '다음 주', true];
+  if (/이번\s?주|일주일|한\s?주/.test(text)) return /주말/.test(text) ? [at(5 - w), at(6 - w), '이번 주말', true] : [d, at(6), '이번 주', true];
+  if (/주말/.test(text)) return [at(Math.max(0, 5 - w)), at(6 - w), '이번 주말', true];
+  if (/이번\s?달|이달/.test(text)) return [d, new Date(d.getFullYear(), d.getMonth() + 1, 0), '이번 달', true];
+  const n = /글피/.test(text) ? 3 : /모레/.test(text) ? 2 : /내일/.test(text) ? 1 : 0; return [at(n), at(n), ['오늘', '내일', '모레', '글피'][n]];
+}
 export async function calendar(platform, text, now) {
-  const d = new Date(now); if (/내일/.test(text)) d.setDate(d.getDate() + 1); if (/모레/.test(text)) d.setDate(d.getDate() + 2);
-  const e = new Date(d); if (/이번\s?주|일주일/.test(text)) e.setDate(e.getDate() + 6);
+  const r = span(text, now); if (!r) return { summary: '그때 일정은 제가 찾지 못해요. 오늘, 내일, 이번 주, 다음 주, 이번 달 일정이나, 1월 5일 일정처럼 말씀해 주세요.' };
+  const [d, e, when, long] = r;
   const day = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
   const list = await platform.calendar.list(day(d), day(e));
-  const when = /이번\s?주|일주일/.test(text) ? '이번 주' : /내일/.test(text) ? '내일' : /모레/.test(text) ? '모레' : '오늘';
   if (!list.length) return { summary: `${when} 일정은 없어요.` };
-  const line = (x) => { const s = new Date(x.start); return `${when === '이번 주' ? `${s.getMonth() + 1}월 ${s.getDate()}일 ` : ''}${x.allDay ? '하루 종일' : clock(s.getHours(), s.getMinutes())}, ${x.title}${x.place ? `. 장소는 ${x.place}` : ''}`; };
-  return { summary: `${when} 일정은 ${list.length}개예요. 첫 번째, ${line(list[0])}.`, details: list.slice(1).map(line), private: true };
+  const line = (x) => { const s = new Date(x.start); return `${long ? `${s.getMonth() + 1}월 ${s.getDate()}일 ` : ''}${x.allDay ? '하루 종일' : clock(s.getHours(), s.getMinutes())}, ${x.title}${x.place ? `. 장소는 ${x.place}` : ''}`; };
+  return { summary: `${when} 일정은 ${list.length}개예요. 첫 번째, ${line(list[0])}.`, details: list.slice(1).map(line), private: true, first: true };
 }
 
 const PRIVATE_APPS = /카카오톡|메시지|문자|메일|gmail|은행|뱅크|토스|페이|병원|건강|messag|bank/i;

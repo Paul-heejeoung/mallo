@@ -3,6 +3,10 @@ import { tone, VIBES } from './signals.js';
 
 // 설치하지 않고 써 보는 체험판. 두뇌는 앱과 같고, 메시지만 지어낸 것이다. 진짜 카카오톡과 문자에는 닿지 않는다.
 const ONLY = '휴대폰에 설치한 말로에서 할 수 있어요.';
+/** 홈페이지의 보기 설정에서 고르신 글자 크기와 색을 처음 값으로 이어받는다. 여기서 따로 고르시면 그것을 쓴다 */
+function chosen() {
+  try { const v = JSON.parse(localStorage.getItem('mallo.view')); if (!v || !(v.size || v.theme || v.width)) return undefined; const s = Number(v.size) || 1; return { size: [1, 1.3, 1.7, 2.4].reduce((a, x) => (Math.abs(x - s) < Math.abs(a - s) ? x : a)), theme: v.theme || 'auto', width: v.width || 'full' }; } catch { return undefined; }
+}
 export function web() {
   const real = document.documentElement.dataset.edition === 'web'; // 'web'이면 설치 없이 진짜로 쓰는 말로, 아니면 체험판
   const Rec = window.SpeechRecognition ?? window.webkitSpeechRecognition, mem = new Map(), ago = (m) => Date.now() - m * 60000;
@@ -50,7 +54,7 @@ export function web() {
       }),
       stop() { rec?.abort(); },
     },
-    store: { get: async (k) => (k === 'welcomed' ? true : mem.get(k)), set: async (k, v) => { mem.set(k, v); } }, // 아무것도 남기지 않는다
+    store: { get: async (k) => (k === 'welcomed' ? true : mem.get(k) ?? (k === 'look' ? chosen() : undefined)), set: async (k, v) => { mem.set(k, v); } }, // 아무것도 남기지 않는다
     secret: { get: async () => null, set: async () => {} },
     async http(r) { const x = await fetch(r.url, { method: r.method ?? 'GET' }); return { status: x.status, text: await x.text(), headers: {} }; },
     audioRoute: async () => ({ headphones: false, name: '스피커' }), onRoute() {},
@@ -77,7 +81,7 @@ function live(pf, reading) {
       letters: `카카오톡과 문자는 ${NO}`, news: `뉴스는 ${NO}`, open_app: `다른 앱 열기는 ${NO}`, calendar: `달력은 ${NO}`, notifications: `온 메시지 읽기는 ${NO}`, read_screen: `다른 앱 화면 읽기는 ${NO}`, press: `대신 누르기는 ${NO}`,
       connect_service: `다른 서비스 연결은 ${NO}`, update: '설치하지 않고 쓰는 말로는 항상 최신 버전이에요.', screen: '여기서는 다른 화면을 볼 수 없어요. 화면을 캡처한 뒤에 사진 설명해 줘라고 하시고, 그 사진을 골라 주세요.',
     },
-    store: { get: async (k) => (k === 'welcomed' ? true : load(k)), set: async (k, v) => { try { if (k === 'voice' && v && v !== 'auto') L.setItem(P + 'how', JSON.stringify(v)); v == null ? L.removeItem(P + k) : L.setItem(P + k, JSON.stringify(v)); } catch { /* 저장을 막아 둔 브라우저 */ } } },
+    store: { get: async (k) => (k === 'welcomed' ? true : load(k) ?? (k === 'look' ? chosen() : undefined)), set: async (k, v) => { try { if (k === 'voice' && v && v !== 'auto') L.setItem(P + 'how', JSON.stringify(v)); v == null ? L.removeItem(P + k) : L.setItem(P + k, JSON.stringify(v)); } catch { /* 저장을 막아 둔 브라우저 */ } } },
     secret: { get: async (k) => (k === 'ai.key' ? key : null), set: async (k, v) => { if (k === 'ai.key') key = v; } }, // 화면을 닫으면 사라진다
     async http(r) {
       const c = new AbortController(), t = setTimeout(() => c.abort(), r.timeout ?? 20000);
@@ -90,6 +94,7 @@ function live(pf, reading) {
     },
     openUrl: async (u) => { window.open(u, '_blank', 'noopener'); },
     callback: location.origin + location.pathname,
+    site: new URL('../', location).href,
     link: true, // 새 창은 사람이 누른 순간에만 열린다
     canLeave() { try { sessionStorage.setItem(P + 't', '1'); sessionStorage.removeItem(P + 't'); return true; } catch { return false; } },
     leave(url, keep) { this.left = true; sessionStorage.setItem(P + 'login', JSON.stringify(keep)); location.assign(url); },

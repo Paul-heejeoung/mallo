@@ -92,10 +92,13 @@ public class Alarm extends BroadcastReceiver {
     /** 누르신 알림. 밖에서 온 글은 믿지 않고 번호만 받아, 여기 적어 둔 것에서 찾는다 */
     static synchronized JSONObject shown(Context c, int n) { JSONArray l = read(c, "shown"); for (int i = 0; i < l.length(); i++) { JSONObject o = l.optJSONObject(i); if (o != null && o.optInt("n") == n) return o; } return null; }
 
+    /** 한 시간 안에 울린 것들. "10분 뒤에 다시 알려 줘"라고 하시면 무엇이었는지 이어받는다 */
+    static synchronized JSONArray rung(Context c) throws Exception { JSONArray l = read(c, "shown"), out = new JSONArray(); long now = System.currentTimeMillis(); for (int i = 0; i < l.length(); i++) { JSONObject o = l.getJSONObject(i); if (now - o.optLong("at") < 3600000) out.put(new JSONObject().put("at", o.getLong("at")).put("run", o.opt("run")).put("say", o.optString("text", ""))); } return out; }
+
     private static void show(Context c, JSONObject o, long now) throws Exception {
         int n = store(c).getInt("count", 0) % 100000 + 1; JSONArray was = read(c, "shown"), keep = new JSONArray();
         String title = o.getString("title"); if (now - o.getLong("at") > LATE) title = c.getString(R.string.remind_late, o.optString("when", ""), title).trim();
-        JSONObject s = new JSONObject().put("n", n).put("run", o.opt("run")).put("say", title); keep.put(s); for (int i = 0; i < was.length() && i < 19; i++) keep.put(was.get(i));
+        JSONObject s = new JSONObject().put("n", n).put("run", o.opt("run")).put("say", title).put("text", o.optString("say", "")).put("at", now); keep.put(s); for (int i = 0; i < was.length() && i < 19; i++) keep.put(was.get(i));
         store(c).edit().putInt("count", n).putString("shown", keep.toString()).commit();
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         NotificationChannel ch = new NotificationChannel(CH, c.getString(R.string.remind), NotificationManager.IMPORTANCE_HIGH);

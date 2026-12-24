@@ -297,7 +297,7 @@ test('알림은 틀린 때로 잡지 않고, 하루만 쉬려다 지우지 않�
   assert.deepEqual(alarms.split('모레 아침 9시에 병원 가라고 알려 주고 오후 2시에 약 먹으라고 알려 줘', at).map((x) => W(x)), ['모레 오전 9시', '모레 오후 2시']);
   assert.deepEqual(alarms.split('날씨 알려 주고 7시에 깨워 줘', at), ['7시에 깨워 줘', '날씨 알려 줘']);
   assert.equal(W('8시에 약 먹으라고 알려 줘', night), '내일 오전 8시'); assert.equal(W('8시에 약 먹으라고 알려 줘'), '오늘 오후 8시'); assert.equal(W('매일 8시에 약 먹는 거 잊지 않게 해 줘'), '매일 오전 8시');
-  for (const t of ['오늘만 약 알림 꺼 줘', '내일은 약 알림 꺼 줘', '8시 약 알림 9시로 바꿔 줘']) assert.equal(alarms.wants(t).do, 'tell', t); assert.equal(alarms.wants('약 알림 꺼 줘').do, 'drop'); assert.equal(alarms.wants('혈압약 알림 몇 시야').do, 'list');
+  for (const t of ['오늘만 약 알림 꺼 줘', '내일은 약 알림 꺼 줘', '오늘만 약 알림 9시로 바꿔 줘']) assert.equal(alarms.wants(t).do, 'tell', t); assert.equal(alarms.wants('약 알림 꺼 줘').do, 'drop'); assert.equal(alarms.wants('혈압약 알림 몇 시야').do, 'list');
   const mk = async (o = {}) => { const list = [], opened = [], p = fake({ kind: 'android', eyes: { open: async () => ({}), frame: async () => ({ light: 100, lines: [] }), light: async () => {}, close: async () => {} }, openApp: async (n) => { opened.push(n); return n; }, alarms: { list: async () => ({ list }), add: async (a) => { list.push(a); return { exact: true }; } }, ...o }), m = await boot(p, { now: () => at }); m.autoListen = false; return { list, opened, p, m }; };
   { const { p, m } = await mk(); await m.hear('내일 아침에 깨워 줘'); assert.match(p.all(), /몇 시에 알려/); const h = m.hear('일곱시'); await until(() => m.pending); assert.match(m.pending.question, /내일 오전 7시/); await m.stop(); await h; }
   { const { opened, p, m } = await mk(); m.ai = { chat: () => new Promise(() => {}) }; const h = m.hear('기차표 예매해 줘'); await until(() => m.agent); await m.hear('119 불러 줘'); assert.match(p.all(), /1 1 9/); assert.deepEqual(opened, ['전화']); assert.ok(!m.agent); await h; }
@@ -342,4 +342,13 @@ test('결과 알림: 보고 계시지 않을 때를 위해 알리고, 싫다고 
   { const x = await mk({ reader: false }); const h = x.m.hear('기차표 찾아 줘'); await until(() => x.m.agent); await x.m.hear('다 되면 알려 줘'); assert.match(x.p.all(), /알림으로도 알려 드릴게요/); assert.ok(x.m.agent); x.go(); await h; assert.deepEqual(x.sent, ['done']);
     x.sent.length = 0; const g = x.m.hear('버스 시간 찾아 줘'); await until(() => x.m.agent); await wait(20); x.go(); await g; assert.deepEqual(x.sent, [], '소리로 들으시는 분께는 부탁하신 때만'); }
   { const x = await mk({ allowed: true }); const h = x.m.hear('기차표 찾아 줘'); await until(() => x.m.agent); await x.m.hear('그만'); await h; assert.deepEqual(x.sent, [], '멈추신 일은 알리지 않는다'); }
+});
+test('맞춰 둔 알림의 시각을 바꾼다. 새로 건 다음에 옛것을 지우고, 못 알아들으면 그대로 둔다', async () => {
+  const at = new Date(2026, 11, 25, 14).getTime(), eight = new Date(2026, 11, 26, 8).getTime(), night = new Date(2026, 11, 25, 20).getTime();
+  const mk = async (list) => { const log = [], p = fake({ kind: 'android', alarms: { list: async () => ({ list }), add: async (a) => { log.push('더함 ' + alarms.when({ ...a, every: a.every && /^\d$/.test(a.every) ? Number(a.every) : a.every }, at) + ' ' + a.say); return { exact: true }; }, drop: async (ids) => { log.push('지움 ' + ids); } } }), m = await boot(p, { now: () => at }); m.autoListen = false; return { log, p, m }; };
+  const pill = { id: 1, at: eight, every: 'day', say: '약 먹으라고 하셨어요.', title: '', run: null }, pm = { id: 2, at: night, every: 'day', say: '약 먹으라고 하셨어요.', title: '', run: null };
+  { const { log, p, m } = await mk([pill]); const h = m.hear('약 알림 9시로 바꿔 줘'); await until(() => m.pending); assert.match(m.pending.question, /매일 오전 8시.*매일 오전 9시로 바꿀까요/); await m.hear('네'); await h; assert.deepEqual(log, ['더함 매일 오전 9시 약 먹으라고 하셨어요.', '지움 1']); assert.match(p.all(), /바꿨어요/); }
+  { const { log, m } = await mk([pill, pm]); const h = m.hear('약 알림 한 시간 늦춰 줘'); await until(() => /오전 8시/.test(m.pending?.question ?? '')); await m.hear('아니요'); await until(() => /오후 8시/.test(m.pending?.question ?? '')); await m.hear('네'); await h; assert.deepEqual(log, ['더함 매일 오후 9시 약 먹으라고 하셨어요.', '지움 2']); }
+  for (const t of ['약 알림을 모레로 바꿔 줘', '오늘만 약 알림 9시로 바꿔 줘', '약 알림 저녁으로 바꿔 줘']) { const { log, p, m } = await mk([pill]); await m.hear(t); assert.deepEqual(log, [], t); assert.ok(!m.pending, t); assert.doesNotMatch(p.all(), /바꿨어요/, t); }
+  assert.equal(alarms.wants('카톡 알림 소리 바꿔 줘'), null);
 });

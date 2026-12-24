@@ -10,6 +10,34 @@ export const ANSWERS = {
   ask_family: ['네, 다른 분이 도와주셔도 돼요. 이 앱에서 AI 연결해 줘라고 말하고, 로그인만 도와 달라고 하시면 돼요.', '비밀번호는 직접 입력하시는 것이 안전해요.'],
 };
 
+const LATER = /^(음+\s?|아\s?|아직\s?|그럼\s?|좀\s?|로그인(은)?\s?|연결(은)?\s?)*(안\s?(할래|할게|할\s?거야|해)|나중에|다음에|이따가?|(조금|좀)\s?(있다가?|이따가?)|생각\s?(좀\s?)?해\s?볼게|생각\s?좀|고민\s?(좀\s?)?해\s?볼게)(\s?(할래|할게|하지\s?뭐|생각해\s?볼게|해\s?볼게))?(요)?[.!]?$/;
+const WAIT = /^(잠깐|잠시|잠깐만|잠시만|기다려)(요)?(\s?(만|기다려)(\s?(봐|줘|주세요))?(요)?)?[.!]?$/;
+const NO_PAY = '무료로 고르시면 돈이 들지 않아요. 유료는 미리 충전하신 금액 안에서만 나가요.';
+const CUT = '네, 언제든 AI 연결 끊어 줘라고 하시면 바로 끊어요.';
+/** 무료와 유료를 고르시다가 하시는 말씀. {as: 뜻} 이나 {say: 답}, 모르면 null */
+export function tierAside(t) {
+  if (LATER.test(t)) return { as: 'no' }; if (WAIT.test(t)) return { say: '네, 기다릴게요. 정하시면 무료, 또는 유료라고 말씀해 주세요.', wait: true };
+  if (/(취소|해지|끊)\S*\s?수\s?(있|없)/.test(t)) return { say: CUT };
+  if (/공짜로|(안\s?드는|안\s?내는)\s?(걸로|거로|것으로|거|것)[.!]?$/.test(t)) return null; // 고르신 말이다
+  if (/달라|다른\s?(점|거|건)|차이|(무료|유료)\s?(가|는|이|란)?\s?(뭐|뭔|무엇|어떤)|뭐가\s?(더\s?)?(좋|나)/.test(t)) return { say: '무료는 하루에 네다섯 번 정도 쓰실 수 있어요. 유료는 더 똑똑하고, 한 번에 보통 몇십 원쯤 들어요.' };
+  if (/돈|비용|요금|얼마|비싸|카드|결제/.test(t)) return { say: `${NO_PAY} 유료는 한 번에 보통 몇십 원쯤이에요.` };
+  return null;
+}
+/** 로그인하기 직전에 하시는 말씀. 묻는 말을 승낙으로 듣고 넘어가지 않는다 */
+export function loginAside(t, tier) {
+  if (/^(네\s?|응\s?|이제\s?)*(준비\s?(다\s?)?(됐|끝났)(어|다|습니다)|로그인\s?(할게|할래|하자|해\s?줘|시작해?)|시작\s?(해|할게|하자|해\s?줘))(요)?[.!]?$/.test(t)) return { as: 'yes' };
+  if (LATER.test(t)) return { as: 'no' }; if (WAIT.test(t)) return { say: '네, 기다릴게요. 준비되시면 네라고 말씀해 주세요.', wait: true };
+  if (/(취소|해지|끊)\S*\s?수\s?(있|없)/.test(t)) return { say: CUT };
+  if (/비밀\s?번호|비번/.test(t)) return { say: '비밀번호는 저도 알 수 없어요. 구글 로그인 화면에 비밀번호 찾기가 있어요. 도와주실 분이 곁에 계실 때 하셔도 돼요.' };
+  if (/네이버|카카오|카톡/.test(t)) return { say: '네이버나 카카오 계정으로는 안 돼요. 구글 계정으로 해 주세요.' };
+  if (/돈|비용|요금|얼마|카드|결제|무료|공짜/.test(t)) return { say: tier === 'free' ? '무료로 고르셨어요. 로그인하셔도 돈이 들지 않아요.' : '로그인만으로는 돈이 들지 않아요. 유료는 오픈라우터에서 직접 충전하신 금액 안에서만 나가요.' };
+  if (/구글|계정|아이디|이메일/.test(t)) return { say: '구글 계정이 있어야 해요. 안드로이드 휴대폰에서 플레이 스토어를 쓰고 계시면 이미 있으신 거예요. 없으시면 먼저 하나 만드셔야 해요.' };
+  if (/가입/.test(t)) return { say: '네, 처음이시면 로그인하면서 오픈라우터에 가입돼요. 구글 계정으로 하시면 따로 적으실 것은 없어요.' };
+  if (/로그인.*(뭐|뭔|무엇|무슨)/.test(t)) return { say: '로그인은 내 계정으로 들어가는 일이에요. 구글 계정의 이메일과 비밀번호를 쓰시면 돼요.' };
+  if (/처음|어떻게|순서|방법|모르겠|몰라/.test(t)) return { say: '로그인 화면이 열리면 구글로 계속하기를 누르고, 구글 계정으로 로그인하세요. 마지막에 오소라이즈 버튼을 누르시면 끝나요. 영어 화면이라, 곁에 계신 분과 함께 하셔도 돼요.' };
+  return null;
+}
+
 export async function saveAi(platform, cfg) {
   const { key, ...rest } = cfg;
   await platform.store.set('ai', rest);
@@ -64,23 +92,24 @@ async function byKey(c) {
     } else await say('복사된 API 키를 찾지 못했어요. API 키를 처음부터 끝까지 복사해 주세요.');
     const next = await ask('다시 복사하셨으면 네, 로그인으로 연결하시려면 로그인이라고 말씀해 주세요.', { want: { yes: 'again', have_key: 'again', login_way: 'login', no: 'quit' }, hint: '네, 로그인' });
     if (next === 'login') return byLogin(c);
-    if (next === 'quit') return null;
+    if (next === 'quit') { await say('네, 연결하지 않을게요. 나중에 AI 연결해 줘라고 하시면 돼요.', true); return null; }
   }
 }
 
 async function byLogin(c) {
   const { platform, say, ask } = c;
   const last = platform.leave && (await platform.store.get('ai'))?.tier;
-  let tier = last && await ask(`지난번처럼 ${last === 'free' ? '무료' : '유료'} AI로 다시 연결할까요? 네, 아니요로 말씀해 주세요.`, { want: { yes: last, no: null, free_way: 'free', paid_way: 'normal' }, hint: '네, 아니요' });
-  tier ||= await ask('AI를 무료로 쓸까요, 유료로 쓸까요? 유료가 더 똑똑해요. 무료, 또는 유료라고 말씀해 주세요.', { want: { free_way: 'free', paid_way: 'normal', yes: 'free', no: 'quit' }, hint: '무료, 유료' });
-  if (tier === 'quit') { await say('네, 연결하지 않을게요. 나중에 AI 연결해 줘라고 하시면 돼요.'); return null; }
+  let tier = last && await ask(`지난번처럼 ${last === 'free' ? '무료' : '유료'} AI로 다시 연결할까요? 네, 아니요로 말씀해 주세요.`, { want: { yes: last, no: null, free_way: 'free', paid_way: 'normal' }, hint: '네, 아니요', aside: tierAside });
+  tier ||= await ask('AI를 무료로 쓸까요, 유료로 쓸까요? 유료가 더 똑똑해요. 무료, 또는 유료라고 말씀해 주세요.', { want: { free_way: 'free', paid_way: 'normal', yes: 'free', no: 'quit' }, hint: '무료, 유료', aside: tierAside, short: '무료로 할까요, 유료로 할까요?' });
+  const quit = async () => { await say('네, 연결하지 않을게요. 나중에 AI 연결해 줘라고 하시면 돼요.', true); return null; };
+  if (tier === 'quit') return quit();
   if (platform.leave) await say(`오픈라우터라는 곳에 로그인할게요. 영어 화면이에요. 컨티뉴 위드 구글을 누르고, 마지막에 오소라이즈를 누르세요. 끝나면 여기로 돌아와요.${tier === 'normal' ? ' 쓸 수 있는 금액은 모두 1달러까지로 적어 둘게요. 충전은 오픈라우터에서 직접 하셔야 해요.' : ''}`);
   else await say('오픈라우터에 로그인할게요. 여러 회사의 AI를 한 계정으로 쓸 수 있는 서비스예요.');
   if (!platform.leave) await say(platform.guide
     ? '영어 화면이 나오지만, 제가 한국어로 알려 드리고 눌러 드릴게요. 비밀번호만 직접 입력해 주세요.'
     : '영어 화면이 나와요. 컨티뉴 위드 구글 버튼을 누르고 구글 계정으로 로그인하세요. 마지막에 오소라이즈 버튼을 누르시면 끝나요.');
   if (tier === 'normal' && !platform.leave) await say('이 연결로 쓸 수 있는 금액은 모두 5달러까지로 적어 둘게요. 로그인 화면에서 바꾸실 수 있어요. 충전은 오픈라우터에서 직접 하셔야 해요.');
-  if (await ask('준비되셨으면 네라고 말씀해 주세요.', { want: { yes: 'go', login_way: 'go', no: 'quit' }, hint: '네, 아니요', strict: true }) === 'quit') return null;
+  if (await ask('준비되셨으면 네라고 말씀해 주세요.', { want: { yes: 'go', no: 'quit' }, hint: '네, 아니요', strict: true, aside: (t) => loginAside(t, tier) }) === 'quit') return quit();
 
   const verifier = random(48), state = random(16);
   if (platform.leave) { // 새 창을 띄우지 않고 이 화면에서 로그인하러 갔다 온다

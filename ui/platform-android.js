@@ -46,7 +46,7 @@ export function android() {
     oauthOpen: () => opening, oauthCancel: () => call('oauth.cancel'),
     openApp: async (name) => call('phone.open', name),
     notice: { allowed: () => call('notice.allowed'), allow: () => call('notice.allow'), show: (kind) => call('notice', kind) },
-    alarms: { list: () => call('alarm.list'), add: (a) => call('alarm.add', a), drop: (ids) => call('alarm.drop', ids), grant: () => call('alarm.grant'), loud: (on) => call('alarm.loud', on) },
+    alarms: { list: () => call('alarm.list'), add: (a) => call('alarm.add', a), drop: (ids) => call('alarm.drop', ids), grant: () => call('alarm.grant'), loud: (on) => call('alarm.loud', on), rang: () => call('alarm.rang') },
     battery: () => call('battery'), setVolume: (d) => call('volume', d),
     openUrl: (u) => call('openUrl', u),
     eyes: { open: () => call('see.open'), frame: (t) => call('see.frame', t), snap: () => call('see.snap'), light: (on) => call('see.light', on), close: () => call('see.close'), test: (f) => call('see.test', f) },

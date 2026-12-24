@@ -74,7 +74,7 @@ function showNow() {
 }
 const announce = (t) => { const a = $('announce'); a.textContent = ''; setTimeout(() => { a.textContent = t; setTimeout(() => { if (a.textContent === t) a.textContent = ''; }, 4000); }, 60); };
 app.on((e) => {
-  if (e.type === 'user' && !(QUIET.test(e.text.trim()))) { mine(e.text); $('hints').replaceChildren(); $('acts').hidden = true; if (!app.pending) { trouble = false; lastAsk = e.text; } }
+  if (e.type === 'user' && !(QUIET.test(e.text.trim()))) { mine(e.text); $('more').hidden = true; /* 읽던 목록은 그대로 있어, "다음"이라고 하시면 이어진다 */ $('hints').replaceChildren(); $('acts').hidden = true; if (!app.pending) { trouble = false; lastAsk = e.text; } }
   if (e.type === 'user') { lead = null; answered = false; $('retry').hidden = true; if (linked && (!QUIET.test(e.text.trim()) || e.text.trim() === '그만')) choose([]); }
   if (e.type === 'state') {
     root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; onNow = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
@@ -85,7 +85,7 @@ app.on((e) => {
   if (e.type === 'voice') { clearTimeout(quiet); if (e.on) { sounding = true; showNow(); } else quiet = setTimeout(() => { sounding = false; showNow(); }, 500); }
   if (e.type === 'say') {
     // 잇달아 나온 글은 화면 낭독기가 한 번에 읽도록 한 문단으로 잇는다
-    if (speaker.reader && fresh?.isConnected) fresh.append(`\n${e.text}`); else { fresh = line(e.text, turn ? '' : 'lead'); if (app.pending) fresh.className = 'lead'; if (!answered || app.pending) anchor = fresh; }
+    if (speaker.reader && fresh?.isConnected) fresh.append(`\n${e.text}`); else { fresh = line(e.text, turn ? '' : 'lead'); if (app.pending) fresh.className = 'lead ask'; if (!answered || app.pending) anchor = fresh; }
     if (trouble) turn.classList.add('trouble');
   }
   if (e.type === 'answer') {
@@ -103,7 +103,7 @@ app.on((e) => {
   if (e.type === 'link') { linked = true; const c = $('choices'); c.hidden = false; c.replaceChildren(press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
   if (e.type === 'ready') status();
   if (e.type === 'settings') fill();
-  if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; go('settings'); }
+  if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; go('settings'); if (e.at) $(e.at === 'theme' ? 's-theme' : 's-size').focus(); }
   board(e);
 });
 function choose(list) {
@@ -153,10 +153,14 @@ for (const b of document.querySelectorAll('[data-say]')) b.onclick = () => app.h
 addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (view !== 'chat') go('chat'); else app.stop(); });
 
 const store = platform.store;
+let seen = '';
 async function look() {
   const v = (await store.get('look')) ?? {};
   v.size ??= [1, 1.3, 1.7, 2.4].reduce((a, x) => (Math.abs(x - (platform.fontScale ?? 1)) < Math.abs(a - (platform.fontScale ?? 1)) ? x : a)); // 고르신 적이 없으면 휴대폰의 글자 크기를 따른다
+  const now = `${v.size} ${v.width} ${v.theme}`, moved = seen && seen !== now; seen = now;
   root.style.setProperty('--size', v.size); root.toggleAttribute('data-big', v.size >= 1.7); root.dataset.width = v.width ?? 'full'; root.dataset.theme = v.theme ?? 'auto';
+  if (moved) requestAnimationFrame(() => requestAnimationFrame(bottom)); // 글자가 커지면 방금 나온 답이 화면 밖으로 밀린다
+  for (const s of document.querySelectorAll('[data-look]')) s.value = [...s.options].reduce((a, o) => (s.dataset.look === 'size' ? Math.abs(o.value - v.size) < Math.abs(a - v.size) : o.value === v.theme) ? o.value : a, s.options[0].value);
   return v;
 }
 async function fill() {
@@ -184,6 +188,7 @@ $('s-listen').onchange = async (e) => { app.autoListen = e.target.value === 'on'
 $('s-hours').onchange = (e) => app.gate.setHours(+e.target.value);
 $('s-habit').onchange = (e) => app.gate.setUseHabits(e.target.value === 'on');
 for (const k of ['size', 'width', 'theme']) $(`s-${k}`).onchange = async (e) => { await store.set('look', { ...((await store.get('look')) ?? {}), [k]: k === 'size' ? +e.target.value : e.target.value }); look(); };
+for (const s of document.querySelectorAll('[data-look]')) s.onchange = () => { const x = $(`s-${s.dataset.look}`); x.value = s.value; x.dispatchEvent(new Event('change')); }; // 시작하기 화면의 보기 설정
 $('s-about').onchange = (e) => app.setAbout(e.target.value);
 
 await look();

@@ -9,6 +9,7 @@
   --sig-listen:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Ccircle cx='4' cy='4' r='4'/%3E%3C/svg%3E");
   --sig-work:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Ccircle cx='4' cy='4' r='2.9' fill='none' stroke='black' stroke-width='2.2'/%3E%3C/svg%3E");
   --sig-answer:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 8'%3E%3Ccircle cx='4' cy='4' r='4'/%3E%3Crect x='11' width='18' height='8' rx='4'/%3E%3Ccircle cx='36' cy='4' r='4'/%3E%3C/svg%3E");
+  --again:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 1 1-2.5-5.8'/%3E%3Cpath d='M20 2v5h-5'/%3E%3C/svg%3E");
   --chev:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(-45deg,transparent 50%,var(--ink) 50%);
 }
 :root[data-theme=dark]{--ink:#f7f7fb;--ink2:#cdd0e4;--ground:#0e1120;--panel:#171b30;--soft:#232845;--line:#363c60;--edge:#8d93b4;--go-edge:#ffc92e;--halt:#f7f7fb;--halt-ink:#171a2c;--halt-edge:#f7f7fb;--halt-dot:#171a2c;--focus:#93cbff;color-scheme:dark}
@@ -62,11 +63,13 @@ button:active{transform:translateY(2px)}
 .turn .rest{display:block;font-size:1rem;font-weight:500;color:var(--ink2)}
 .turn.trouble{padding-left:.9rem;border-left:.4rem solid var(--ink)}
 .old{opacity:1}
-#picks{padding:.5rem 0 .9rem}
-#choices,#acts,#hints{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.5rem}
+#picks{display:flex;flex-wrap:wrap;gap:.6rem;padding:.8rem 0 .9rem}
+#hints,#acts{display:contents}
+#choices{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:.6rem}
 #choices button{flex:1 1 8rem;min-height:4rem;font-size:1.25rem;border:3px solid var(--ink)}
-#hints button{border-radius:999px;font-weight:600}
-#hints:empty{display:none}
+#hints button,#acts button{border-radius:999px;font-weight:600}
+#again::before{content:"";display:inline-block;width:.95em;height:.95em;margin-right:.4em;vertical-align:-.1em;background:currentColor;-webkit-mask:var(--again) center/contain no-repeat;mask:var(--again) center/contain no-repeat}
+#site-links a{display:flex;align-items:center;min-height:3.4rem;color:inherit;font-weight:700;text-underline-offset:.2em}#site-links a+a,#site-links a+button{border-top:1px solid var(--line)}#site-links h2{padding-top:.9rem;margin:0}#site-links button{margin:.6rem 0}
 
 #ask-bar{position:sticky;bottom:0;z-index:1;display:grid;gap:.6rem;margin:auto calc(-1*min(1rem,18px)) 0;padding:.75rem min(1rem,18px) max(.75rem,env(safe-area-inset-bottom));background:var(--panel);border-top:2px solid var(--line);border-radius:1.6rem 1.6rem 0 0}
 #log+#picks{margin-bottom:0}
@@ -92,8 +95,18 @@ button:active{transform:translateY(2px)}
 @media (hover:hover){#write button:hover{background:var(--ink);text-decoration:underline}}
 @media (min-width:40em){:root:not([data-width=mid],[data-width=slim],[data-big]) #ask-bar{grid-template-columns:minmax(11rem,2fr) 3fr;border:2px solid var(--line);border-radius:1.6rem;margin-inline:0;bottom:1rem}:root:not([data-width=mid],[data-width=slim],[data-big]) #now{grid-column:1/-1}:root:not([data-width=mid],[data-width=slim],[data-big]) #write{align-items:stretch;flex-wrap:nowrap}}
 /* 글자를 아주 크게 쓰거나 화면이 낮으면 아래 칸이 글을 가리지 않게 붙여 두지 않는다 */
-:root[data-big] #ask-bar{position:static}
-@media (max-height:26em){#ask-bar{position:static}}
+#pads{display:contents}
+/* 큰 글자에서는 멈추기와 말하기만 아래에 붙여 둔다. 글 쓰는 칸은 흐름에 둔다 */
+:root[data-big] #ask-bar{display:contents}
+:root[data-big] #pads{position:sticky;bottom:0;z-index:1;display:flex;flex-wrap:wrap;gap:.3rem min(.5rem,10px);margin:auto calc(-1*min(1rem,18px)) 0;padding:min(.5rem,10px) min(1rem,18px) max(min(.5rem,10px),env(safe-area-inset-bottom));background:var(--panel);border-top:2px solid var(--line)}
+:root[data-big] #now{display:contents}:root[data-big] #state{flex:1 1 100%;font-size:min(1rem,7vw);line-height:1.2}
+:root[data-big] #stop,:root[data-big] #talk{flex:1 1 0;width:auto;justify-content:center;gap:.3em;min-height:min(4.4rem,18vh);padding:.3rem min(.6rem,12px);font-size:min(1.6rem,9vw);white-space:nowrap}
+:root[data-big] #talk .voice{display:none}
+:root[data-big] #write{padding:.6rem 0 max(.75rem,env(safe-area-inset-bottom))}
+:root[data-big] .turn p{scroll-margin-bottom:min(14rem,34vh)}
+:root[data-big] .turn p.ask{font-size:1.1rem}
+:root[data-big] #choices button{flex:1 1 auto;min-height:2.6rem;padding:.3rem min(.6rem,12px);font-size:min(1.15rem,8.5vw)}
+@media (max-height:26em){#ask-bar,:root[data-big] #pads{position:static}}
 
 .page{padding:.8rem 0 4rem}.page h1{margin:1.1rem 0 .4rem;font-size:1.6rem}.page h1::before{content:none}.page>p{margin:0 0 1rem;color:var(--ink2)}
 .back{background:var(--ink);border-color:var(--ink);color:var(--ground)}

@@ -219,6 +219,7 @@ final class Core {
             case "notice.allowed": re.ok(Notice.allowed(this)); break;
             case "notice.allow": { Runnable go = () -> re.ok(Notice.allowed(this)); if (Build.VERSION.SDK_INT >= 33) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
             case "notice": { boolean q = a.getString(0).equals("ask"); main.postDelayed(() -> re.ok(Notice.show(this, q)), 1500); break; } // 일을 마치고 말로가 앞으로 나오는 틈을 기다린다
+            case "alarm.rang": re.ok(Alarm.rung(app)); break;
             case "alarm.loud": Alarm.loud(app, a.getBoolean(0)); re.ok(null); break;
             case "alarm.drop": Alarm.drop(app, a.getJSONArray(0)); re.ok(null); break;
             case "alarm.grant": if (Build.VERSION.SDK_INT >= 31) start(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + app.getPackageName()))); re.ok(null); break;
