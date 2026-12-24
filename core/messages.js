@@ -17,6 +17,11 @@ function words(s) {
   return tidy(m[2].endsWith('라고') ? m[1] : m[1] + m[2][0]) || null;
 }
 
+/** "지금 간다고 해", "늦는다고 보내 줘"처럼 시키는 말이 붙었으면 보낼 말만 남긴다 */
+export function told(s) {
+  const m = tidy(s).match(/^(.+(?:라고|다고|자고|냐고))\s*(?:좀\s*)?(?:해|말해|전해|보내|써|적어|답해|답장해)\s?(?:줘|줘요|주세요|줄래)?(?:요)?[.!]?$/s);
+  return (m && words(m[1])) || tidy(s);
+}
 /** 메시지에 대한 부탁이면 무엇을 할지, 아니면 null */
 export function parse(text) {
   if (/톡백|코레일\s?톡|카카오\s?(맵|택시|뱅크|페이|티)|지워|지우|삭제|차단|글자|크게|작게|어떻게|방법|설정/.test(text) && !/라고|다고|자고|냐고/.test(text)) return null;
@@ -28,6 +33,9 @@ export function parse(text) {
   m = t.match(/^(.+(?:라고|다고|자고|냐고))\s*(?:답장|답)(?:을|를)?\s*(?:좀\s*)?(?:해|보내)\s?(?:줘|줘요|주세요|줄래)?$/s);
   if (m && words(m[1])) return { do: 'reply', text: words(m[1]) };
   if (/^(?:(?:카카오톡|카톡|문자|메시지)(?:에|으로|로)?\s+)?(답장|답)(을|를)?\s*(좀\s*)?(하고\s?싶어|할래|할게|해|보내)\s?(줘|줘요|주세요|줄래)?(요)?$/.test(t)) return { do: 'reply', text: null };
+  if (new RegExp(`^(${APP})(?:을|를)?\\s*(?:좀\\s*|하나\\s*)*(보내|보낼|쓸|쓰고)\\s?(줘|줘요|주세요|줄래|줄래요|래|래요|게|게요|고\\s?싶어|고\\s?싶어요|싶어|싶어요)?$`).test(t)) return { do: 'send', who: null, text: null, app: kind(t) };
+  m = t.match(/^(.{1,12}?)(?:한테서|에게서|한테|에게)\s?(?:뭐|뭐가|연락|새로|혹시)?\s?(?:온\s?(?:거|것|게)?\s?)?(?:좀\s?)?(?:왔어|왔니|왔나|왔는지|있어|있나|있니)(?:요)?$/);
+  if (m && !/^(나|내|누구|저)$/.test(m[1].trim())) return { do: 'read', who: tidy(m[1]), app: null };
   if (/인증\s?번호/.test(t) && /(읽|뭐|왔|알려|불러|찾)/.test(t)) return { do: 'read', who: null, app: null, find: 'code' };
   const app = t.match(new RegExp(APP));
   if (app && /(읽|왔|온\s?(거|것|게)|확인|있어|있나|있니|뭐래|안\s?본|안\s?읽은|들려|알려)/.test(t) && !/(보내|오면|올\s?때|열어|켜)/.test(t)) {

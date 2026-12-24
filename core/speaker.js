@@ -30,13 +30,13 @@ export class Speaker {
 
   /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. */
   async present({ summary, details = [], private: priv = false }) {
-    if (this.hush) return;
+    if (this.hush) return 'stopped';
     const items = [summary, ...details].filter((t) => t && String(t).trim()).map((t) => ({ text: String(t), private: priv }));
     if (!items.length) return;
     this.deck = { items, at: 0 };
     this.platform.signal(this.#level(items[0]) ? 'private' : 'done');
     const how = await this.#read(items[0]);
-    if (how === 'stopped') return;
+    if (how === 'stopped') return how;
     const rest = items.length - 1;
     this.emit({ type: 'more', rest });
     if (this.length === 'long' && rest > 0) return this.readAll();

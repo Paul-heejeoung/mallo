@@ -80,7 +80,7 @@ final class Core {
         wrap = new MutableContextWrapper(c);
         // 다른 앱이 앞에 있어도 두뇌의 시계가 느려지지 않게 늘 보이는 것으로 알린다
         brain = new WebView(wrap) { @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(View.VISIBLE); } };
-        brain.setBackgroundColor(0xff101010);
+        brain.setBackgroundColor(0xff0e1120);
         WebSettings s = brain.getSettings();
         s.setJavaScriptEnabled(true);
         s.setAllowFileAccess(false);
@@ -93,6 +93,8 @@ final class Core {
         });
         brain.addJavascriptInterface(new Object() {
             @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
+            @JavascriptInterface public float fontScale() { return app.getResources().getConfiguration().fontScale; }
+            @JavascriptInterface public boolean mic() { return has(Manifest.permission.RECORD_AUDIO); }
             @JavascriptInterface public boolean full() { return BuildConfig.FULL; }
             @JavascriptInterface public void call(int id, String name, String args) { main.post(() -> run(id, name, args)); }
         }, "MalloAndroid");

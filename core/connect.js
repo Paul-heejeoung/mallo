@@ -69,7 +69,8 @@ async function byKey(c) {
 
 async function byLogin(c) {
   const { platform, say, ask } = c;
-  const tier = await ask('무료로 써 보실래요, 아니면 돈을 조금 내고 더 똑똑하게 쓰실래요? 무료, 또는 유료라고 말씀해 주세요.', { want: { free_way: 'free', paid_way: 'normal', yes: 'free', no: 'free' }, hint: '무료, 유료' });
+  const tier = await ask('무료로 써 보실래요, 아니면 돈을 조금 내고 더 똑똑하게 쓰실래요? 무료, 또는 유료라고 말씀해 주세요.', { want: { free_way: 'free', paid_way: 'normal', yes: 'free', no: 'quit' }, hint: '무료, 유료' });
+  if (tier === 'quit') { await say('네, 잇지 않을게요. 나중에 인공지능 이어 줘라고 하시면 돼요.'); return null; }
   await say('오픈라우터라는 곳에 로그인할 거예요. 여러 인공지능을 한 번에 이어 주는 곳이에요.');
   await say(platform.guide
     ? '영어 화면이 나오지만, 제가 우리말로 알려 드리고 눌러 드릴게요. 비밀번호만 직접 넣어 주세요.'

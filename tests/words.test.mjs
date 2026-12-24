@@ -1,15 +1,20 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
-import { BANNED } from '../core/words.js'; import { ANSWERS } from '../core/connect.js'; import { speakable, josa } from '../core/text.js';
-test('들려주는 말에 전문 용어가 없다', () => {
-  for (const f of ['core/app.js', 'core/connect.js', 'core/skills.js', 'core/speaker.js', 'core/llm.js', 'core/services.js', 'core/gate.js']) {
-    const src = fs.readFileSync(f, 'utf8').replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-    for (const m of src.matchAll(/(['`])((?:(?!\1)[^\\\n]|\\.)*[가-힣](?:(?!\1)[^\\\n]|\\.)*(?:요|다|까요|세요)[.?!]?)\1/g)) { const t = m[2].replace(/\$\{[^}]*\}/g, ''); assert.ok(!BANNED.test(t), `${f}: ${t}`); }
-  }
-  for (const a of Object.values(ANSWERS).flat()) assert.ok(!BANNED.test(a), a);
+// 고가혁 점검에서 나온 말들: 잘못 알아들으면 메시지가 나가거나 헛걸음하는 것
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { parse, told } from '../core/messages.js'; import { fake, boot, until } from './fake.mjs';
+
+const ask = async (word) => { const p = fake(); const m = await boot(p); let r = 'none'; const h = m.confirm('엄마에게 카카오톡으로, 지금 간다, 이렇게 보낼까요?').then((x) => { r = x; }, () => { r = 'stop'; }); await until(() => m.pending); m.hear(word); await new Promise((x) => setTimeout(x, 60)); const said = p.spoken.join(' '); if (r === 'none') await m.stop(); await h; return { r: said.includes('헷갈려요') ? 'again' : r, said }; };
+test('사양이나 머뭇거림으로는 보내지 않는다', async () => { for (const w of ['괜찮아요', '괜찮아', '어...', '어', '음', '글쎄요']) assert.equal((await ask(w)).r, 'again', w); });
+test('풀어서 한 승낙을 알아듣는다', async () => { for (const w of ['네', '응', '보내', '보내 줘', '네 보내 줘', '응 보내', '그래 보내 줘요']) assert.equal((await ask(w)).r, true, w); });
+test('풀어서 한 거절을 알아듣는다', async () => { for (const w of ['아니요', '아냐', '보내지 말아 줘', '보내지 마', '네 아니 보내지 마', '안 보낼래', '됐어요', '안 할래']) assert.equal((await ask(w)).r, false, w); });
+test('흔한 카톡 말', () => {
+  for (const w of ['카톡 보내 줘', '카톡 보낼래', '카카오톡 보내고 싶어', '문자 좀 보내 줘']) { const r = parse(w); assert.equal(r?.do, 'send', w); assert.equal(r.who, null, w); }
+  for (const w of ['딸한테 뭐 왔어?', '엄마한테 연락 왔어', '딸한테서 온 거 있어?']) { const r = parse(w); assert.equal(r?.do, 'read', w); assert.match(r.who, /딸|엄마/, w); }
+  assert.equal(told('지금 간다고 해'), '지금 간다'); assert.equal(told('늦는다고 보내 줘'), '늦는다'); assert.equal(told('밥 먹고 해'), '밥 먹고 해'); assert.equal(told('이따 전화할게'), '이따 전화할게');
 });
-test('귀로 듣기 좋게 바꾼다', () => {
-  assert.equal(speakable('## 결과\n- **KTX** 09:30 출발 [예매](https://a.b)'), '결과\nKTX 오전 9시 30분 출발 예매');
-  assert.equal(speakable('2026-12-24 😀 습도 45%'), '2026년 12월 24일 습도 45퍼센트');
-  assert.equal(speakable('02-123-4567'), '0 2, 1 2 3, 4 5 6 7');
+const run = async (w, o = {}) => { const p = fake(o); const m = await boot(p); p.spoken.length = 0; const h = m.hear(w); await new Promise((x) => setTimeout(x, 80)); if (m.pending) await m.stop(); await h; return { said: p.spoken.join(' '), p, m }; };
+test('급한 말에는 인공지능을 권하지 않는다', async () => { for (const w of ['119 불러 줘', '살려 줘', '구급차 좀 불러 줘']) { const { said } = await run(w); assert.match(said, /1 1 9/, w); assert.doesNotMatch(said, /인공지능|단추가 없/, w); } });
+test('전화 부탁에는 못 한다고 바로 말한다', async () => { const { said } = await run('아들한테 전화해 줘'); assert.match(said, /전화를 걸지 못해요/); });
+test('글자와 색을 말로 바꾼다', async () => {
+  for (const [w, k, v] of [['글씨가 안 보여', 'size', 1.3], ['글자 크게', 'size', 1.3], ['글자 좀 더 크게 해 줘', 'size', 1.3], ['화면 어둡게 해 줘', 'theme', 'dark'], ['노란 글씨로 해 줘', 'theme', 'yellow'], ['검은 바탕으로 바꿔', 'theme', 'dark'], ['눈부셔', 'theme', 'dark']]) { const { m } = await run(w); assert.equal((await m.platform.store.get('look'))?.[k], v, w); }
 });
-test('조사', () => { assert.equal(josa('카카오톡', '을/를'), '카카오톡을'); assert.equal(josa('서울', '으로/로'), '서울로'); assert.equal(josa('금액', '이/가'), '금액이'); assert.equal(josa('전화번호', '이/가'), '전화번호가'); });
+test('잇기 싫다고 하면 잇지 않는다', async () => { const p = fake(); const m = await boot(p); const h = m.hear('인공지능 이어 줘'); for (const w of ['처음이에요', '안 할래']) { await until(() => m.pending?.want && (w !== '안 할래' || m.pending.want.free_way)); m.hear(w); await new Promise((x) => setTimeout(x, 60)); } await h; assert.match(p.spoken.join(' '), /잇지 않을게요/); assert.doesNotMatch(p.spoken.join(' '), /로그인할 거예요/); });

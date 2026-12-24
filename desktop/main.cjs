@@ -148,7 +148,7 @@ app.whenReady().then(async () => {
   ]));
   app.setAccessibilitySupportEnabled(true);
   session.defaultSession.setPermissionRequestHandler((_, perm, cb) => cb(perm === 'media'));
-  win = new BrowserWindow({ width: 760, height: 900, minWidth: 320, title: '말로', backgroundColor: '#101010', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
+  win = new BrowserWindow({ width: 760, height: 900, minWidth: 320, title: '말로', backgroundColor: '#0e1120', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.on('closed', () => app.quit());

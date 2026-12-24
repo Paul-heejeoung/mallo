@@ -11,7 +11,7 @@ const items = [
   ['macintel', '맥, 인텔 칩', `mallo-${version}-mac-x64.dmg`, 'macos', 'x64', '맥 운영체제 13 이상'],
 ];
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
-const vars = { version, base: BASE,   }; const files = [];
+const vars = { home: BASE.replace(/^https?:\/\/|\/$/g, ''), version, base: BASE,   }; const files = [];
 for (const [id, label, name, os, arch, needs] of items) {
   const f = path.join('dist', name); const ok = fs.existsSync(f); if (!ok) console.warn('없음:', f);
   const buf = ok ? fs.readFileSync(f) : Buffer.alloc(0); const mb = Math.max(1, Math.round(buf.length / 1e6));
@@ -44,7 +44,7 @@ const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : 
 const ld = () => JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '말로', alternateName: 'Mallo', url: BASE, description: '시각장애인을 위한 말로 쓰는 AI 비서. 카카오톡을 읽고 답장하고, 종이의 글자를 읽고, 휴대폰 앱과 웹을 대신 쓰고 결과를 소리와 진동으로 알려 준다.', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Android 8+, Windows 10+, macOS 13+', softwareVersion: version, inLanguage: 'ko', isAccessibleForFree: true, license: 'https://opensource.org/license/mit', audience: { '@type': 'PeopleAudience', audienceType: '시각장애인, 저시력인' }, accessibilityFeature: ['audioDescription', 'readingOrder', 'highContrastDisplay', 'resizeText'], offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' }, downloadUrl: files.map((f) => f.url) });
 const pages = fs.readdirSync('site/pages');
 for (const f of pages) { const s = fs.readFileSync(`site/pages/${f}`, 'utf8'); const m = JSON.parse(s.match(/^<!--(\{.*\})-->/)[1]); fs.writeFileSync(`${OUT}/${f}`, layout(f, m, fill(s.replace(/^<!--.*-->\n/, '')))); }
-for (const f of ['site.css', 'view.js', 'demo.js', 'icon.svg', 'icon-180.png', 'icon-512.png', 'card.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
+for (const f of ['site.css', 'view.js', 'demo.js', 'icon.svg', 'icon-180.png', 'icon-512.png', 'card.png', 'app.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
 fs.copyFileSync('ui/signals.js', `${OUT}/signals.js`);
 fs.writeFileSync(`${OUT}/downloads.json`, JSON.stringify({ name: 'mallo', version, homepage: BASE, license: 'MIT', files }, null, 2));
 fs.writeFileSync(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${BASE}sitemap.xml\n`);

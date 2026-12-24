@@ -16,7 +16,7 @@ export function android() {
   // 화면이 바뀔 때까지 잠깐 기다렸다가 읽는다
   phone.share = async (pkg, text) => { if (!(await call('phone.share', pkg, text))) return null; let s; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 400)); s = await phone.look(); if (s.app === pkg && s.items.some((e) => e.tap)) return s; } return { ...s, self: true }; };
   return {
-    kind: 'android', guide: full, full, version: A.version?.(),
+    kind: 'android', guide: full, full, version: A.version?.(), fontScale: A.fontScale?.(), mic: A.mic ? async () => A.mic() : null,
     signal: (name) => { tone(name); call('vibrate', VIBES[name] ?? [0, 30]); },
     tts: { speak: (t, o) => call('tts.speak', t, o?.rate ?? 1, o?.volume ?? 1), stop: () => call('tts.stop') },
     stt: { listen: () => call('stt.listen'), stop: () => call('stt.stop') },

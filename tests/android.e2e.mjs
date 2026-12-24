@@ -180,7 +180,7 @@ try {
     assert.match(sh(`printf 'GET /callback?code=abc&state=s1 HTTP/1.0\\r\\n\\r\\n' | nc localhost ${new URL(cb).port}`), /로그인이 끝났어요/);
     assert.deepEqual(await page.ev('window.oa'), { code: 'abc', state: 's1' }); await until(() => front() === 'app.mallo', '말로로 돌아옴');
   });
-  adb('uninstall', 'com.kakao.talk'); // 흉내 앱의 알림이 남아 있으면 멈추기 단추를 가린다
+  try { adb('uninstall', 'com.kakao.talk'); } catch { /* 이미 없음 */ }; // 흉내 앱의 알림이 남아 있으면 멈추기 단추를 가린다
   await step('돌리기, 뒤로 보내기, 도우미 단추 부르기 뒤에도 그대로 산다', async () => {
     await page.ev('window.alive = 7'); sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await wait(1200); assert.equal(await page.ev('window.alive'), 7); shot('6-rotated'); sh('settings put system user_rotation 0');
     sh('input keyevent KEYCODE_HOME'); await wait(1500); const t0 = Date.now(); assert.ok(await page.ev(() => new Promise((r) => { let n = 0; const i = setInterval(() => { if (++n === 10) { clearInterval(i); r(true); } }, 100); }))); assert.ok(Date.now() - t0 < 2500, '뒤에서 시계가 느려짐'); 
