@@ -87,3 +87,13 @@ test('일이 오래 걸리면 아직 하고 있다고 말해 준다', async () =
   const p = fake(); const m = await boot(p); m.tickMs = 10; m.quietMs = 20; let done;
   m.ai = { chat: () => new Promise((r) => { done = () => r({ content: '찾았어요.' }); }) }; const h = m.hear('수원시청 전화번호를 자세히 찾아 줘'); await until(() => /아직 하고 있어요/.test(p.all())); done(); await h; assert.match(p.all(), /찾았어요/);
 });
+
+test('말 길이: 짧게는 결론만, 자세히는 끝까지, 다시 켜도 그대로다', async () => {
+  const p = fake(); let m = await boot(p); const r = { summary: '세 곳을 찾았어요.', details: ['첫 집은 열었어요.', '둘째 집은 닫았어요.'] };
+  await m.speaker.present(r); assert.match(p.all(), /자세한 내용이 2개/); p.clear();
+  await m.hear('짧게 말해 줘'); assert.match(p.all(), /결론만 짧게/); p.clear(); await m.speaker.present(r); assert.equal(p.all(), '세 곳을 찾았어요.'); p.clear();
+  await m.hear('다음'); assert.match(p.all(), /첫 집/); p.clear();
+  await m.hear('앞으로 자세히 말해 줘'); p.clear(); await m.speaker.present(r); assert.match(p.all(), /둘째 집/); assert.doesNotMatch(p.all(), /다음이라고/);
+  m = new Mallo(p); await m.start(); assert.equal(m.speaker.length, 'long');
+  p.clear(); await m.hear('원래대로 말해 줘'); assert.equal(m.speaker.length, 'normal');
+});

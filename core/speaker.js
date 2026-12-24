@@ -9,6 +9,7 @@ export class Speaker {
   constructor({ platform, gate, emit, askPrivacy }) {
     Object.assign(this, { platform, gate, emit, askPrivacy });
     this.rate = 1; this.volume = 1;
+    this.length = 'normal';    // short: 결론만, normal: 결론과 남은 개수, long: 끝까지
     this.reader = false;       // true면 톡백·보이스오버가 대신 읽는다
     this.deck = null;          // {items:[{text,private}], at}
     this.last = null;          // 다시 듣기용 {text, private}
@@ -35,6 +36,9 @@ export class Speaker {
     const how = await this.#read(items[0]);
     if (how === 'stopped') return;
     const rest = items.length - 1;
+    this.emit({ type: 'more', rest });
+    if (this.length === 'long' && rest > 0) return this.readAll();
+    if (this.length === 'short') return;
     if (rest > 0) await this.say(rest === 1 ? '자세한 내용이 하나 더 있어요. 다음이라고 말씀해 주세요.' : `자세한 내용이 ${rest}개 있어요. 다음이라고 하시면 하나씩 읽어 드려요.`, { remember: false });
   }
 
@@ -44,7 +48,7 @@ export class Speaker {
     const to = d.at + step;
     if (to < 0) return this.say('처음이에요.');
     if (to >= d.items.length) return this.say('끝까지 다 읽었어요. 처음부터 들으시려면 처음부터라고 말씀해 주세요.');
-    d.at = to;
+    d.at = to; this.emit({ type: 'more', rest: d.items.length - 1 - to });
     return this.#read(d.items[to], d.items.length > 2 && to > 0 ? `${NTH[to] ?? `${to}`} 번째. ` : '');
   }
   async readAll(fromStart = false) {

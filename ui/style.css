@@ -1,5 +1,7 @@
 /* 점자블록에서 가져온 모양: 줄은 가도 된다, 점은 멈춘다. */
 :root{--size:1;--ink:#141414;--ground:#fff;--soft:#f1f0ea;--edge:#5c5a52;--go:#ffd21f;--go-ink:#141414;--ridge:#c79a00;--focus:#0a4bd6;color-scheme:light}
+:root[data-theme=yellow]{--ink:#ffe14d;--ground:#000;--soft:#000;--edge:#ffe14d;--focus:#fff;--ridge:#a87f00;color-scheme:dark}
+:root[data-theme=soft]{--ink:#2b2a26;--ground:#dcd9cd;--soft:#cfcbbd;--edge:#55524a;--go:#e8bd2a;--ridge:#a88100;--focus:#083a9c;color-scheme:light}
 :root[data-theme=dark]{--ink:#fffdf2;--ground:#101010;--soft:#232320;--edge:#b9b5a4;--focus:#8fd0ff;color-scheme:dark}
 @media (prefers-color-scheme:dark){:root[data-theme=auto]{--ink:#fffdf2;--ground:#101010;--soft:#232320;--edge:#b9b5a4;--focus:#8fd0ff;color-scheme:dark}}
 *{box-sizing:border-box}
@@ -9,18 +11,22 @@ main{max-width:44rem;margin:0 auto;padding:1rem 1rem 4rem}
 :root[data-width=mid] main{max-width:20rem}
 :root[data-width=slim] main{max-width:11rem;padding-inline:.25rem}
 h1{font-size:1.5rem;line-height:1.2;margin:.25rem 0;font-weight:800}
-h2{font-size:1.25rem;margin:2.25rem 0 .75rem;font-weight:800}
-#state{margin:0 0 .75rem;min-height:1.6em}
+h3{font-size:1.1rem;margin:1.75rem 0 .6rem;font-weight:800}
+h2{font-size:1.45rem;margin:2.25rem 0 .75rem;font-weight:800}
+#state{margin:0 0 .75rem;min-height:1.6em;font-size:1.3rem;font-weight:700}
+:root[data-state=listening] #state::before,:root[data-state=working] #state::before,:root[data-state=waiting] #state::before{content:"";display:inline-block;width:.75em;height:.75em;margin-right:.45em;background:var(--go);border:.14em solid var(--ink);border-radius:50%}
+:root[data-state=working] #state::before{border-radius:0}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;min-height:3rem;padding:.5rem 1rem;border:2px solid var(--edge);border-radius:.35rem;background:var(--soft);font-weight:700}
 :focus-visible{outline:4px solid var(--focus);outline-offset:3px}
 #talk-row{display:flex;flex-wrap:wrap;gap:.6rem}#talk-row .go{flex:2 1 11rem}#talk-row .halt{flex:1 1 9rem}
 :root[data-width=slim] #talk-row,:root[data-width=mid] #talk-row{flex-direction:column}
-.block{position:relative;min-height:9.5rem;border:0;border-radius:.5rem;background:var(--go);color:var(--go-ink);font-size:1.9rem;font-weight:800;padding:.5rem;overflow:hidden}
-.block span{position:relative;display:inline-block;white-space:nowrap;background:var(--go);padding:.1em .45em;border-radius:.2em}
-.go::before{content:"";position:absolute;inset:.7rem;background:repeating-linear-gradient(90deg,var(--ridge) 0 .7rem,transparent .7rem 2rem);background-position:center;border-radius:.3rem}
+.block{position:relative;touch-action:manipulation;min-height:9.5rem;border:0;border-radius:.5rem;background:var(--go);color:var(--go-ink);font-size:1.9rem;font-weight:800;padding:1rem 1.1rem;overflow:hidden;display:flex;align-items:center;gap:1.1rem;text-align:left}
+.block span{position:relative;display:inline-block;white-space:nowrap}
+.block::before{content:"";flex:1 1 2rem;align-self:stretch;min-width:0;order:2}
+.go::before{background:repeating-linear-gradient(90deg,var(--ridge) 0 .7rem,transparent .7rem 1.5rem)}
 .halt{font-size:1.35rem}
-.halt::before{content:"";position:absolute;inset:.5rem;background:radial-gradient(circle,var(--ridge) 0 .42rem,transparent .47rem) center/1.7rem 1.7rem}
+.halt::before{background:radial-gradient(circle,var(--ridge) 0 .4rem,transparent .45rem) 0 0/1.5rem 1.5rem round}
 :root[data-state=listening] .go{box-shadow:0 0 0 .35rem var(--ground),0 0 0 .75rem var(--focus)}
 .row{display:flex;gap:.5rem}.wrap{flex-wrap:wrap}
 form{margin-top:1.25rem}label{display:block;font-weight:700;margin-bottom:.35rem}
@@ -36,3 +42,10 @@ input,select,textarea{width:100%;min-height:3rem;padding:.5rem .7rem;border:2px 
 .set{margin-bottom:1rem}.set p{margin:.35rem 0 0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (forced-colors:active){.block{border:3px solid ButtonText}}
+
+/* 방금 한 말: 누른 단추 바로 아래, 화면에서 가장 큰 글 */
+#now{margin-top:1rem;padding:0 0 .25rem;border-top:.45rem solid var(--go)}#now[hidden]{display:none}
+#now h2{margin:.6rem 0 .3rem;font-size:1rem}#now-text{font-size:1.6rem;line-height:1.45;font-weight:700;margin:0 0 .9rem;white-space:pre-line}
+#now button{flex:1 1 9rem;min-height:3.6rem;font-size:1.1rem}#now button[hidden]{display:none}
+#log li.result{font-size:1rem}
+@media (max-width:22rem){#now-text{font-size:1.35rem}}

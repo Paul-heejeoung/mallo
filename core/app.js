@@ -34,7 +34,7 @@ export class Mallo {
   async start() {
     const st = this.platform.store;
     await this.gate.load();
-    this.speaker.rate = (await st.get('rate')) ?? 1;
+    this.speaker.rate = (await st.get('rate')) ?? 1; this.speaker.length = (await st.get('length')) ?? 'normal';
     this.speaker.volume = (await st.get('volume')) ?? 1;
     this.speaker.reader = (await st.get('reader')) ?? false;
     this.autoListen = (await st.get('autoListen')) ?? true;
@@ -71,6 +71,7 @@ export class Mallo {
     this.listenSeq = (this.listenSeq ?? 0) + 1; this.platform.stt.stop?.();
     this.speaker.stop();
     this.emit({ type: 'user', text });
+    if (!forced && !this.pending && LENGTH(text)) return this.setLength(LENGTH(text));
     const { intent: guess, score } = forced ? { intent: forced, score: 1 } : understand(text);
     // '네'와 '아니요'는 일을 벌이는 말이라 훨씬 확실할 때만 받아들인다
     const intent = quick(text) ?? (score >= (guess === 'yes' || guess === 'no' ? 0.85 : SURE) ? guess : 'unsure');
@@ -103,6 +104,10 @@ export class Mallo {
       else { s.volume = clamp(s.volume + (i === 'louder' ? 0.2 : -0.2), 0.2, 1); await st.set('volume', s.volume); }
       return s.say('이 크기로 말할게요.', { remember: false });
     }
+  }
+  async setLength(v, tell = true) {
+    this.speaker.length = v; await this.platform.store.set('length', v); this.emit({ type: 'settings' });
+    if (tell) return this.speaker.say(v === 'short' ? '앞으로 결론만 짧게 말할게요. 더 들으시려면 다음이라고 하세요.' : v === 'long' ? '앞으로 자세한 내용까지 이어서 읽을게요.' : '앞으로 결론을 먼저 말하고, 자세한 내용은 하나씩 읽을게요.', { remember: false });
   }
   /** 무엇을 하고 있든 멈춘다 */
   async stop() {
@@ -367,11 +372,10 @@ export class Mallo {
     this.#state('idle', '인사하고 있어요');
     this.platform.signal('done');
     await this.platform.store.set('welcomed', true);
-    await say('안녕하세요. 저는 말로예요. 시키실 일을 말씀하시면, 제가 대신 하고 결과를 소리와 진동으로 알려 드려요.');
+    await say(`안녕하세요. 저는 말로예요. 시키실 일을 말씀하시면, 제가 대신 하고 결과를 소리${this.platform.kind === 'android' ? '와 진동으' : ''}로 알려 드려요.`);
     const r = await this.ask('제 말 빠르기가 괜찮으세요? 괜찮아요, 천천히, 빨리 가운데 하나로 말씀해 주세요.', { want: { yes: 0, slower: -0.25, faster: 0.35, no: -0.25 }, hint: '괜찮아요, 천천히, 빨리' });
     this.speaker.rate = clamp(this.speaker.rate + r, 0.6, 2.4); await this.platform.store.set('rate', this.speaker.rate);
-    await say('네, 이 빠르기로 말할게요. 언제든 그만이라고 하시면 바로 멈춰요.');
-    await say('앱 안에 작은 도우미가 들어 있어서, 시간, 날씨, 새 소식, 앱 열기는 지금 바로 무료로 쓰실 수 있어요.');
+    await say('네, 이 빠르기로 말할게요. 그만이라고 하시면 언제든 멈춰요. 시간, 날씨, 새 소식, 앱 열기는 지금 바로 되고, 계속 무료예요.');
     if (await this.confirm('기차표를 찾거나 다른 앱을 대신 쓰는 큰일은, 큰 인공지능을 이어야 해요. 지금 이어 볼까요?')) return this.#connect();
     await say('네, 천천히 하셔도 돼요. 나중에 인공지능 이어 줘라고 말씀해 주세요. 지금은 오늘 날씨라고 말씀해 보세요.');
   }
@@ -409,6 +413,14 @@ export class Mallo {
 
 const clamp = (v, a, b) => Math.round(Math.min(b, Math.max(a, v)) * 100) / 100;
 /** 짧고 중요한 대답은 신경망에 맡기지 않는다 */
+/** "짧게 말해 줘" 같은 말에서 말 길이를 알아낸다 */
+function LENGTH(t) {
+  const s = t.replace(/\s/g, '');
+  if (/^(이제|앞으로|좀|더)*(짧게|간단히|간단하게|결론만|요점만)(만|좀)?(말해|말해줘|말해주세요|읽어줘|읽어|알려줘|해줘)?(요)?$/.test(s)) return 'short';
+  if (/^(이제|앞으로|좀|더)*(자세히|자세하게|길게|전부|끝까지)(말해|말해줘|말해주세요|읽어줘|해줘)(요)?$/.test(s) && !/^(전부|끝까지)읽/.test(s)) return 'long';
+  if (/^(이제|앞으로)*(보통|원래대로|평소처럼)(으로)?(말해|말해줘|말해주세요)(요)?$/.test(s)) return 'normal';
+  return null;
+}
 function quick(t) {
   const s = t.replace(/[\s.,!?~]/g, '');
   if (/^(네|예|응|어|네네|그래|그래요|좋아|좋아요|맞아|맞아요|해줘|해주세요|오케이|부탁해요|네해주세요|괜찮아요|괜찮아)$/.test(s)) return 'yes';
