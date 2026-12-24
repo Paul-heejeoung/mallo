@@ -28,10 +28,10 @@ export async function namedCity(platform, text) {
 /** 며칠 뒤 날씨인지. 모르는 날이면 오늘 날씨로 답하지 않는다 */
 function dayOf(text, base) {
   const first = base.getDay();
-  if (/어제|그저께|그제|지난\s?(주|달|번)|다다음|보름|(한|두|세)\s?달|(\d|[이삼사]|두|세|네)\s?(주일?|달|개월)\s?(뒤|후)/.test(text)) return null;
+  if (/(앞으로|향후)\s?\d|\d\s?일\s?(치|간|동안)/.test(text) || /어제|그저께|그제|지난\s?(주|달|번)|다다음|보름|(한|두|세)\s?달|(\d|[이삼사]|두|세|네)\s?(주일?|달|개월)\s?(뒤|후)/.test(text)) return null;
   const n = text.match(/(\d{1,2}|하루|이틀|사흘|나흘|닷새|엿새|이레|여드레|아흐레|일주일|한\s?주|열흘)\s?일?\s?(뒤|후)/) ?? text.match(/(?:^|\s)([일이삼사오육칠팔구십]{1,3})일\s?(뒤|후)/); if (n) return { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 엿새: 6, 이레: 7, 여드레: 8, 아흐레: 9, 일주일: 7, 열흘: 10, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9, 십: 10 }[n[1]] ?? (/^한/.test(n[1]) ? 7 : /\d/.test(n[1]) ? Number(n[1]) : null);
   const x = text.match(/(?:(\d{1,2})\s?월\s?)?(\d{1,2})\s?일(?!\s?(뒤|후|간|동안))/);
-  if (x) { const go = new Date(base.getFullYear(), x[1] ? x[1] - 1 : base.getMonth(), +x[2]); if (go < base) x[1] ? go.setFullYear(go.getFullYear() + 1) : go.setMonth(go.getMonth() + 1); return go.getDate() === +x[2] ? Math.round((go - base) / 864e5) : null; }
+  if (x) { const far = !x[1] && /(다음|담)\s?달/.test(text), go = new Date(base.getFullYear(), x[1] ? x[1] - 1 : base.getMonth() + (far ? 1 : 0), +x[2]); if (go < base) x[1] ? go.setFullYear(go.getFullYear() + 1) : go.setMonth(go.getMonth() + 1); return go.getDate() === +x[2] ? Math.round((go - base) / 864e5) : null; }
   if (/글피/.test(text)) return 3; if (/모레/.test(text)) return 2; if (/내일/.test(text)) return 1;
   const w = text.match(/(이번\s?주|다음\s?주|담\s?주)?\s?([일월화수목금토])요일/) ?? (/주말/.test(text) ? [0, text.match(/다음\s?주|담\s?주/)?.[0], '토'] : null), at = (i) => (i + 6) % 7;
   if (w && w[0] === 0 && !w[1] && first === 0) return 0; // 오늘이 일요일이면 오늘이 주말이다

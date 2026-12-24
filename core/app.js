@@ -167,7 +167,10 @@ export class Mallo {
     if (!ring && !forced && /(라고|야\s?(해|돼|한다고|된다고)|기로\s?(했|한)\S*)\s?(꼭|잘)?\s?기억해/.test(text)) { ring = alarms.parse(text.replace(/\s?(꼭|잘)?\s?기억해\s?(줘|둬|두어|놔|줄래|주세요|두세요)?(요)?[.!?]?$/, ' 알려 줘'), at); if (ring?.do) ring = null; } // 때가 있으면 알림이다
     if (ring?.maybe && this.platform.alarms && !alarms.hits((await this.#alarmList()).l, ring, at).length) ring = null;
     const p0 = this.pending, open = !!ring && !!this.agent && !!p0 && !p0.want && !ring.do; // AI가 자유롭게 답하실 것을 여쭙는 중
-    if (open && !(ring.say || ring.run) || open && /언제|몇\s?시|시각|며칠|날짜|알림|알려|뭐라고|보낼|내용|메모/.test(p0.question ?? '')) this.askedRing = { text, at }; // 답일 수 있어 AI에게 넘기되, 알림이 안 맞춰졌으면 끝나고 여쭌다
+    const twice = open && this.queue.some((x) => x.text === text); if (twice) this.queue = this.queue.filter((x) => x.text !== text); // 같은 말을 두 번 하셨으면 답으로 하신 말이다
+    const q0 = p0?.question ?? '', words = /뭐라고|보낼|내용|메모/.test(q0);
+    // 답일 수 있는 말은 AI에게 넘기되, 알림이 안 맞춰졌으면 끝나고 여쭌다
+    if (twice || open && (!(ring.say || ring.run) || words || /언제|시각|며칠|날짜|알림|알려|아침|점심|저녁|오전|오후|시에|시가|시로|몇\s?시|요일|매일|약/.test(q0))) this.askedRing = { text, at, letter: words };
     else if (ring && this.agent && (!p0 || open)) { // 받아만 두고 잊지 않게 줄을 세운다
       if (!this.queue.some((x) => x.text === text)) this.queue.push({ text, at });
       return this.speaker.say(`네, ${ring.do ? '알림은' : '알림은 아직 맞추지 않았어요.'} 하던 일이 끝나면 바로 여쭤볼게요.${p0 ? ` ${p0.question}` : ''}`, { remember: false }).then(async (r) => { await this.speaker.settled(); if (p0 && this.pending === p0) { this.platform.signal('answer'); this.#state('waiting', '대답을 기다려요'); if (this.autoListen && r !== 'stopped' && this.platform.stt.available !== false) this.listen(); } return r; });
@@ -347,7 +350,7 @@ export class Mallo {
 
   async #answer(text, intent) {
     const p = this.pending;
-    if (p.want && 'free_way' in p.want) { if (/유료/.test(text) && !/무료|안\s?(할|해|써|쓸)|말고|싫/.test(text)) intent = 'paid_way'; else if (/공짜|꽁짜|돈\s?(은|을)?\s?안|안\s?드는|아무\s?거나|알아서/.test(text)) intent = 'free_way'; else if (/^(몰라|모르겠|잘\s?몰라)/.test(text)) intent = 'stuck'; }
+    if (p.want && 'free_way' in p.want) { if (/얼마|비싸|비용|차이/.test(text)) intent = 'cost'; else if (/유료/.test(text) && !/얼마|뭐|무엇|뭔|왜|어떻게|차이|비싸|\?$|무료|안\s?(할|해|써|쓸)|말고|싫/.test(text)) intent = 'paid_way'; else if (/공짜|꽁짜|돈\s?(은|을)?\s?안|안\s?드는|아무\s?거나|알아서/.test(text)) intent = 'free_way'; else if (/^(몰라|모르겠|잘\s?몰라)/.test(text)) intent = 'stuck'; }
     if (!p.want) { this.pending = null; this.platform.signal('heard'); p.resolve(text); return; }
     // 보내기처럼 되돌릴 수 없는 일이 있어서, 네/아니요 질문은 분명한 승낙만 받는다. "괜찮아요"는 사양일 때가 많고 "어"는 머뭇거림일 때가 많다
     const vague = p.strict && /^(괜찮아|괜찮아요|괜찮습니다|괜찮은데|괜찮은데요|어+|음+|으+음*|글쎄|글쎄요|아)$/.test(text.replace(/[\s.,!?~…]/g, ''));
@@ -706,7 +709,7 @@ export class Mallo {
   }
 
   /** AI가 시킨 보내기도 똑같이 사람에게 확인받는다 */
-  async #sendFor(who, text) { await this.#send({ do: 'send', who, text, app: null }); return this.speaker.last?.text ?? ''; }
+  async #sendFor(who, text) { await this.#send({ do: 'send', who, text, app: null }); const said = this.speaker.last?.text ?? ''; if (this.askedRing?.letter && /보냈어요/.test(said)) this.askedRing = null; /* 보낼 말이었다 */ return said; }
 
   // ── 때맞춰 알려 드리기 ─────────────────────
   /** 휴대폰에 정말 걸려 있는 것만 본다. 따로 적어 둔 목록을 믿으면 이미 울린 것이 또 울리거나, 없는 것을 있다고 말하게 된다 */
@@ -743,10 +746,12 @@ export class Mallo {
     const again = () => { if (r.every != null && r.at <= this.now()) r.at = alarms.next(r.at, r.every, this.now()); }; again(); // 되풀이는 여쭙는 사이 때가 지나도 다음 때부터 울린다
     const pf = this.platform, now = this.now(), due = () => `지금이 알려 달라고 하신 시간이에요. ${r.run ? '' : r.say}`.trim();
     if (r.every == null && r.at <= now + 3000) return { text: due() }; // 하던 일을 기다리는 동안 때가 됐다
-    const { l } = await this.#alarmList(), same = l.find((a) => String(a.every) === String(r.every ?? null) && (a.say ?? '') === (r.say ?? '') && (a.run ?? null) === (r.run ?? null) && Math.abs(a.at - r.at) < 60000);
+    const { l } = await this.#alarmList(), same = l.find((a) => String(a.every) === String(r.every ?? null) && alarms.core(a.say) === alarms.core(r.say) && (a.run ?? null) === (r.run ?? null) && Math.abs(a.at - r.at) < 60000);
     if (same) return { text: `${alarms.label(same, now)} 알려 드리는 알림은 이미 맞춰져 있어요.` };
     if (l.length >= 20) return { text: '알림은 스무 개까지 맞출 수 있어요. 필요 없는 것을 먼저 지워 주세요.' };
-    if (!(await this.confirm(`${alarms.label(r, now)} ${r.wake ? '깨워' : '알려'} 드릴까요?${r.wake ? ' 알람처럼 계속 울리지 않고, 알림 소리가 한 번 나요.' : ''}`))) return { text: '네, 맞추지 않았어요. 시간이 다르면 오전이나 오후를 붙여서 다시 말씀해 주세요.' };
+    // 되풀이를 알아듣지 못했을 때 귀로 알아채시게 한다. 첫날만 울리고 다음 날부터 약을 거르시면 안 된다
+    const once = r.every == null && r.at - now > 2 * 3600000 && (r.wake || /약|인슐린|혈압|혈당/.test(r.say ?? '')) ? '한 번만 울리는 알림이에요. ' : '';
+    if (!(await this.confirm(`${once}${alarms.label(r, now)} ${r.wake ? '깨워' : '알려'} 드릴까요?${r.wake ? ' 알람처럼 계속 울리지 않고, 알림 소리가 한 번 나요.' : ''}`))) return { text: '네, 맞추지 않았어요. 시간이 다르면 오전이나 오후를 붙여서 다시 말씀해 주세요.' };
     again(); if (r.at <= this.now()) return { text: due() };
     const at = alarms.when(r, now), d = new Date(r.at), full = r.every == null ? `${d.getMonth() + 1}월 ${d.getDate()}일 ${at.replace(/^(오늘|내일|모레|\d+월 \d+일)\s?/, '')}` : at;
     const o = await pf.alarms.add({ at: r.at, every: r.every == null ? null : String(r.every), run: r.run ?? null, say: r.say ?? '', when: full, hide: memory.secret(r.say ?? ''), title: r.run ? `${josa(alarms.what(r), '을/를')} 들으실 시간이에요. 두 번 탭하면 읽어 드려요.` : r.say || '알려 달라고 하신 시간이에요.' });
@@ -811,7 +816,7 @@ export class Mallo {
     this.worker ??= new Agent({
       ai: this.ai, platform: this.#agentPlatform(), services: this.services, now: this.now, about: this.about,
       ui: { progress: (t) => this.#progress(t), ask: (q, l) => this.ask(q, { hint: (l ?? []).map((x) => x.replace(/\s*,\s*/g, ' ').trim()).filter(Boolean).join(', ') }), remember: (t) => this.#remember(t),
-        alarm: this.platform.alarms && (async (a) => { this.askedRing = null; const r = alarms.made(a, this.now()); if (!r) return '때가 맞지 않습니다. time은 지금보다 뒤의 YYYY-MM-DD HH:mm 이어야 합니다.'; const o = await this.#setAlarm(r); return o.done ? `알림을 맞췄습니다. 사용자에게 이렇게 전하세요: ${o.text}` : `알림을 맞추지 않았습니다. ${o.text}`; }), confirm: (q) => this.confirm(q), handoff: (w, where) => this.#handoff(w, where),
+        alarm: this.platform.alarms && (async (a) => { const r = alarms.made(a, this.now()); if (!r) return '때가 맞지 않습니다. time은 지금보다 뒤의 YYYY-MM-DD HH:mm 이어야 합니다.'; const same = (q, asked) => q?.text && alarms.twin(alarms.parse(q.text, q.at), r, asked); if (same(this.askedRing, true)) this.askedRing = null; this.queue = this.queue.filter((q) => !same(q)); /* 같은 것을 두 번 여쭙지 않는다 */ const o = await this.#setAlarm(r); return o.done ? `알림을 맞췄습니다. 사용자에게 이렇게 전하세요: ${o.text}` : `알림을 맞추지 않았습니다. ${o.text}`; }), confirm: (q) => this.confirm(q), handoff: (w, where) => this.#handoff(w, where),
         message: (who, t) => this.#sendFor(who, t),
         look: async () => (this.paper && this.now() - this.paper.at < 600000 ? this.paper : await this.#look())?.lines ?? null },
     });

@@ -56,8 +56,9 @@ const bareNo = (t) => String(t ?? '').trim().replace(/^[\s[(【「<:：="']+/, '
 /** 앞의 글이 번호의 이름이고 이 글이 그 번호면, 무슨 번호인지. 화면과 종이에서는 이름과 번호가 줄이나 칸으로 갈라져 있다 */
 export function kindAfter(before, text) {
   const t = bareNo(text); if (!/\d/.test(t) || t.length > 26) return null;
-  const near = before.filter((b) => b && String(b).length < 40), own = String(near.at(-1) ?? '').trim(), n = t.replace(/\D/g, '').length;
-  if (/(금액|가격|수량|우편\s?번호)$/.test(own) && n < 10 || /(시간|날짜)$/.test(own) && !/^\d{4,8}$/.test(t)) return null; // 제 이름이 번호가 아닌 것이 분명하다
+  const near = before.filter((b) => b && String(b).length < 40), own = String(near.at(-1) ?? '').trim();
+  // 바로 앞 이름과 값의 모양이 둘 다 번호가 아닐 때만 그대로 둔다. 이름만 믿으면 진짜 번호가 샌다
+  if ([[/(금액|가격)$/, /^(\d{1,3}(,\d{3})+|[1-9]\d{0,6}00)\s?원?$/], [/우편\s?번호$/, /^\d{5}$/], [/시간$/, /^\d{1,2}:\d{2}(:\d{2})?$/], [/날짜$/, /^(20)?\d{2}[./-]\s?\d{1,2}[./-]\s?\d{1,2}\.?$/]].some(([name, value]) => name.test(own) && value.test(t))) return null;
   const hit = NEXT.find(([k, name, value]) => (value.test(t) || k === '인증번호' && /^\d{4,8}(?!\d|\s?원|,\d|\s?년)/.test(t)) && (k === '카드번호' ? near.slice(-5) : near.slice(-2)).some((b) => name.test(b)));
   return hit?.[0] ?? null;
 }

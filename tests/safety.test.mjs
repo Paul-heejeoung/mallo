@@ -152,8 +152,21 @@ test('알아들은 때만 맞추고, 남은 때가 있으면 되여쭙는다', (
     ['엄마한테 3시에 온다고 알려 줘',N],['문자로 10분 뒤에 도착한다고 알려 줘',N],['카톡으로 8시에 간다고 말해 줘',N],['단톡방에 8시에 모이라고 알려 줘',N],['엄마보고 8시에 약 먹으라고 말해 줘',N],['민수한테 카톡으로 8시에 전화하라고 보내 줘',N],['카톡으로 8시에 모이라고 말해 줘',N],
     ['3일 뒤 날씨 알려 줘',N],['삼일 뒤 날씨 알려 줘',N],['28일 날씨 알려 줘',N],['매일 아침 8시에 날씨 알려 줘','매일 오전 8시'],['평일 아침 7시에 깨워 줘','평일마다 오전 7시'],['주말마다 아침 9시에 깨워 줘','주말마다 오전 9시'],['매주 수요일 오후 3시에 복지관 가라고 알려 줘','매주 수요일 오후 3시'],['내일 생일 8시에 미역국 끓이라고 알려 줘','내일 오전 8시'],['한 시간 삼십 분 뒤에 약 먹으라고 알려 줘','오늘 오후 3시 30분'],['일주일 뒤 8시에 병원 가라고 알려 줘','1월 1일 오전 8시'],
     ['매일 아침 8시에 간 영양제 먹으라고 알려 줘','매일 오전 8시'],['매일 아침 8시에 3일치 약 챙기라고 알려 줘','매일 오전 8시'],['매일 밤 10시에 약 먹으라고 알려 줘','매일 오후 10시'],['8시에 하는 방송 알려 줘',N],['매일 아침 8시에 물 한 번 마시라고 알려 줘','매일 오전 8시'],['월요일 8시에 약 먹으라고 알려 줘','12월 28일 오전 8시'],['내일 오후 3시에 빼놓은 반지 끼라고 알려 줘','내일 오후 3시'],['오늘 저녁 8시에 쓰레기 버리라고 알려 줘','오늘 오후 8시'],['매일 아침 7시 30분에 약 먹으라고 알려 줘','매일 오전 7시 30분'],['모레 아침 10시에 치과 가라고 알려 줘','모레 오전 10시'],['다음 주 월요일 오전 10시에 치과 가라고 알려 줘','12월 28일 오전 10시'],['다음 주 금요일 오전 10시에 치과 가라고 알려 줘','1월 1일 오전 10시'],
+    ['내일 10시에 병원 간다고 한 시간 전에 알려 줘', '내일 오전 9시'], ['오후 5시에 병원 가라고 한 시간 전에 알려 줘', '오늘 오후 4시'], ['오후 3시 병원 가라고 30분 전에 알려 줘', '오늘 오후 2시 30분'], ['내일 오후 2시 한 시간 전에 병원 가라고 알려 줘', '내일 오후 1시'], ['월요일 오전 10시에 병원 가라고 하루 전에 알려 줘', '모레 오전 10시'], ['내일 10시에 병원 가야 되니까 한 시간 전에 깨워 줘', '내일 오전 9시'], ['내일 10시에 병원 예약 있는데 한 시간 반 전에 알려 줘', '내일 오전 8시 30분'], ['매일 아침 8시 10분 전에 약 먹으라고 알려 줘', '매일 오전 7시 50분'], ['매주 수요일 오후 3시에 복지관 가라고 30분 전에 알려 줘', '매주 수요일 오후 2시 30분'], ['오후 3시에 병원 가라고 두 시간 전에 알려 줘', '!'],
+    ['일주일간 저녁 8시에 항생제 먹으라고 알려 줘', '!'], ['일주일간 매일 아침 8시에 약 먹으라고 알려 줘', '!'], ['아침 8시에 일주일 간 약 먹으라고 알려 줘', '!'], ['며칠간 아침 8시에 약 먹으라고 알려 줘', '!'], ['일주일 내내 아침 8시에 약 먹으라고 알려 줘', '!'], ['31일까지 매일 아침 8시에 약 먹으라고 알려 줘', '!'],
+    ['내일은 오후 3시에 병원 가라고 알려 줘', '내일 오후 3시'], ['내일오후 3시에 병원 가라고 알려 줘', '내일 오후 3시'], ['내일저녁 7시에 모임 가라고 알려 줘', '내일 오후 7시'], ['모레아침 9시에 병원가라고 알려줘', '모레 오전 9시'], ['모레는 아침 8시에 깨워 줘', '모레 오전 8시'], ['28일은 오전 10시에 병원 가라고 알려 줘', '12월 28일 오전 10시'], ['십이월 삼십일 오후 3시에 병원 가라고 알려 줘', '12월 30일 오후 3시'], ['이십팔일 오후 3시에 병원 가라고 알려 줘', '12월 28일 오후 3시'], ['내일 말고 모레 아침 9시에 병원 가라고 알려 줘', '모레 오전 9시'], ['매일아침 8시에 약 먹으라고 알려줘', '매일 오전 8시'], ['토요일은 오전 10시에 깨워 줘', '내일 오전 10시'], ['월요일날 오전 10시에 병원 가라고 알려 줘', '12월 28일 오전 10시'], ['내일 먹을 약 오늘 저녁 8시에 챙기라고 알려 줘', '!'],
+    ['매일 아침 8시에 식사 30분 전에 약 먹으라고 알려 줘', '매일 오전 8시'], ['내일 9시에 31일까지 세금 내라고 알려 줘', '내일 오전 9시'], ['이 일 저녁 8시에 끝내라고 알려 줘', '오늘 오후 8시'], ['이번 일요일 아침 10시에 교회 가라고 알려 줘', '모레 오전 10시'], ['일요일 8시에 약 먹으라고 알려 줘', '모레 오전 8시'], ['금요일 오전 8시에 약 먹으라고 알려 줘', '1월 1일 오전 8시'],
+    ['이번 주말 아침 9시에 깨워 줘', '!'], ['내일하고 모레 아침 9시에 물리치료 가라고 알려 줘', '!'], ['오늘하고 내일 저녁 8시에 약 먹으라고 알려 줘', '!'], ['하루 건너 아침 8시에 약 먹으라고 알려 줘', '!'], ['주 삼 회 아침 9시에 투석 가라고 알려 줘', '!'], ['설날 아침 9시에 전화하라고 알려 줘', '!'], ['저녁 7 8시에 약 먹으라고 알려 줘', '!'], ['저녁 8시 넘으면 약 먹으라고 알려 줘', '!'], ['1월 5일에 병원 가라고 알려 줘', '!'],
+    ['매일마다 아침 8시에 약 먹으라고 알려 줘', '매일 오전 8시'], ['월요일 마다 오전 10시에 재활 가라고 알려 줘', '매주 월요일 오전 10시'], ['매일 아침 8시에 약 먹으라고 해 줘', '매일 오전 8시'], ['매일 아침 8시에 약 먹는 거 잊지 않게 알려 줘', '매일 오전 8시'], ['약 알람 매일 아침 8시로 맞춰 줘', '매일 오전 8시'], ['매일 오후 4시 운동 알려 줘', '매일 오후 4시'], ['매일 10시에 자라고 알려 줘', '매일 오후 10시'], ['모래 아침 9시에 병원 가라고 알려 줘', '모레 오전 9시'], ['다음주월요일아침 9시에 병원 가라고 알려 줘', '12월 28일 오전 9시'], ['내일 아침 6시에 깨워 줘유', '내일 오전 6시'], ['오늘 저녁 7시에 손주한테 영상통화하라고 알려 줘', '오늘 오후 7시'],
+    ['내일 아침 6시에 나 좀 깨워 줘', '내일 오전 6시'], ['내일 모닝콜 6시에 해 줘', '내일 오전 6시'],
+    ['30분만 자게 깨워 줘', '오늘 오후 2시 30분'], ['한 시간 반 타이머 맞춰 줘', '오늘 오후 3시 30분'], ['라면 타이머 4분 맞춰 줘', '오늘 오후 2시 4분'], ['30분 타이머 맞춰 줘', '오늘 오후 2시 30분'],
+    ['내일 아침 8시 뉴스 알려 줘', '-'], ['일요일 오후 3시에 진료하는 약국 알려 줘', '-'], ['아침 8시에 먹는 약 이름 알려 줘', '-'], ['엄마한테 8시에 약 먹으라고 해 줘', '-'],
+    ['맨날 저녁 8시에 약 먹으라고 알려 줘', '매일 오후 8시'], ['맨날 아침 6시에 깨워 줘', '매일 오전 6시'], ['항상 아침 8시에 약 먹으라고 알려 줘', '매일 오전 8시'], ['주중 아침 7시에 깨워 줘', '평일마다 오전 7시'], ['3일에 한번 아침 8시에 약 먹으라고 알려 줘', '!'], ['이틀에 한 번 아침 8시에 약 먹으라고 알려 줘', '!'], ['주 3회 아침 9시에 투석 가라고 알려 줘', '!'],
+    ['내일 아침 8시 날씨 알려 줘', '-'], ['내일 아침 7시 부산 날씨 알려 줘', '-'], ['내일 오후 3시 일정 알려 줘', '-'], ['저녁 7시에 온 카톡 읽어 줘', '-'], ['8시에 날씨 알려 줘', '오늘 오후 8시'],
+    ['매일 저녁 8시에 저녁약 먹으라고 알려 줘', '매일 오후 8시'], ['매일 아침 8시에 3일분 약 챙기라고 알려 줘', '매일 오전 8시'], ['내일 아침 8시에 늘 먹는 약 먹으라고 알려 줘', '내일 오전 8시'], ['오늘 밤 11시에 가스 잠그라고 알려 줘', '오늘 오후 11시'], ['4시 드라마 하기 10분 전에 알려 줘', '오늘 오후 3시 50분'],
   ]) { const p = alarms.parse(t, at); assert.equal(p == null ? N : p.do === 'tell' ? T : alarms.when(p, at), want, t); }
   assert.equal(alarms.parse('내일부터 매일 저녁 8시에 약 먹으라고 알려 줘', at).at, new Date(2026, 11, 26, 20, 0).getTime());
+  assert.equal(alarms.parse('내일 10시에 병원 간다고 한 시간 전에 알려 줘', at).say, '오전 10시 병원 간다고 하셨어요.'); assert.equal(alarms.parse('월요일 오전 10시에 병원 가라고 하루 전에 알려 줘', at).say, '12월 28일 오전 10시 병원 가라고 하셨어요.');
   assert.match(alarms.parse('격일로 아침 8시에 약 먹으라고 알려 줘', at).say, /^격일로/); assert.match(alarms.parse('1월 5일 월요일 오후 2시에 병원 가라고 알려 줘', at).say, /1월 5일은 화요일/);
 });
 test('AI가 여쭙는 사이에 하신 약 알림 부탁이 말없이 사라지지 않는다', async () => {
@@ -167,6 +180,14 @@ test('AI가 여쭙는 사이에 하신 약 알림 부탁이 말없이 사라지�
   const x = await go('어디서 출발하세요?', '매일 아침 8시에 혈압약 먹으라고 알려 줘'); assert.equal(x.list.length, 1); assert.equal(x.list[0].every, 'day'); assert.doesNotMatch(x.got.join(' '), /혈압약/); assert.match(x.got.join(' '), /서울역/); assert.match(x.again, /아직 맞추지 않았어요.*어디서 출발하세요/);
   const y = await go('언제 알려 드릴까요?', '내일 아침 8시에 약 먹으라고 알려 줘'); assert.match(y.got.join(' '), /사용자의 대답: 내일 아침 8시/); assert.equal(y.list.length, 1);
   const z = await go('언제 알려 드릴까요?', '내일 아침 8시에 약 먹으라고 알려 줘', { time: '2026-12-26 08:00', every: 'once', what: '약' }); assert.equal(z.list.length, 1); assert.equal(z.left, null);
+  const k = await go('아침 8시가 좋으세요, 저녁 8시가 좋으세요?', '아침 8시에 약 먹으라고 알려 줘', { time: '2026-12-26 08:00', every: 'once', what: '약' }); assert.match(k.got.join(' '), /사용자의 대답: 아침 8시/); assert.equal(k.list.length, 1); assert.equal(k.left, null);
+  const g = await go('어디서 출발하세요?', '내일 아침 8시에 약 먹으라고 알려 줘', { time: '2026-12-26 08:00', every: 'once', what: '약' }); assert.equal(g.list.length, 1); assert.equal(g.left, null);
+  // 때만 같고 다른 일이면 약 부탁은 남는다
+  const r = await (async () => { const list = [], p = fake({ kind: 'android', alarms: { list: async () => ({ list }), add: async (a) => { list.push({ ...a, id: list.length + 1 }); return { exact: true }; } } }), m = await boot(p, { now: () => at }); m.autoListen = false; let n = 0;
+    m.ai = { chat: async () => { n++; const [name, a] = n === 1 ? ['ask_user', { question: '어디서 출발하세요?' }] : n === 2 ? ['alarm_set', { time: '2026-12-26 08:00', every: 'once', what: '기차 타러 가기' }] : ['finish', { summary: '끝났어요.', private: false }]; return { tool_calls: [{ id: `c${n}`, function: { name, arguments: JSON.stringify(a) } }] }; } };
+    const h = m.hear('부산 가는 기차 찾아 줘'); await until(() => m.pending); const a = m.hear('내일 아침 8시에 혈압약 먹으라고 알려 줘'); await wait(60); m.hear('서울역'); for (const x of ['네', '네']) { await until(() => m.pending?.want); await m.hear(x); await wait(60); } await a; await h; await wait(60); return list; })();
+  assert.deepEqual(r.map((x) => /혈압약/.test(x.say)), [false, true]);
+  const again = await go('무엇을 도와드릴까요?', '내일 아침 8시에 약 먹으라고 알려 줘'); assert.equal(again.list.length, 1);
 });
 test('답장이 안 되어 카카오톡을 열려는 사이의 그만에도 보내지 않고, 누른 뒤의 오류는 꼭 말씀드린다', async () => {
   const run = async (how) => { const did = []; let q = null, sel = null; const view = () => ({ title: '카카오톡', items: [q === null ? { id: 1, role: '버튼', label: '검색', tap: true } : { id: 1, role: '입력칸', label: '이름 검색', tap: true, value: q }, { id: 2, role: '글', label: '친구' }, { id: 3, role: '버튼', label: '엄마', tap: true, ...(sel ? { checked: true } : {}) }, { id: 4, role: '버튼', label: '확인', tap: true, ...(sel ? {} : { disabled: true }) }] });
@@ -181,12 +202,30 @@ test('가린 번호는 그 번호만 되돌리고, 금액과 시간은 가리지
   for (const [t, v] of [['482913 02:59', '482913'], ['482913 3분 안에 입력', '482913'], ['1588-1234', '1588-1234']]) { const b = new Vault(), o = b.redactAll(['인증번호', t])[1], k = o.match(/\[가림:[^\]]+\]/)[0]; assert.equal(b.restore(k), v, t); }
   const b = new Vault(), once = b.redactAll(['현관 비밀번호는 1234야'])[0]; assert.equal(b.redact(once), once); assert.equal(b.restore(b.redact(once)), '현관 비밀번호는 1234야');
   for (const l of [['계좌 비밀번호', '보낼 금액', '50000'], ['계좌 비밀번호', '시간', '10:30'], ['인증번호', '우편번호', '06236'], ['생년월일', '금액', '50000']]) assert.equal(new Vault().redactAll(l)[2], l[2], l.join());
-  for (const l of [['인증번호', '번호 입력', '482913'], ['계좌번호', '- 없이 입력', '110123456789'], ['인증번호', '남은 시간', '482913'], ['계좌번호', '보낼 금액', '110123456789']]) assert.notEqual(new Vault().redactAll(l)[2], l[2], l.join());
+  for (const l of [['인증번호', '번호 입력', '482913'], ['계좌번호', '- 없이 입력', '110123456789'], ['인증번호', '남은 시간', '482913'], ['계좌번호', '보낼 금액', '110123456789'], ['계좌번호', '이체 날짜', '110123456789'], ['인증번호', '남은 시간', '482 913'], ['인증번호', '남은 시간', '482913 02:59'], ['비밀번호', '결제 금액', '1234'], ['인증번호', '결제 금액', '482913']]) assert.notEqual(new Vault().redactAll(l)[2], l[2], l.join());
 });
 test('날짜와 요일로 물으신 날씨는 바로 그날 것이거나, 모른다고 한다', async () => {
   const p = fake({ http: async () => ({ status: 200, text: SKY }) }), w = async (t, sky = SKY) => (await skills.weather({ ...p, http: async () => ({ status: 200, text: sky }) }, '서울', t)).summary;
-  for (const [t, re] of [['28일 날씨 알려 줘', /12월 28일/], ['1월 1일 날씨 알려 줘', /1월 1일/], ['삼일 뒤 날씨 알려 줘', /12월 28일/], ['엿새 뒤 날씨', /12월 31일/], ['오늘 오후 날씨 알려 줘', /지금 서울/], ['이번 주 일요일 날씨', /모레/], ['다음 주말 날씨', /1월 2일/]]) assert.match(await w(t), re, t);
+  for (const [t, re] of [['28일 날씨 알려 줘', /12월 28일/], ['1월 1일 날씨 알려 줘', /1월 1일/], ['삼일 뒤 날씨 알려 줘', /12월 28일/], ['엿새 뒤 날씨', /12월 31일/], ['오늘 오후 날씨 알려 줘', /지금 서울/], ['이번 주 일요일 날씨', /모레/], ['다음 주말 날씨', /1월 2일/], ['다음 달 3일 날씨 알려 줘', /1월 3일/], ['앞으로 3일 날씨 알려 줘', /하루씩/], ['3일간 날씨', /하루씩/]]) assert.match(await w(t), re, t);
   for (const t of ['2주 뒤 날씨 알려 줘', '보름 뒤 날씨', '한 달 뒤 날씨', '어제 날씨 알려 줘', '다다음 주 월요일 날씨', '이번 주 월요일 날씨']) assert.match(await w(t), /열흘 뒤까지/, t);
+  assert.match(await w('다음 달 3일 날씨 알려 줘', SKY.replace('2026-12-25', '2026-12-01')), /열흘 뒤까지/);
   assert.match(await w('이번 주말 날씨 알려 줘', SKY.replace('2026-12-25', '2026-12-27')), /지금 서울/);
   Object.assign(p, { http: async (r) => ({ status: 200, text: JSON.stringify({ results: [{ country_code: 'KR', name: '양평', latitude: 37.5, longitude: 127.5 }] }) }) }); assert.equal(await skills.namedCity(p, '토요일 양평 날씨 알려 줘'), '양평'); assert.equal(await skills.namedCity(p, '28일 날씨 알려 줘'), null);
+});
+test('유료가 얼마인지 물으시면 값을 알려 드리고 다시 여쭙는다. 보낼 말로 하신 때는 알림으로 되여쭙지 않는다', async () => {
+  const p = fake(), m = await boot(p); m.autoListen = false; const h = m.hear('AI 연결해 줘'); await until(() => m.pending); for (let i = 0; i < 4 && !('free_way' in (m.pending?.want ?? {})); i++) { await m.hear('처음이에요'); await wait(40); } assert.ok('free_way' in m.pending.want);
+  p.clear(); await m.hear('유료는 얼마예요?'); assert.match(p.all(), /몇십 원/); assert.ok('free_way' in m.pending.want); await m.stop(); await h;
+  // 정말 보냈으면 보낼 말이었으니 여쭙지 않고, 보내지 않았으면 부탁이 사라지지 않게 끝나고 여쭌다
+  for (const sends of [true, false]) {
+    const at = new Date(2026, 11, 25, 14, 0).getTime(), sent = [], talk = { id: 't1', who: '엄마', canReply: true, app: '카카오톡', kind: 'kakao', items: [{ who: '엄마', text: '언제 오니', at: at - 60000 }], text: '언제 오니', at: at - 60000 };
+    const q = fake({ kind: 'android', messages: { ready: async () => true, list: async () => [talk], reply: async (id, x) => { sent.push(x); return true; } }, alarms: { list: async () => ({ list: [] }), add: async () => ({}) } }), n = await boot(q, { now: () => at }); n.autoListen = false; const got = []; let k = 0;
+    const steps = [['ask_user', { question: '엄마에게 뭐라고 보낼까요?' }], ...(sends ? [['message_send', { who: '엄마', text: '6시에 도착해요' }]] : []), ['finish', { summary: '다 됐어요.', private: false }]];
+    n.ai = { chat: async (msgs) => { got.push(String(msgs.at(-1).content)); const [name, x] = steps[k++]; return { tool_calls: [{ id: `c${k}`, function: { name, arguments: JSON.stringify(x) } }] }; } };
+    const g = n.hear('부산 가는 기차 찾아 줘'); await until(() => n.pending); n.hear('6시에 도착한다고 말해 줘'); if (sends) { await until(() => n.pending?.want); await n.hear('네'); }
+    await g; await wait(150); assert.match(got.join(' '), /사용자의 대답: 6시에 도착한다고/); assert.equal(sent.length, sends ? 1 : 0, q.all()); assert.equal(/도착한다고 알려 드릴까요/.test(q.all()), !sends, q.all()); await n.stop();
+  }
+});
+test('약과 기상 알림이 한 번만 울리는 것이면 여쭐 때 그렇다고 말한다', async () => {
+  const at = new Date(2026, 11, 25, 14, 0).getTime(), p = fake({ kind: 'android', alarms: { list: async () => ({ list: [] }), add: async () => ({ exact: true }) } }), m = await boot(p, { now: () => at }); m.autoListen = false;
+  for (const [t, one] of [['저녁 8시에 약 먹으라고 알려 줘', true], ['내일 아침 7시에 깨워 줘', true], ['매일 저녁 8시에 약 먹으라고 알려 줘', false], ['10분 뒤에 약 먹으라고 알려 줘', false], ['내일 10시에 병원 가라고 알려 줘', false]]) { p.clear(); const h = m.hear(t); await until(() => m.pending); assert.equal(/한 번만 울리는/.test(p.all()), one, t); await m.hear('아니요'); await h; }
 });

@@ -35,7 +35,8 @@ test('로그인으로 연결: 열쇠 복사 없이', async () => {
 test('요금이 바닥나면 쉬운 말로 알린다', async () => { const p = fake({ http: async () => ({ status: 402, text: '{"error":{"message":"Insufficient credits"}}', headers: {} }) }); await p.store.set('ai', { provider: 'openrouter', tier: 'normal' }); await p.secret.set('ai.key', 'k'); const m = await boot(p); await m.hear('세종대왕 이야기 찾아 줘'); assert.match(p.all(), /충전한 금액을 다 썼어요/); });
 
 // ── 일꾼 ──
-const call = (name, args, id = 'c' + Math.random()) => ({ content: null, tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
+let made = 0; // 무작위 번호를 쓰면 4111 같은 숫자가 우연히 섞여, 새지 않았는데 샌 것으로 보인다
+const call = (name, args, id = `c-${(made++).toString(36)}`) => ({ content: null, tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
 function rig(steps, items, ui = {}) {
   const seen = [], did = []; const snap = () => ({ title: '코레일톡', items });
   const phone = { look: async () => snap(), tap: async (id) => { did.push(['tap', id]); return snap(); }, type: async (id, t) => { did.push(['type', id, t]); return snap(); }, open: async () => snap(), apps: async () => [], back: async () => snap(), scroll: async () => snap() };
