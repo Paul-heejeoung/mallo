@@ -72,3 +72,9 @@ test('다른 서비스: 등록, 로그인, 도구 목록, 읽기와 쓰기 확�
 });
 test('못 알아들은 소리는 네가 아니다', async () => { const p = fake(); const m = await boot(p); for (const t of ['', '。', '安妮', '다.', '과면 좋아']) { let r = 'none'; const a = m.confirm('지울까요?').then((v) => { r = v; }); await until(() => m.pending); await m.hear(t); assert.equal(r, 'none', t); await m.hear('아니요'); await a; assert.equal(r, false); } });
 test('자유 대답은 명령으로 듣지 않는다', async () => { const p = fake(); const m = await boot(p); for (const t of ['수원이요', '세 시요', '엄마한테 보내는 거', '두 번째']) { const a = m.ask('무엇인가요?'); await until(() => m.pending); await m.hear(t); assert.equal(await a, t); } });
+
+test('글자로 시키면 열려 있던 듣기를 닫고, 뒤늦은 무응답을 말하지 않는다', async () => {
+  let end, stopped = 0; const p = fake(); p.stt = { available: true, listen: () => new Promise((r) => { end = r; }), stop() { stopped++; } };
+  const m = await boot(p); m.autoListen = false; const l = m.listen(); await until(() => end); await m.hear('지금 몇 시야'); end({ error: 'silence' }); await l;
+  assert.ok(stopped >= 1); assert.match(p.all(), /지금은/); assert.doesNotMatch(p.all(), /못 들었어요/);
+});

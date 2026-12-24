@@ -67,6 +67,8 @@ export class Mallo {
   /** 말이나 글이 들어오는 문. 단추도 이 문으로 말을 넣는다. */
   async hear(text, forced) {
     text = text.trim(); if (!text) return;
+    // 글자나 단추로 대답하면 열려 있던 듣기를 닫는다. 안 닫으면 일하는 도중에 "잘 못 들었어요"가 끼어든다.
+    this.listenSeq = (this.listenSeq ?? 0) + 1; this.platform.stt.stop?.();
     this.speaker.stop();
     this.emit({ type: 'user', text });
     const { intent: guess, score } = forced ? { intent: forced, score: 1 } : understand(text);

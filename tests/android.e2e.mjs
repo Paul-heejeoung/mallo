@@ -60,6 +60,8 @@ try {
     assert.match(await page.ev(() => window.mallo.platform.http({ url: 'file:///etc/hosts' }).catch((e) => e.message)), /안전하지 않은|ClassCast|주소/);
   });
   await step('달력에 넣고 읽기', async () => {
+    const own = 'caller_is_syncadapter=true\\&account_name=mallo-test\\&account_type=LOCAL';
+    if (!sh('content query --uri content://com.android.calendar/calendars --projection name').includes('mallo-test')) sh(`content insert --uri content://com.android.calendar/calendars?${own} --bind account_name:s:mallo-test --bind account_type:s:LOCAL --bind name:s:mallo-test --bind calendar_displayName:s:test --bind calendar_access_level:i:700 --bind ownerAccount:s:mallo-test --bind visible:i:1 --bind sync_events:i:1`);
     const r = await page.ev(async () => { const p = window.mallo.platform.calendar; const d = new Date().toLocaleDateString('sv'); const a = await p.add({ title: '시험 약속', start: `${d}T23:10`, end: `${d}T23:40` }).then(() => 'ok', (e) => e.message); return [a, await p.list(d, d)]; });
     if (r[0] === 'ok') assert.ok(r[1].some((e) => e.title === '시험 약속' && e.start.endsWith('T23:10'))); else { assert.match(r[0], /넣을 달력이/); console.log('  (이 휴대폰에는 달력 계정이 없어 넣기는 건너뜀)'); }
   });
@@ -110,7 +112,10 @@ try {
     await page.ev('window.mallo.platform.web.show()'); await wait(800); const t = tree(); assert.ok(t.includes('찾은 것') && t.includes('돌아가기') && !t.includes('말하기 단추')); shot('5-web'); await page.ev('window.mallo.platform.web.hide()'); await wait(400); assert.ok(!tree().includes('찾은 것')); srv.close();
   });
   await step('로그인 문: 돌아오는 주소를 받는다', async () => {
-    await page.ev(() => { window.oa = window.mallo.platform.oauth(async (cb) => { window.cb = cb; return `${cb}?code=abc&state=s1`; }); return 1; });
+    // 바깥 인터넷 앱의 첫 화면은 약관 동의를 묻기도 해서, 돌아오는 주소는 휴대폰 안에서 직접 부른다
+    await page.ev(() => { window.oa = window.mallo.platform.oauth(async (cb) => { window.cb = cb; return 'https://example.com/'; }); return 1; });
+    await until(() => front() !== 'app.mallo', '바깥 창이 열림'); const cb = await page.ev('window.cb');
+    assert.match(sh(`printf 'GET /callback?code=abc&state=s1 HTTP/1.0\\r\\n\\r\\n' | nc localhost ${new URL(cb).port}`), /로그인이 끝났어요/);
     assert.deepEqual(await page.ev('window.oa'), { code: 'abc', state: 's1' }); await until(() => front() === 'app.mallo', '말로로 돌아옴');
   });
   await step('돌리기, 뒤로 보내기, 도우미 단추 부르기 뒤에도 그대로 산다', async () => {
