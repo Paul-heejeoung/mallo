@@ -1,0 +1,70 @@
+// 큰 인공지능 없이도 되는 일. 평생 무료.
+import { josa, clock } from './text.js';
+import { checkTap } from './guard.js';
+
+const CITY = { 서울: [37.57, 126.98], 부산: [35.18, 129.08], 대구: [35.87, 128.6], 인천: [37.46, 126.71], 광주: [35.16, 126.85], 대전: [36.35, 127.38], 울산: [35.54, 129.31], 세종: [36.48, 127.29], 수원: [37.26, 127.03], 성남: [37.42, 127.13], 고양: [37.66, 126.83], 용인: [37.24, 127.18], 부천: [37.5, 126.77], 안산: [37.32, 126.83], 안양: [37.39, 126.95], 평택: [36.99, 127.11], 의정부: [37.74, 127.03], 파주: [37.76, 126.78], 김포: [37.62, 126.72], 화성: [37.2, 126.83], 남양주: [37.64, 127.22], 춘천: [37.88, 127.73], 원주: [37.34, 127.92], 강릉: [37.75, 128.88], 속초: [38.21, 128.59], 청주: [36.64, 127.49], 충주: [36.99, 127.93], 천안: [36.82, 127.11], 아산: [36.79, 127.0], 전주: [35.82, 127.15], 익산: [35.95, 126.96], 군산: [35.97, 126.74], 목포: [34.81, 126.39], 여수: [34.76, 127.66], 순천: [34.95, 127.49], 포항: [36.02, 129.34], 경주: [35.86, 129.22], 구미: [36.12, 128.34], 안동: [36.57, 128.73], 창원: [35.23, 128.68], 김해: [35.23, 128.89], 진주: [35.18, 128.11], 거제: [34.88, 128.62], 양산: [35.34, 129.04], 제주: [33.5, 126.53], 서귀포: [33.25, 126.56] };
+const SKY = (c) => (c === 0 ? '맑음' : c <= 2 ? '대체로 맑음' : c === 3 ? '흐림' : c <= 48 ? '안개' : c <= 57 ? '이슬비' : c <= 67 ? '비' : c <= 77 ? '눈' : c <= 82 ? '소나기' : c <= 86 ? '눈' : '천둥 번개');
+const deg = (n) => { const r = Math.round(n); return r < 0 ? `영하 ${-r}도` : `${r}도`; };
+
+export const cityIn = (t) => Object.keys(CITY).sort((a, b) => b.length - a.length).find((c) => t.includes(c)) ?? null;
+
+export async function weather(platform, city, text) {
+  const [la, lo] = CITY[city];
+  const r = await platform.http({ url: `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=Asia%2FSeoul&forecast_days=3`, method: 'GET' });
+  const j = JSON.parse(r.text), D = j.daily;
+  const i = /모레/.test(text) ? 2 : /내일/.test(text) ? 1 : 0;
+  const when = ['오늘', '내일', '모레'][i];
+  const rain = D.precipitation_probability_max[i], snow = [71, 73, 75, 77, 85, 86].includes(D.weather_code[i]);
+  const tip = rain >= 50 ? (snow ? '눈이 올 수 있으니 미끄럼 조심하세요.' : '우산을 챙기세요.') : D.temperature_2m_min[i] <= -5 ? '많이 추우니 따뜻하게 입으세요.' : D.temperature_2m_max[i] >= 33 ? '많이 더우니 물을 자주 드세요.' : '';
+  const now = i === 0 ? `지금 ${city} 기온은 ${deg(j.current.temperature_2m)}, ${SKY(j.current.weather_code)}이에요.`.replace('비이에요', '비예요').replace('소나기이에요', '소나기예요').replace('개이에요', '개예요') : `${when} ${city} 날씨는 ${josa(SKY(D.weather_code[i]), '이에요/예요')}.`;
+  return { summary: `${now} ${tip}`.trim(), details: [`${when} 가장 낮은 기온은 ${deg(D.temperature_2m_min[i])}, 가장 높은 기온은 ${josa(deg(D.temperature_2m_max[i]), '이에요/예요')}. ${snow ? '눈' : '비'} 올 가능성은 ${rain}퍼센트예요.`] };
+}
+
+export async function news(platform) {
+  const r = await platform.http({ url: 'https://www.yna.co.kr/rss/news.xml', method: 'GET' });
+  const titles = [...r.text.matchAll(/<item>[\s\S]*?<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/g)].map((m) => decode(m[1]).trim())
+    .filter((t) => t && !/^\[(부고|인사|그래픽|포토|표|게시판|동정)/.test(t)).slice(0, 8);
+  if (!titles.length) throw new Error('news');
+  return { summary: `연합뉴스 새 소식 ${titles.length}가지예요. 첫 번째, ${titles[0]}.`, details: titles.slice(1) };
+}
+const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
+
+export function time(now) { const d = new Date(now); return `지금은 ${josa(clock(d.getHours(), d.getMinutes()), '이에요/예요')}.`; }
+export function date(now) { const d = new Date(now); return `오늘은 ${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일이에요.`; }
+
+export async function calendar(platform, text, now) {
+  const d = new Date(now); if (/내일/.test(text)) d.setDate(d.getDate() + 1); if (/모레/.test(text)) d.setDate(d.getDate() + 2);
+  const e = new Date(d); if (/이번\s?주|일주일/.test(text)) e.setDate(e.getDate() + 6);
+  const day = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const list = await platform.calendar.list(day(d), day(e));
+  const when = /이번\s?주|일주일/.test(text) ? '이번 주' : /내일/.test(text) ? '내일' : /모레/.test(text) ? '모레' : '오늘';
+  if (!list.length) return { summary: `${when} 일정은 없어요.` };
+  const line = (x) => { const s = new Date(x.start); return `${when === '이번 주' ? `${s.getMonth() + 1}월 ${s.getDate()}일 ` : ''}${x.allDay ? '하루 종일' : clock(s.getHours(), s.getMinutes())}, ${x.title}${x.place ? `. 장소는 ${x.place}` : ''}`; };
+  return { summary: `${when} 일정은 ${list.length}개예요. 첫 번째, ${line(list[0])}.`, details: list.slice(1).map(line), private: true };
+}
+
+const PRIVATE_APPS = /카카오톡|메시지|문자|메일|gmail|은행|뱅크|토스|페이|병원|건강|messag|bank/i;
+export async function readScreen(platform) {
+  const s = await platform.phone.look();
+  const lines = [];
+  for (const e of s.items) { if (!e.label || e.password) continue; const t = e.role === '단추' ? `${e.label} 단추` : e.role === '입력칸' ? `${e.label} 입력칸${e.value ? `, ${e.value}` : ''}` : e.label; if (lines.at(-1) !== t) lines.push(t); }
+  if (!lines.length) return { summary: '화면에서 읽을 글을 찾지 못했어요.' };
+  const groups = []; for (const l of lines) { if (groups.length && groups.at(-1).length + l.length < 90) groups[groups.length - 1] += `. ${l}`; else groups.push(l); }
+  return { summary: `${s.title ? `${josa(s.title, '이에요/예요')}. ` : ''}${groups[0]}`, details: groups.slice(1), private: PRIVATE_APPS.test(s.title ?? '') };
+}
+
+export async function press(platform, text, ui) {
+  const s = await platform.phone.look();
+  const want = text.replace(/(단추|버튼)?\s*(을|를)?\s*(눌러|누르).*$/, '').replace(/^(음|저기|말로야)\s/, '').trim();
+  const norm = (x) => (x ?? '').replace(/\s/g, '').toLowerCase();
+  const nth = want.match(/^(첫|두|세|네|다섯)\s?번째/);
+  const taps = s.items.filter((e) => e.tap && !e.password);
+  const e = nth ? taps[['첫', '두', '세', '네', '다섯'].indexOf(nth[1])] : taps.find((x) => norm(x.label) === norm(want)) ?? taps.filter((x) => norm(x.label).includes(norm(want)) && want).sort((a, b) => a.label.length - b.label.length)[0];
+  if (!e) return { summary: `지금 화면에는 ${josa(want || '그런', '이라는/라는')} 단추가 없어요.` };
+  const v = checkTap(e, s.title);
+  if (v === 'handoff') return { summary: `${josa(e.label, '은/는')} 돈이 나갈 수 있는 단추라 직접 눌러 주세요.` };
+  if (v === 'confirm' && !(await ui.confirm(`'${e.label || '이름 없는'}' 단추를 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
+  await platform.phone.tap(e.id);
+  return { summary: `${josa(e.label || '단추', '을/를')} 눌렀어요.` };
+}
+export const appIn = (t) => t.replace(/^(음|저기|말로야|그|어)\s/, '').replace(/\s*(앱|어플)?\s*(을|를|으로|로)?\s*(좀\s*)?(열어|켜|실행|틀어|들어가|가)\s*.*$/, '').trim();

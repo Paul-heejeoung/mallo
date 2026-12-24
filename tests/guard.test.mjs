@@ -1,0 +1,10 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { checkTap, checkType, checkSubmit, checkService } from '../core/guard.js';
+const tap = (label, role = '단추', app = '') => checkTap({ label, role }, app);
+test('돈이 나가는 단추는 넘긴다', () => { for (const l of ['결제하기', '결제', '59,800원 결제하기', '송금', '이체하기', '밀어서 결제', '충전하기', 'Pay now', 'Place your order', '카드 결제 요청']) assert.equal(tap(l), 'handoff', l); });
+test('되돌리기 어려운 단추는 묻는다', () => { for (const l of ['보내기', '전송', '메시지 보내기', '삭제', '예약하기', '예매하기', '예약 확정', '주문하기', '바로구매', '동의하고 가입하기', '모두 동의', '회원 탈퇴 신청', '예약취소', 'Send', 'Delete', '전화 걸기', '']) assert.equal(tap(l), 'confirm', l); });
+test('둘러보는 단추는 그냥 누른다', () => { for (const l of ['승차권 예매', '조회', '열차 조회', '결제 내역', '주문 조회', '장바구니 보기', '다음 날', '검색', '홈', '설정', '예약 내역', '서울 09:30 부산 12:10', '닫기']) assert.equal(tap(l), 'ok', l); });
+test('집 안 위험한 기기', () => { assert.equal(tap('켜기', '단추', '인덕션'), 'confirm'); assert.equal(tap('전원', '단추', '에어컨'), 'ok'); });
+test('비밀번호와 카드번호 칸은 쓰지 않는다', () => { assert.equal(checkType({ password: true }, 'x'), 'handoff'); assert.equal(checkType({ label: '카드번호' }, 'x'), 'handoff'); assert.equal(checkType({ label: '이름' }, '[가림:전화번호1]'), 'confirm'); assert.equal(checkType({ label: '출발역' }, '서울'), 'ok'); });
+test('검색만 바로 보낸다', () => { assert.equal(checkSubmit({ label: '검색어' }), 'ok'); assert.equal(checkSubmit({ label: '메시지' }), 'confirm'); });
+test('이어진 서비스', () => { assert.equal(checkService({ name: 'KakaotalkChat-MemoChat' }), 'confirm'); assert.equal(checkService({ name: 'notion-search', annotations: { readOnlyHint: true } }), 'ok'); assert.equal(checkService({ name: 'get-and-delete-event' }), 'confirm'); assert.equal(checkService({ name: 'payment_send' }), 'handoff'); });

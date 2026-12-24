@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Edit(./.env)",
+      "Write(./.env)",
+      "Read(**/.env)",
+      "Edit(**/.env)",
+      "Write(**/.env)",
+      "Read(./.env.local)",
+      "Edit(./.env.local)",
+      "Read(**/.env.local)",
+      "Read(./.dev.vars)",
+      "Edit(./.dev.vars)",
+      "Read(**/.dev.vars)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(**/*.p12)",
+      "Read(**/*.pfx)",
+      "Read(./.mcp.json)",
+      "Read(./.agents/mcp_config.json)",
+      "Read(./.codex/config.toml)",
+      "Bash(cat *.env*)"
+    ]
+  }
+}

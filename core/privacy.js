@@ -1,0 +1,93 @@
+// 개인정보 찾기, 가리기, AI로 보내기 전 바꿔치기. 외부로 아무것도 보내지 않는다.
+// level 2: 습관만으로는 절대 읽지 않는 것. level 1: 확인이 있으면 읽는 것.
+
+const RULES = [
+  { kind: '주민등록번호', level: 2, re: /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\s?-?\s?[1-8]\d{6}(?!\d)/g },
+  { kind: '카드번호', level: 2, re: /(?<!\d)(?:\d{4}[ -]){3}\d{4}(?!\d)|(?<!\d)[3-6]\d{15}(?!\d)/g },
+  { kind: '인증번호', level: 2, re: /(?:인증\s?(?:번호|코드)|확인\s?코드|보안\s?코드|OTP|verification code)[^\d\n]{0,12}(\d{4,8})(?!\d)/gi, group: 1 },
+  { kind: '인증번호', level: 2, re: /(?<!\d)(\d{4,8})(?!\d)[^\d\n]{0,8}(?:인증\s?번호|인증\s?코드|verification code)/gi, group: 1 },
+  { kind: '비밀번호', level: 2, re: /(?:비밀\s?번호|비번|패스워드|password|PIN)\s*(?:는|은|:|：|=|is)?\s*([A-Za-z0-9!@#$%^&*_-]*\d[A-Za-z0-9!@#$%^&*_-]*)/gi, group: 1 },
+  { kind: '연결 열쇠', level: 2, re: /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,})/g },
+  { kind: '여권번호', level: 2, re: /(?:여권[^\n]{0,10}?)([MSRODG]\d{3}[A-Z0-9]\d{4})(?![A-Z0-9])/g, group: 1 },
+  { kind: '운전면허번호', level: 2, re: /(?<!\d)\d{2}-\d{2}-\d{6}-\d{2}(?!\d)/g },
+  { kind: '계좌번호', level: 1, re: /(?:계좌|은행|뱅크|농협|신협|수협|새마을금고|우체국|입금처)[^\n]{0,20}?(\d{2,6}-\d{2,6}-\d{2,8}(?:-\d{1,6})?|(?<!\d)\d{10,14}(?!\d))/g, group: 1 },
+  { kind: '계좌번호', level: 1, re: /(?<![\d-])(?!0\d{1,2}-)\d{3,6}-\d{2,6}-\d{4,8}(?:-\d{1,3})?(?![\d-])/g },
+  { kind: '전화번호', level: 1, re: /(?<!\d)01[016789][ .-]?\d{3,4}[ .-]?\d{4}(?!\d)/g },
+  { kind: '이메일 주소', level: 1, re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g },
+  { kind: '집 주소', level: 1, re: /[가-힣0-9]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?:번지)?,?\s?(?:[가-힣A-Za-z0-9]{1,14}\s?)?\d{1,4}\s?동\s?\d{1,5}\s?호/g },
+  { kind: '집 주소', level: 1, re: /(?<![\d-])\d{1,4}\s?동\s?\d{2,5}\s?호/g },
+  { kind: '생년월일', level: 1, re: /(?:생년월일|생일)[^\d\n]{0,8}((?:19|20)?\d{2}[.\-/년 ]{1,2}\d{1,2}[.\-/월 ]{1,2}\d{1,2}일?)/g, group: 1 },
+];
+
+const AMOUNT = /\d[\d,]*(?:\.\d+)?\s?(?:억|만|천)?\s?(?:\d[\d,]*\s?(?:만|천)?\s?)?원/g;
+const MONEY_CONTEXT = /잔액|잔고|입금|출금|이체|송금|급여|월급|연금|대출|카드값|카드\s?대금|보험금|통장|청구\s?금액|결제\s?내역|승인|수급|체납|벌금/;
+const HEALTH = /진단|처방|병명|검사\s?결과|투약|복용|수치가|양성|음성\s?판정|장애\s?등급|장애\s?정도|진료\s?기록|우울|당뇨|고혈압|암\s?(?:검사|진단|판정)/;
+
+export function detect(text) {
+  const spans = [];
+  for (const r of RULES) {
+    r.re.lastIndex = 0;
+    for (const m of text.matchAll(r.re)) {
+      const v = r.group ? m[r.group] : m[0];
+      if (!v) continue;
+      const start = r.group ? m.index + m[0].lastIndexOf(v) : m.index;
+      add(spans, { start, end: start + v.length, kind: r.kind, level: r.level });
+    }
+  }
+  for (const m of text.matchAll(AMOUNT)) {
+    const around = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30);
+    if (MONEY_CONTEXT.test(around)) add(spans, { start: m.index, end: m.index + m[0].length, kind: '금액', level: 1 });
+  }
+  return spans.sort((a, b) => a.start - b.start);
+}
+
+function add(spans, s) {
+  if (spans.some((o) => s.start < o.end && o.start < s.end)) return;
+  spans.push(s);
+}
+
+export const isHealth = (text) => HEALTH.test(text);
+
+/** 말하기용 가리기: "잔액은 가린 금액이에요" */
+export function mask(text) {
+  const spans = detect(text);
+  let out = '', at = 0;
+  for (const s of spans) { out += text.slice(at, s.start) + `가린 ${s.kind}`; at = s.end; }
+  return { text: out + text.slice(at), spans };
+}
+
+/** 무엇이 들어 있는지 이름만. */
+export const kindsOf = (spans) => [...new Set(spans.map((s) => s.kind))];
+
+/** AI에게 보낼 때 번호를 이름표로 바꾸고, 돌아온 이름표를 기기 안에서만 되돌린다. */
+export class Vault {
+  #byValue = new Map();
+  #byToken = new Map();
+  #count = {};
+  redact(text) {
+    const s = String(text ?? '');
+    let out = '', at = 0;
+    for (const p of detect(s)) {
+      if (p.kind === '금액') continue; // 금액은 일을 하는 데 필요하고 누구인지 드러내지 않는다
+      out += s.slice(at, p.start) + this.#token(p.kind, s.slice(p.start, p.end));
+      at = p.end;
+    }
+    return out + s.slice(at);
+  }
+  #token(kind, value) {
+    const key = value.replace(/[\s-]/g, '');
+    if (!this.#byValue.has(key)) {
+      const n = (this.#count[kind] = (this.#count[kind] ?? 0) + 1);
+      const t = `[가림:${kind.replace(/\s/g, '')}${n}]`;
+      this.#byValue.set(key, t);
+      this.#byToken.set(t, { value, kind });
+    }
+    return this.#byValue.get(key);
+  }
+  restore(text) {
+    return String(text ?? '').replace(/\[가림:[^\]]+\]/g, (t) => this.#byToken.get(t)?.value ?? '가린 정보');
+  }
+  kindsIn(text) {
+    return [...String(text ?? '').matchAll(/\[가림:[^\]]+\]/g)].map((m) => this.#byToken.get(m[0])?.kind ?? '가린 정보');
+  }
+}

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Managed by build-harness (policy: private-allowlist, pure POSIX sh)
+set -eu
+
+if [ "${ALLOW_HARNESS_PUSH_OVERRIDE:-0}" = "1" ]; then
+  exit 0
+fi
+
+remote_name="${1:-unknown}"
+remote_url="${2:-unknown}"
+case "$remote_url" in
+  *"Paul-heejeoung/mallo"*) exit 0 ;;
+esac
+
+echo "[Harness Push Guard] Blocked git push to unauthorized remote $remote_name ($remote_url)." >&2
+echo "[Harness Push Guard] Allowed remote patterns did not match. Export ALLOW_HARNESS_PUSH_OVERRIDE=1 to override." >&2
+exit 1
