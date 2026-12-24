@@ -13,6 +13,7 @@ export function checkTap(el, appName = '') {
   if (LOOK.test(label) && !/동의/.test(label)) return 'ok';
   if (PAY.test(label)) return 'handoff';
   if (ACT.test(label)) return 'confirm';
+  if (/인증|승인|허용/.test(label) && !/인증번호|안내/.test(label)) return 'confirm'; // 본인 인증은 하나하나 여쭙는다
   if (!label && /button|단추|image/i.test(el.role ?? '')) return 'confirm';
   if (DANGER_HOME.test(`${label} ${appName}`) && /켜|시작|on|열|해제|전원/i.test(label)) return 'confirm';
   return 'ok';

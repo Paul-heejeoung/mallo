@@ -1,0 +1,17 @@
+// 진짜 인공지능이 톡백을 켠 (가상) 휴대폰을 조작해 보는 손 시험. 예: node tests/real-phone.mjs home "거실 에어컨 켜 줘" 네
+import { execFileSync } from 'node:child_process'; import { createRequire } from 'node:module'; import os from 'node:os'; import path from 'node:path';
+const { LocalClaude } = createRequire(import.meta.url)('../desktop/local-claude.cjs'), [show, q, ...answers] = process.argv.slice(2);
+const adb = (...a) => execFileSync(`${process.env.HOME}/Library/Android/sdk/platform-tools/adb`, ['-s', 'emulator-5580', ...a], { encoding: 'utf8', maxBuffer: 1e8 }), sh = (c) => adb('shell', c).trim(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+sh('am start -W -n app.mallo/.MainActivity'); const sock = sh('cat /proc/net/unix').match(/webview_devtools_remote_\d+/)[0]; adb('forward', 'tcp:9335', `localabstract:${sock}`);
+const t = (await (await fetch('http://localhost:9335/json')).json()).find((x) => x.url.includes('/app/index.html')), ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
+let n = 0; const w = new Map(), ai = new LocalClaude(path.join(os.tmpdir(), 'mallo-real')), t0 = Date.now(), el = () => ((Date.now() - t0) / 1000).toFixed(1).padStart(5);
+const send = (method, params = {}) => new Promise((r) => { const id = ++n; w.set(id, r); ws.send(JSON.stringify({ id, method, params })); }), ev = async (e) => { const r = (await send('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true })).result; if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
+ws.onmessage = async (m) => { const d = JSON.parse(m.data); if (d.id) return w.get(d.id)?.(d); if (d.method !== 'Runtime.bindingCalled') return; const [k, v] = JSON.parse(d.params.payload);
+  if (k === 'note') return console.log(el(), v);
+  let r; try { r = { ok: await ai.chat({ messages: v.msgs, tools: v.tools, model: process.env.MODEL ?? 'sonnet' }) }; } catch (e) { r = { no: String(e.message) }; }
+  const c = r.ok?.tool_calls?.[0].function; console.log(el(), `    [${v.msgs.some((x) => Array.isArray(x.content)) ? '그림 봄, ' : ''}도구]`, c ? `${c.name} ${c.arguments.slice(0, 240)}` : r.no ?? r.ok.content); await ev(`window.__ai(${JSON.stringify(r)})`); };
+await send('Runtime.enable'); await send('Runtime.addBinding', { name: 'bridge' });
+await ev(`mallo.stop().then(()=>{mallo.autoListen=false;mallo.follow=false;mallo.gate.confirm('alone',{headphones:false,name:''});mallo.ai={chat:(msgs,tools)=>new Promise((ok,no)=>{window.__ai=(r)=>r.ok?ok(r.ok):no(new Error(r.no));bridge(JSON.stringify(['ai',{msgs,tools}]))})};window.off?.();window.off=mallo.on((e)=>{if(['say','announce','user'].includes(e.type))bridge(JSON.stringify(['note',(e.type==='user'?'사용자: ':'말로: ')+e.text]));if(e.type==='answer')bridge(JSON.stringify(['note','말로: '+e.items.map(x=>x.full??x.text).join(' / ')]))})})`);
+sh(`am start -W -n com.kakao.talk/app.mallo.fakechat.Main --es show ${show} -f 0x10008000`); adb('logcat', '-c'); await wait(1000); await ev(`mallo.hear(${JSON.stringify(q)}),1`); let i = 0;
+while (Date.now() - t0 < 100000) { await wait(500); const s = await ev('({p:mallo.pending?.question,b:!!mallo.busy||!!mallo.agent})'); if (s.p) { if (i > 8) break; await wait(600); await ev(`mallo.hear(${JSON.stringify(answers[i++] ?? '네')}),1`); } else if (!s.b) break; }
+console.log(adb('logcat', '-d', '-v', 'raw', '-s', 'fakechat:I').split('\n').filter((l) => /TOUCH|POWER|CERT/.test(l)).join(', ')); await ev('mallo.stop(),mallo.ai=null,1'); ai.stop(); ws.close(); process.exit(0);

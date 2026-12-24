@@ -13,7 +13,7 @@ export function wants(t) {
   if (/^(지금\s?)?(이\s?)?화면\s?(을|은|이)?\s?(좀\s?)?(모양|생김새|그림)?\s?(을\s?)?(좀\s?)?(설명|어떻게\s?생)/.test(t)) return 'screen';
   return null;
 }
-export const SECRET_APP = /은행|뱅크|뱅킹|증권|카드|페이|토스|보험|인증|bank|pay\b|wallet|지갑/i;
+export const SECRET_APP = /은행|뱅크|뱅킹|증권|카드|페이(?!스북|지)|토스|보험|인증|패스|정부24|모바일\s?신분증|홈택스|bank|pay\b|wallet|지갑|^pass\b/i;
 
 const HOW = `너는 앞이 보이지 않는 사람에게 사진을 말로 풀어 주는 사람이다. 듣는 사람은 확인할 수 없으니, 보이는 것만 말한다.
 - 쉬운 한국어로 2~5문장. 첫 문장은 무엇을 찍은 사진인지 한 문장으로.

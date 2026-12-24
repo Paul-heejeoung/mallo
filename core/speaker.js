@@ -1,4 +1,5 @@
-// 결과를 소리로 전하는 곳. 개인정보 원문이 소리가 되는 길은 present() 하나뿐이다.
+// 결과를 전하는 곳. 개인정보 원문이 밖으로 나오는 길은 present() 하나뿐이다.
+// 화면 낭독기(톡백, 보이스오버)를 쓰는 분께는 말로가 소리를 내지 않는다. 글을 대화에 올리고 초점을 그 글로 옮기면 화면 낭독기가 읽는다.
 import { detect, mask, kindsOf, isHealth } from './privacy.js';
 import { speakable, chunks } from './text.js';
 import { plain } from './words.js';
@@ -10,7 +11,9 @@ export class Speaker {
     Object.assign(this, { platform, gate, emit, askPrivacy });
     this.rate = 1; this.volume = 1;
     this.length = 'normal';    // short: 결론만, normal: 결론과 남은 개수, long: 끝까지
-    this.reader = false;       // true면 톡백·보이스오버가 대신 읽는다
+    this.reader = false;       // true면 톡백·보이스오버가 읽는다
+    this.fresh = '';           // 올렸지만 아직 초점을 옮기지 않은 글
+    this.readyAt = 0;          // 마이크가 막 닫힌 뒤에는 화면 낭독기가 아직 말을 못 한다
     this.deck = null;          // {items:[{text,private}], at}
     this.last = null;          // 다시 듣기용 {text, private}
     this.held = [];            // 가리고 읽은 것
@@ -25,7 +28,22 @@ export class Speaker {
     const out = speakable(keepTerms ? safe : plain(safe));
     if (remember) this.last = { text, private: false, guide: true };
     if (show) this.emit({ type: 'say', text: out });
+    if (this.reader) { if (show) this.#lead(out); else this.emit({ type: 'announce', text: out }); return 'done'; }
     return this.#voice(out);
+  }
+  /** 잇달아 올라온 글은 한 덩어리로 모아, 초점을 한 번만 옮긴다 */
+  #lead(text) {
+    this.fresh += ` ${text}`; clearTimeout(this.leading);
+    this.leading = setTimeout(() => this.#flush(), Math.max(140, this.readyAt - Date.now()));
+  }
+  #flush() { clearTimeout(this.leading); if (!this.fresh) return 0; const n = this.fresh.length; this.fresh = ''; this.unread = n; this.emit({ type: 'focus' }); return n; }
+  /** 화면 낭독기가 방금 올린 글을 다 읽을 때까지 기다린다. 다른 화면을 열거나 마이크를 켜기 전에 부른다 */
+  async settled() {
+    if (!this.reader) return;
+    const late = this.readyAt - Date.now(); if (this.fresh && late > 0) await wait(late);
+    this.#flush(); const n = this.unread ?? 0; this.unread = 0; if (!n) return;
+    const guess = Math.min(15000, 700 + n * 95);
+    await (this.platform.reader?.quiet ? this.platform.reader.quiet(guess) : wait(guess));
   }
 
   /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. */
@@ -34,6 +52,8 @@ export class Speaker {
     const items = [summary, ...details].filter((t) => t && String(t).trim()).map((t) => ({ text: String(t), private: priv }));
     if (!items.length) return;
     this.deck = { items, at: 0 };
+    if (this.reader) return this.#lay(items);
+    this.emit({ type: 'answer', items: items.map((it) => ({ text: this.#covered(it), private: this.#level(it) > 0 })) });
     this.platform.signal(this.#level(items[0]) ? 'private' : 'done');
     const how = await this.#read(items[0]);
     if (how === 'stopped') return how;
@@ -44,6 +64,22 @@ export class Speaker {
     if (rest > 0) await this.say(rest === 1 ? '자세한 내용이 하나 더 있어요. 다음이라고 말씀해 주세요.' : `자세한 내용이 ${rest}개 있어요. 다음이라고 하시면 하나씩 읽어 드려요.`, { remember: false });
   }
 
+  #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text); return m.spans.length ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
+  /** 화면 낭독기용: 물어볼 것을 먼저 묻고, 결론과 자세한 내용을 한꺼번에 올린다. 넘기는 것은 화면 낭독기의 손짓이 한다 */
+  async #lay(items) {
+    this.last = items[0];
+    const top = items.reduce((a, it) => (this.#level(it) > this.#level(a) ? it : a), items[0]), level = this.#level(top);
+    this.platform.signal(level ? 'private' : 'done');
+    const how = level ? await this.#allow(top, level) : 'full';
+    if (!how) { this.held.push(...items); return 'stopped'; }
+    this.last = items[0];
+    this.emit({ type: 'answer', items: items.map((it) => (this.#level(it) ? { text: this.#covered(it), private: true, ...(how === 'full' ? { full: speakable(plain(it.text)) } : {}) } : { text: speakable(plain(it.text)) })) });
+    this.fullOnAir = level > 0 && how === 'full';
+    this.#lead(this.#covered(items[0]));
+    if (how !== 'full') { this.held.push(...items); if (!this.toldHeld) { this.toldHeld = true; await this.say('혼자 계실 때 가린 것 읽어 줘라고 하시면 전부 보여 드려요.', { remember: false }); } }
+    return 'done';
+  }
+
   async move(step) {
     const d = this.deck;
     if (!d) return this.say('지금은 넘길 내용이 없어요.');
@@ -51,11 +87,13 @@ export class Speaker {
     if (to < 0) return this.say('처음이에요.');
     if (to >= d.items.length) return this.say('끝까지 다 읽었어요. 처음부터 들으시려면 처음부터라고 말씀해 주세요.');
     d.at = to; this.emit({ type: 'more', rest: d.items.length - 1 - to });
+    if (this.reader) return void this.emit({ type: 'focus', at: to });
     return this.#read(d.items[to], d.items.length > 2 && to > 0 ? `${NTH[to] ?? `${to}`} 번째. ` : '');
   }
   async readAll(fromStart = false) {
     const d = this.deck;
     if (!d) return this.say('지금은 읽을 내용이 없어요.');
+    if (this.reader) return void this.emit({ type: 'focus', at: fromStart ? 0 : d.at });
     for (let i = fromStart ? 0 : d.at + 1; i < d.items.length; i++) {
       d.at = i;
       if (await this.#read(d.items[i]) === 'stopped') return;
@@ -64,6 +102,7 @@ export class Speaker {
   async restart() { if (this.deck) this.deck.at = 0; return this.move(0); }
   async repeat() {
     if (!this.last) return this.say('아직 말씀드린 것이 없어요.');
+    if (this.reader) return void this.emit({ type: 'focus', again: true });
     return this.last.guide ? this.say(this.last.text) : this.#read(this.last);
   }
   /** '가린 것 읽어 줘' */
@@ -71,12 +110,13 @@ export class Speaker {
     if (!this.held.length) return this.say('가려 둔 내용이 없어요.');
     const list = this.held.splice(0);
     if (this.gate.trust?.how === 'company') this.gate.forgetNow(); // 상황이 바뀌었을 수 있으니 다시 확인
+    if (this.reader) return this.#lay(list);
     for (const [i, it] of list.entries()) {
       if (await this.#read(it) === 'stopped') { this.held.unshift(...list.slice(i)); return; }
     }
   }
 
-  stop() { this.seq++; this.fullOnAir = false; this.platform.tts.stop(); }
+  stop() { this.seq++; this.fullOnAir = false; if (this.reader) { clearTimeout(this.leading); this.fresh = ''; this.platform.reader?.hush?.(); } this.platform.tts.stop(); }
 
   /** 이어폰 상태가 바뀜 */
   routeChanged(route) {
@@ -94,26 +134,33 @@ export class Speaker {
     return Math.max(0, ...spans.map((s) => s.level), item.private || isHealth(item.text) ? 1 : 0);
   }
 
+  /** 읽어도 되는지. 모르면 묻는다. 'full' 그대로, 'mask' 가리고, null 대답을 못 들음 */
+  async #allow(item, level) {
+    let route = await this.platform.audioRoute();
+    const d = this.gate.decide(level, route);
+    if (d.action === 'ask') {
+      const kinds = kindsOf(detect(item.text));
+      const how = await this.askPrivacy(kinds.length ? kinds.slice(0, 2).join(', ') : '개인적인 내용', route);
+      if (!how) return null;
+      route = await this.platform.audioRoute();
+      await this.gate.confirm(how, route);
+      return how === 'company' ? 'mask' : 'full';
+    }
+    if (d.habit && !this.reader) await this.say('늘 쓰시던 이어폰이라 바로 읽어 드릴게요.', { remember: false, show: false });
+    return d.action === 'full' ? 'full' : 'mask';
+  }
   async #read(item, prefix = '') {
     this.last = item;
     const level = this.#level(item);
     const body = speakable(plain(item.text));
-    if (!level) { this.emit({ type: 'result', text: prefix + body }); return this.#voice(prefix + body); }
+    if (!level) { this.emit({ type: 'result', text: prefix + body, at: this.deck?.items.indexOf(item) }); return this.#voice(prefix + body); }
 
-    let route = await this.platform.audioRoute();
-    let d = this.gate.decide(level, route);
-    if (d.action === 'ask') {
-      const kinds = kindsOf(detect(item.text));
-      const how = await this.askPrivacy(kinds.length ? kinds.slice(0, 2).join(', ') : '개인적인 내용', route);
-      if (!how) { this.held.push(item); return 'stopped'; }
-      route = await this.platform.audioRoute();
-      await this.gate.confirm(how, route);
-      d = { action: how === 'company' ? 'mask' : 'full' };
-    } else if (d.habit) await this.say('늘 쓰시던 이어폰이라 바로 읽어 드릴게요.', { remember: false, show: false });
+    const how = await this.#allow(item, level);
+    if (!how) { this.held.push(item); return 'stopped'; }
 
     this.last = item; // 방금 물어본 말이 아니라 결과를 다시 듣게
-    if (d.action === 'full') {
-      this.emit({ type: 'result', text: prefix + speakable(plain(mask(item.text).text)), full: prefix + body });
+    if (how === 'full') {
+      this.emit({ type: 'result', text: prefix + speakable(plain(mask(item.text).text)), full: prefix + body, at: this.deck?.items.indexOf(item) });
       this.fullOnAir = true;
       const r = await this.#voice(prefix + body);
       this.fullOnAir = false;
@@ -123,7 +170,7 @@ export class Speaker {
     const m = mask(item.text);
     const hidden = m.spans.length === 0; // 번호는 없지만 내용 자체가 개인적인 경우
     const text = hidden ? '개인적인 내용이라 읽지 않고 보관했어요.' : speakable(plain(m.text));
-    this.emit({ type: 'result', text });
+    this.emit({ type: 'result', text, at: this.deck?.items.indexOf(item) });
     const r = await this.#voice(`${prefix}${text}`);
     if (r !== 'stopped' && !this.toldHeld) { this.toldHeld = true; await this.say('혼자 계실 때 가린 것 읽어 줘라고 말씀하시면 전부 읽어 드려요.', { remember: false }); }
     return r;
@@ -131,7 +178,6 @@ export class Speaker {
 
   async #voice(text) {
     const my = ++this.seq;
-    if (this.reader) { this.emit({ type: 'announce', text }); await wait(Math.min(9000, 500 + text.length * 90 / this.rate)); return my === this.seq ? 'done' : 'stopped'; }
     for (const part of chunks(text)) {
       if (my !== this.seq) return 'stopped';
       await this.platform.tts.speak(part, { rate: this.rate, volume: this.volume });

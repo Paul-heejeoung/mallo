@@ -56,8 +56,10 @@ t = swap(t, '<title>말로</title>', `<title>말로 써 보기 — 설치 없이
 t = swap(t, '<main>', `<main id="intro" class="intro"><h1>말로 써 보기</h1>
 <p class="big1">화면을 보지 말고, 카톡에 답장해 보세요.</p>
 <p>말로는 시각장애인을 위한 AI 비서예요. 설치도 가입도 없이 여기서 바로 써 보실 수 있어요.</p>
-<ul><li>메시지 세 개는 지어낸 연습용이에요. 진짜 카카오톡은 읽지 않고, 답장도 나가지 않아요.</li><li>소리가 나요. 말로 시키시려면 마이크를 허락해 주세요. 글자나 단추로 시키셔도 돼요.</li><li>마이크로 하신 말씀은 쓰시는 인터넷 앱을 만든 회사가 글자로 바꿔요. 말로는 저장하지 않아요.</li></ul>
-<button type="button" id="begin" class="block go" disabled><span>시작하기</span></button>
+<ul><li>메시지 세 개는 지어낸 연습용이에요. 진짜 카카오톡은 읽지 않고, 답장도 나가지 않아요.</li><li>말로 시키시려면 마이크를 허락해 주세요. 글자나 단추로 시키셔도 돼요.</li><li>마이크로 하신 말씀은 쓰시는 인터넷 앱을 만든 회사가 글자로 바꿔요. 말로는 저장하지 않아요.</li></ul>
+<h2>답을 어떻게 들으시겠어요?</h2>
+<button type="button" id="begin-reader" disabled>화면 낭독기로 듣기<span>톡백, 보이스오버, 센스리더를 켜 두신 분</span></button>
+<button type="button" id="begin" disabled>말로 목소리로 듣기<span>화면 낭독기를 쓰지 않는 분</span></button>
 <p><a href="../index.html">말로 홈페이지로 가기</a></p></main>
 <main id="app" hidden><p class="trial"><strong>체험판</strong> 메시지는 지어낸 것이고, 답장은 나가지 않아요. <a href="../index.html#get">말로 내려받기</a></p>${shareBox}`);
 t = swap(t, '<script type="module" src="app.js"></script>', '<script type="module" src="app.js"></script><script type="module" src="../share.js"></script>');

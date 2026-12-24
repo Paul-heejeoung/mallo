@@ -120,6 +120,12 @@ final class Eyes {
             } catch (Exception e) { re.fail("글자를 읽지 못했습니다."); }
         });
     }
+    /** 화면을 찍은 그림의 글자와 자리. 기기 안에서만 읽는다 */
+    List<Text.Line> lines(Bitmap b) throws Exception {
+        List<Text.Line> l = new java.util.ArrayList<>();
+        for (Text.TextBlock t : com.google.android.gms.tasks.Tasks.await(reader.process(InputImage.fromBitmap(b, 0)), 12, java.util.concurrent.TimeUnit.SECONDS).getTextBlocks()) l.addAll(t.getLines());
+        return l;
+    }
     void close() {
         no++; if (want != null) { want.fail("멈췄습니다."); want = null; }
         try { if (session != null) session.close(); } catch (Exception e) { /* 이미 닫힘 */ } try { if (cam != null) cam.close(); } catch (Exception e) { /* 이미 닫힘 */ }

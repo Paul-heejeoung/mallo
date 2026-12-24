@@ -39,12 +39,12 @@ public class MainActivity extends Activity {
     }
 
     /** 뒤로 가기: 웹 창이 떠 있으면 웹에서 뒤로, 아니면 끄지 않고 뒤로 물러난다 */
-    private void goBack() { if (!App.core().webBackIfShown()) moveTaskToBack(true); }
+    private void goBack() { App.core().back(() -> moveTaskToBack(true)); }
 
     @SuppressWarnings("deprecation") @Override public void onBackPressed() { goBack(); }
 
-    @Override protected void onStart() { super.onStart(); App.core().visible = true; }
-    @Override protected void onStop() { App.core().visible = false; App.core().shut(); super.onStop(); }
+    @Override protected void onStart() { super.onStart(); App.core().front(true); }
+    @Override protected void onStop() { App.core().front(false); App.core().shut(); super.onStop(); }
     @Override protected void onDestroy() { App.core().detach(this); super.onDestroy(); }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { App.core().permissionResult(code); }

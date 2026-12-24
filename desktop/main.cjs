@@ -52,6 +52,17 @@ function transcribe() {
   return /[가-힣a-z0-9]/i.test(t) ? t : '';
 }
 
+// ── 화면 낭독기가 켜져 있는지. 켜져 있으면 말로는 소리를 내지 않고 화면 낭독기가 읽게 한다 ──
+let readerOn = false;
+async function checkReader() {
+  let on;
+  if (testing) on = !!global.testReader;
+  else if (process.platform === 'darwin') on = (await run('/usr/bin/defaults', ['read', 'com.apple.universalaccess', 'voiceOverOnOffKey']))?.trim() === '1';
+  else { const t = await run('tasklist.exe', ['/FO', 'CSV', '/NH']); on = /"(nvda|jfw|narrator|zt|sense ?reader[^"]*)\.exe"/i.test(t ?? ''); }
+  if (on !== readerOn) { readerOn = on; if (win && !win.isDestroyed()) win.webContents.send('reader', on); }
+  return on;
+}
+
 // ── 앱 열기 ──
 const ALIAS = { 카카오톡: 'KakaoTalk', 카톡: 'KakaoTalk', 메일: 'Mail', 달력: 'Calendar', 캘린더: 'Calendar', 메모: 'Notes', 설정: 'System Settings', 사파리: 'Safari', 크롬: 'Google Chrome', 음악: 'Music', 사진: 'Photos', 계산기: 'Calculator', 메시지: 'Messages', 문자: 'Messages', 지도: 'Maps', 노션: 'Notion', 슬랙: 'Slack', 엑셀: 'Microsoft Excel', 워드: 'Microsoft Word', 줌: 'zoom.us' };
 const norm = (s) => s.toLowerCase().replace(/[\s.]/g, '');
@@ -104,6 +115,7 @@ const handlers = {
     const r = await net.fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeout), credentials: 'omit' });
     return { status: r.status, text: await r.text(), headers: Object.fromEntries(r.headers) };
   },
+  readerOn: () => checkReader(),
   clipRead: () => clipboard.readText().slice(0, 500), clipClear: () => clipboard.clear(),
   oauthPrepare: () => new Promise((ok) => {
     closeDoor(null);
@@ -151,7 +163,7 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({ width: 760, height: 900, minWidth: 320, title: '말로', backgroundColor: '#0e1120', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.on('closed', () => app.quit());
+  win.on('closed', () => app.quit()); win.on('focus', () => checkReader()); setInterval(() => { if (win && !win.isDestroyed() && win.isFocused()) checkReader(); }, 15000).unref?.();
   global.trace = trace; global.mainWin = win;
   await win.loadFile(path.join(__dirname, '..', 'build', 'app', 'index.html'));
   globalShortcut.register('Control+Shift+Space', () => { win.webContents.send('shortcut'); });

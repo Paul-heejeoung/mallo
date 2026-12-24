@@ -48,7 +48,8 @@ export async function readScreen(platform) {
   const s = await platform.phone.look();
   const lines = [];
   for (const e of s.items) { if (!e.label || e.password) continue; const t = e.role === '단추' ? `${e.label} 단추` : e.role === '입력칸' ? `${e.label} 입력칸${e.value ? `, ${e.value}` : ''}` : e.label; if (lines.at(-1) !== t) lines.push(t); }
-  if (!lines.length) return { summary: '화면에서 읽을 글을 찾지 못했어요.' };
+  if (!lines.length) return { summary: s.noshot ? `${josa(s.title || '이 앱', '은/는')} 화면을 읽거나 찍지 못하게 막아 두었어요. 그래서 제가 읽어 드릴 수 없어요.` : '화면에서 읽을 글을 찾지 못했어요.' };
+  if (s.seen) lines.push('이 화면은 이름표가 없는 곳이 있어서, 휴대폰 안에서 화면을 찍어 글자를 읽었어요. 몇 글자는 틀릴 수 있어요. 읽은 글자 이름으로 눌러 줘라고 하시면 그 자리를 눌러 드려요');
   const no = s.items.filter((e) => e.tap && !e.label && !e.password && e.role !== '입력칸').length; if (no) lines.push(`이름을 알 수 없는 단추가 ${no}개 더 있어요`);
   const groups = []; for (const l of lines) { if (groups.length && groups.at(-1).length + l.length < 90) groups[groups.length - 1] += `. ${l}`; else groups.push(l); }
   return { summary: `${s.title ? `${josa(s.title, '이에요/예요')}. ` : ''}${groups[0]}`, details: groups.slice(1), private: PRIVATE_APPS.test(s.title ?? '') };
@@ -65,7 +66,12 @@ export async function press(platform, text, ui) {
   const v = checkTap(e, s.title);
   if (v === 'handoff') return { summary: `${josa(e.label, '은/는')} 돈이 나갈 수 있는 단추라 직접 눌러 주세요.` };
   if (v === 'confirm' && !(await ui.confirm(`'${e.label || '이름 없는'}' 단추를 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
-  await platform.phone.tap(e.id);
-  return { summary: `${josa(e.label || '단추', '을/를')} 눌렀어요.` };
+  const r = await platform.phone.tap(e.id), did = `${josa(e.label || '단추', '을/를')} 눌렀어요.`;
+  // 눌러서 무엇이 바뀌었는지 말한다. 켜짐, 꺼짐처럼 눈으로만 알 수 있던 것이다
+  if (!r?.items || r.self) return { summary: did };
+  if (r.app !== s.app) return { summary: `${did} ${josa(r.title || '다른 앱', '이/가')} 열렸어요.`, private: true };
+  const old = s.items.map((x) => x.value ?? x.label), fresh = r.items.map((x) => (x.password ? '' : x.value ?? x.label)).filter((t) => { const i = old.indexOf(t); if (i >= 0) old.splice(i, 1); return t && i < 0; });
+  if (!fresh.length) return { summary: `${did} 화면에서 바뀐 글은 없어요.` };
+  return fresh.length <= 3 ? { summary: `${did} 이제 화면에 ${josa(fresh.join(', '), '이라고/라고')} 나와요.`, private: true } : { summary: `${did} 화면이 바뀌었어요. 화면 읽어 줘라고 하시면 읽어 드려요.` };
 }
 export const appIn = (t) => t.replace(/^(음|저기|말로야|그|어)\s/, '').replace(/\s*(앱|어플)?\s*(을|를|으로|로)?\s*(좀\s*)?(열어|켜|실행|틀어|들어가|가)\s*.*$/, '').trim();

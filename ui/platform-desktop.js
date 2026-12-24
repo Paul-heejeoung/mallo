@@ -12,6 +12,8 @@ export function desktop() {
 
   const p = {
     kind: 'desktop', version: n.version, os: n.os, arch: n.arch, openUrl: (u) => n.openUrl(u),
+    // 맥 보이스오버, 윈도우 엔브이디에이와 내레이터, 센스리더. 화면 낭독기는 옮긴 초점을 스스로 읽는다
+    reader: { on: () => n.readerOn?.() ?? false, onChange: (f) => n.onReader?.(f), hush() {} },
     signal: (name) => { n.trace?.('signal', name); tone(name); },
     tts: {
       async speak(text, { rate = 1, volume = 1 } = {}) {
@@ -75,6 +77,6 @@ export function desktop() {
     localClaude: { available: () => n.localOk(), chat: (o) => n.localChat(JSON.parse(JSON.stringify(o))), stop: () => n.localStop() },
     log: (t) => n.log(t),
   };
-  n.onShortcut(() => window.mallo.listen());
+  n.onShortcut(() => window.mallo.press());
   return p;
 }

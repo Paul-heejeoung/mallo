@@ -4,7 +4,7 @@ import { tone, VIBES } from './signals.js';
 const ONLY = '휴대폰에 설치한 말로에서 할 수 있어요.';
 export function web() {
   const Rec = window.SpeechRecognition ?? window.webkitSpeechRecognition, mem = new Map(), ago = (m) => Date.now() - m * 60000;
-  let found = null, cancel = null, rec = null;
+  let read = false, found = null, cancel = null, rec = null;
   const voices = () => new Promise((r) => { if (!window.speechSynthesis) return r([]); const v = speechSynthesis.getVoices(); if (v.length) return r(v); speechSynthesis.onvoiceschanged = () => r(speechSynthesis.getVoices()); setTimeout(() => r(speechSynthesis.getVoices()), 1500); });
   const pick = async () => { const v = (await voices()).filter((x) => /^ko/i.test(x.lang)); return v.find((x) => /natural|premium|enhanced|google|online/i.test(x.name)) ?? v.find((x) => /yuna|유나|heami|sunhi/i.test(x.name)) ?? v[0] ?? null; };
   const talks = [
@@ -15,14 +15,15 @@ export function web() {
   return {
     kind: 'web', signal: (n) => { try { navigator.vibrate?.(VIBES[n]?.slice(1) ?? []); } catch { /* 진동이 없는 기기 */ } tone(n); },
     trial: {
-      hello: '말로 체험판이에요. 연습용 메시지가 세 개 와 있어요. 말하기 단추를 누르고, 카카오톡 읽어 줘라고 말씀해 보세요.',
+      hello: '말로 체험판이에요. 연습용 메시지가 세 개 와 있어요. 카카오톡 읽어 줘라고 말하거나 써 보세요.',
       sent: ' 체험판이라 진짜로 나가지는 않았어요.', friend: '체험판에서는 연습용 메시지를 보낸 엄마와 산악회에게만 답장해 보실 수 있어요.',
       eyes: `체험판에서는 카메라를 쓰지 않아요. 약 봉투나 고지서 읽기는 ${ONLY}`, update: '체험판은 늘 가장 새 판이에요.', task: `그 일은 체험판에서 하지 못해요. 기차표 찾기나 다른 앱 대신 쓰기는 ${ONLY}`,
       news: `새 소식은 ${ONLY}`, open_app: `다른 앱 열기는 ${ONLY}`, calendar: `달력은 ${ONLY}`, read_screen: `다른 앱 화면 읽기는 ${ONLY}`, press: `대신 누르기는 ${ONLY}`,
       connect: `인공지능 잇기는 ${ONLY}`, login_way: `인공지능 잇기는 ${ONLY}`, have_key: `인공지능 잇기는 ${ONLY}`, connect_service: `다른 서비스 잇기는 ${ONLY}`,
     },
     /** 브라우저는 사람이 한 번 누른 뒤에만 소리를 내게 한다. 시작하기를 누를 때까지 기다린다 */
-    gate: () => new Promise((r) => { const b = document.getElementById('begin'); b.disabled = false; b.onclick = () => { tone('done'); try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { /* 소리 없는 브라우저 */ } document.getElementById('intro').hidden = true; document.getElementById('app').hidden = false; document.getElementById('talk').focus(); r(); }; }),
+    gate: () => new Promise((r) => { const b = document.getElementById('begin'); const c = document.getElementById('begin-reader'); c.disabled = b.disabled = false; b.onclick = c.onclick = (e) => { read = e.currentTarget === c; tone('done'); if (!read) try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch { /* 소리 없는 브라우저 */ } document.getElementById('intro').hidden = true; document.getElementById('app').hidden = false; if (!read) document.getElementById('talk').focus(); r(); }; }),
+    reader: { on: async () => read, hush() {} }, // 누리집은 화면 낭독기가 켜져 있는지 알 수 없어, 시작할 때 고르신 대로 한다
     tts: {
       async speak(text, { rate = 1, volume = 1 } = {}) {
         (window.__said ??= []).push(text); const voice = await (found ??= pick()); if (!voice) return new Promise((r) => { const t = setTimeout(r, 400 + text.length * 60); cancel = () => { clearTimeout(t); r(); }; });

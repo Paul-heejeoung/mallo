@@ -6,63 +6,110 @@ import { web } from './platform-web.js';
 const $ = (id) => document.getElementById(id);
 const platform = window.MalloAndroid ? android() : window.malloNative ? desktop() : web(); // 껍데기가 없으면 홈페이지의 체험판이다
 const app = new Mallo(platform);
-window.mallo = app; let lead = false; // 안드로이드 껍데기와 시험이 부른다
-const root = document.documentElement;
-
+window.mallo = app; // 안드로이드 껍데기와 시험이 부른다
+const root = document.documentElement, speaker = app.speaker;
 const has = (x, l) => (x ? l : []), trial = platform.trial;
-const EASY = [
-  ...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]),
-  ...has(platform.eyes, [['카메라로 읽어 줘', '카메라로 종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['앞에 뭐가 있어', '앞에 있는 것 보기']]),
-  ['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial, [['뉴스 읽어 줘', '새 소식']]),
-  ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']]), ...has(platform.phone, [['화면 읽어 줘', '화면 읽기']]),
-  ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['인공지능 이어 줘', '인공지능 잇기']]), ...has(!platform.messages, [['카카오 연결해 줘', '카카오 도구 잇기']]),
-  ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기'], ...has(!trial, [['업데이트해 줘', '새 판 확인']]),
-];
-for (const [say, name] of EASY) { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => { lead = true; app.hear(say); }; $('easy').append(b); }
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const press = (text, fn) => { const b = el('button', text); b.type = 'button'; b.onclick = fn; return b; };
 
-const rows = [];
-function add(kind, who, text, full) {
-  const li = document.createElement('li'); li.className = kind;
-  const b = document.createElement('b'); b.textContent = who; const s = document.createElement('span'); s.textContent = full ?? text;
-  li.append(b, s); $('log').prepend(li); rows.push({ li, s, masked: text, full });
-  while (rows.length > 30) rows.shift().li.remove();
-  $('older').hidden = rows.length <= 5;
+// ── 세 화면: 대화, 할 수 있는 일, 설정
+let view = 'chat', opener = null;
+function go(to, focus = true) {
+  if (view === to) return; const from = view; view = to;
+  for (const k of ['chat', 'things', 'settings']) $(k).hidden = k !== to;
+  if (to === 'settings') status();
+  if (to === 'chat') { bottom(); if (focus) (opener ?? $('talk')).focus({ preventScroll: true }); opener = null; } else { opener = from === 'chat' ? document.activeElement?.closest?.('#chat button') : opener; scrollTo(0, 0); $(to === 'things' ? 'h-things' : 'h-set').focus(); }
 }
-// 확인한 시간이 지나거나 이어폰이 빠지면 화면의 글도 다시 가린다
-let now = null, answered = false, trouble = false, lastAsk = '';
-function show(text, full) { now = { masked: text, full }; $('h-now').textContent = trouble ? '안 됐어요' : '방금 한 말'; $('now').classList.toggle('trouble', trouble); $('retry').hidden = !(trouble && lastAsk); $('now').hidden = false; $('now-text').textContent = full ?? text; $('unmask').hidden = !app.speaker.held.length; }
-const remask = () => { if (now?.full) { $('now-text').textContent = now.masked; now.full = null; } for (const r of rows) if (r.full) { r.s.textContent = r.masked; r.full = null; } };
-setInterval(() => { const t = app.gate.trust; if (!t || Date.now() > t.until || t.how === 'company') remask(); }, 5000);
+$('go-things').onclick = () => go('things'); $('go-set').onclick = () => go('settings');
+for (const b of document.querySelectorAll('.back')) b.onclick = () => go('chat');
+window.__malloBack = () => (view === 'chat' ? false : (go('chat'), true));
+window.__malloWrite = () => { go('chat', false); setTimeout(() => $('text').focus(), 500); };
 
-// 아래쪽 단추를 눌렀으면 답이 있는 곳이 보이게 올린다. 화면만 움직이고 초점은 두어 화면 낭독기를 방해하지 않는다
-function bring() { if (!lead) return; const top = $('state').getBoundingClientRect(); if (top.bottom < 0 || $('ask').getBoundingClientRect().top < 0) $('state').scrollIntoView({ block: 'start' }); }
-// 글자를 크게 쓰면 대답 단추가 화면 아래로 밀린다. 단추까지 보이게 올린다
-function fit() { if (root.hasAttribute('data-big') && !$('ask').hidden && $('ask').getBoundingClientRect().bottom > innerHeight - 8) $('ask').scrollIntoView({ block: 'end' }); }
-const STATE = { idle: '말하기 단추를 누르고 말씀하세요', listening: '듣고 있어요', waiting: '대답을 기다려요', working: '일하고 있어요' };
+const THINGS = [
+  ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(!platform.messages && !trial, [['카카오 연결해 줘', '카카오 도구 잇기']])]],
+  ['다른 앱 대신 쓰기', has(platform.phone, [['화면 읽어 줘', '지금 화면 읽기'], ['씽큐에서 에어컨이 켜져 있는지 봐 줘', '에어컨 켜져 있는지 보기'], ['스마트싱스에서 집에 켜져 있는 것을 알려 줘', '집에 켜져 있는 것 보기'], ['패스 앱 인증하는 것 도와줘', '패스 인증 도움받기']])],
+  ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
+  ['생활', [['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial, [['뉴스 읽어 줘', '새 소식']]), ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']])]],
+  ['말로', [['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['인공지능 이어 줘', '큰 인공지능 잇기'], ['업데이트해 줘', '새 판 확인']]), ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기']]],
+];
+for (const [name, list] of THINGS) if (list.length) { const d = el('div'); d.append(...list.map(([say, t]) => press(t, () => { go('chat', false); app.hear(say); }))); $('easy').append(el('h2', name), d); }
+for (const t of [...has(platform.messages, ['카카오톡 읽어 줘']), '오늘 날씨 알려 줘', ...has(platform.eyes, ['카메라로 읽어 줘'])]) $('hints').append(press(t, () => app.hear(t)));
+
+// ── 대화. 말로의 답은 한 덩어리(turn)에 모으고, 화면 낭독기를 쓰시면 새 답의 첫 글로 초점을 옮긴다
+let turn = null, lead = null, fresh = null, items = [], secret = [], trouble = false, lastAsk = '', waiting = false;
+const QUIET = /^(다음|이전|다시|처음부터|그만|천천히|빨리|가린 것 읽어 줘)$/;
+const bottom = () => { if (view === 'chat') scrollTo(0, document.documentElement.scrollHeight); };
+function line(text, cls) { const p = el('p', text, cls); p.tabIndex = -1; turn ??= (() => { const d = el('div', null, 'turn'); $('log').append(d); return d; })(); turn.append(p); lead ??= p; return p; }
+function mine(text) { const h = el('h2'); h.append(el('span', '내 부탁: ', 'sr'), text); $('log').append(h); turn = fresh = null; items = []; while ($('log').children.length > 80) $('log').firstChild.remove(); bottom(); }
+/** 가릴 수 있는 글 */
+const put = (p, text, full) => { p.firstChild ? (p.firstChild.nodeValue = full ?? text) : (p.textContent = full ?? text); secret = secret.filter((x) => x.p !== p); if (full && full !== text) secret.push({ p, text }); };
+const remask = () => { for (const x of secret.splice(0)) x.p.firstChild.nodeValue = x.text; };
+setInterval(() => { const t = app.gate.trust; if (secret.length && (!t || Date.now() > t.until || t.how === 'company')) remask(); }, 5000);
+
+/** 새 답으로 초점 옮기기. 같은 글에 다시 갈 때는 새로 만들어야 화면 낭독기가 다시 읽는다 */
+async function focusOn(p, again) {
+  if (!p) return; if (view !== 'chat') go('chat', false);
+  if (platform.reader?.hold && !(await platform.reader.hold())) { waiting = true; return; } // 다른 앱이 앞에 있다. 돌아오시면 읽는다
+  waiting = false;
+  if (again || document.activeElement === p) { const q = p.cloneNode(true); p.replaceWith(q); for (const x of secret) if (x.p === p) x.p = q; items = items.map((x) => (x === p ? q : x)); if (last === p) last = q; p = q; await new Promise((r) => setTimeout(r, 60)); }
+  p.id = `a${++count}`; p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'nearest' });
+  if (platform.reader?.land) await platform.reader.land(p.id);
+}
+let count = 0;
+let last = null; // 마지막 답의 첫 글
+window.__malloFront = () => { if (waiting && speaker.reader) setTimeout(() => focusOn(last, true), 700); };
+
+const STATE = { listening: '듣고 있어요', waiting: '대답을 기다려요', working: '일하고 있어요' };
+const announce = (t) => { const a = $('announce'); a.textContent = ''; setTimeout(() => { a.textContent = t; setTimeout(() => { if (a.textContent === t) a.textContent = ''; }, 4000); }, 60); };
 app.on((e) => {
-  if (e.type === 'state') { root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; if (app.pending) fit(); }
-  if (e.type === 'user') { add('me', '나', e.text); if (!app.pending && !/^(다음|다시|그만|가린)/.test(e.text)) { trouble = false; lastAsk = e.text; } }
-  if (e.type === 'trouble') trouble = true;
-  if (e.type === 'state' && e.state === 'working' && now) $('h-now').textContent = '아까 한 말';
-  // 답이 나온 뒤의 안내말은 답을 밀어내지 않는다
-  if (e.type === 'say') { add('say', '말로', e.text); if (app.pending) { $('question').textContent = e.text; $('ask').hidden = false; fit(); } else if (!answered) { show(e.text); $('more').hidden = true; } bring(); }
-  if (e.type === 'result') { add('result', '결과', e.text, e.full); answered = true; show(e.text, e.full); bring(); }
-  if (e.type === 'more') { $('more').hidden = !e.rest; $('more').textContent = e.rest ? `다음 내용, ${e.rest}개 남음` : '다음 내용'; }
-  if (e.type === 'user' && !/^(다음|다시|그만|가린)/.test(e.text)) answered = false;
-  if (e.type === 'state') $('unmask').hidden = !app.speaker.held.length;
-  if (e.type === 'remask') remask();
-  if (e.type === 'announce') { const a = $('announce'); a.textContent = ''; setTimeout(() => { a.textContent = e.text; setTimeout(() => { if (a.textContent === e.text) a.textContent = ''; }, 15000); }, 60); }
-  if (e.type === 'ask') {
-    const c = $('choices'), held = c.contains(document.activeElement); c.replaceChildren(); c.hidden = !e.choices.length; $('question').textContent = ''; $('ask').hidden = !e.choices.length; root.toggleAttribute('data-ask', !!e.choices.length);
-    for (const t of e.choices) { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => app.hear(t); c.append(b); }
-    // 누른 단추가 사라지면 초점이 문서 처음으로 튄다. 컴퓨터에서는 말하기로 옮긴다
-    if (held && platform.kind === 'desktop') $('talk').focus({ preventScroll: true });
+  if (e.type === 'user' && !(QUIET.test(e.text.trim()))) { mine(e.text); $('hints').replaceChildren(); $('acts').hidden = true; if (!app.pending) { trouble = false; lastAsk = e.text; } }
+  if (e.type === 'user') { lead = null; $('retry').hidden = true; }
+  if (e.type === 'state') {
+    root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; const on = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
+    if (!on && $('now').contains(document.activeElement)) $('talk').focus({ preventScroll: true }); $('now').hidden = !on; if (on) bottom();
+    if (e.state === 'idle' && !app.pending) { choose([]); status(); }
   }
-  if (e.type === 'state' && e.state === 'idle' && !app.pending) { if ($('ask').contains(document.activeElement) && platform.kind === 'desktop') $('talk').focus({ preventScroll: true }); $('ask').hidden = true; root.removeAttribute('data-ask'); lead = false; status(); } // 엉뚱한 소리를 들었을 때 대답 단추가 사라지지 않게
+  if (e.type === 'trouble') trouble = true;
+  if (e.type === 'say') {
+    // 잇달아 나온 글은 화면 낭독기가 한 번에 읽도록 한 문단으로 잇는다
+    if (speaker.reader && fresh?.isConnected) fresh.append(`\n${e.text}`); else { fresh = line(e.text, turn ? '' : 'lead'); if (app.pending) fresh.className = 'lead'; }
+    if (trouble) turn.classList.add('trouble');
+  }
+  if (e.type === 'answer') {
+    fresh = null; items = e.items.map((x, i) => { const p = line(null, i ? 'item' : 'lead'); put(p, x.text, x.full); return p; });
+    if (speaker.reader && items.length > 1) items[0].append(el('span', ` 자세한 내용이 ${items.length - 1}개 이어져요.`, 'rest'));
+  }
+  if (e.type === 'result') { const p = items[e.at] ?? line(null, 'lead'); put(p, e.text.replace(/^\S+ 번째\. /, ''), e.full?.replace(/^\S+ 번째\. /, '')); for (const x of items) x.classList.toggle('on', x === p && items.length > 1); p.scrollIntoView({ block: 'nearest' }); }
+  if (['say', 'answer', 'result'].includes(e.type)) { const a = $('acts'); a.hidden = !!app.pending; $('retry').hidden = !(trouble && lastAsk); $('unmask').hidden = !speaker.held.length; if (!speaker.reader || e.type !== 'result') bottom(); }
+  if (e.type === 'more') { $('more').hidden = !e.rest; $('more').textContent = e.rest ? `다음 내용, ${e.rest}개 남음` : '다음 내용'; }
+  if (e.type === 'focus') { if (e.at != null) focusOn(items[e.at], true); else if (e.again) focusOn(last, true); else if (lead) { last = lead; lead = fresh = null; focusOn(last); } }
+  if (e.type === 'remask') remask();
+  if (e.type === 'announce') announce(e.text);
+  if (e.type === 'ask') choose(e.choices);
   if (e.type === 'ready') status();
   if (e.type === 'settings') fill();
-  if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; $('h-set').scrollIntoView(); $('h-set').focus(); }
+  if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; go('settings'); }
+  board(e);
 });
+function choose(list) {
+  const c = $('choices'), held = c.contains(document.activeElement); c.hidden = !list.length; c.replaceChildren(...list.map((t) => press(t, () => app.hear(t)))); if (list.length) { $('acts').hidden = true; bottom(); }
+  if (held && speaker.reader) { const h = [...$('log').querySelectorAll('h2')].at(-1); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } // 답이 오면 초점이 그리로 간다
+  if (held && !speaker.reader) $('talk').focus({ preventScroll: true }); // 누른 단추가 사라져도 초점이 문서 처음으로 튀지 않게
+}
+
+// ── 다른 앱이 앞에 있을 때 위쪽에 뜨는 판
+const say = { text: '', state: 'idle', choices: [], old: false }; let soon = null;
+function board(e) {
+  if (!platform.panel) return; let focus = false;
+  if (e.type === 'user') { say.text = ''; say.choices = []; }
+  if (e.type === 'state') { say.state = e.state; if (e.state === 'working') { say.text = e.label ?? STATE.working; say.old = true; } if (e.state === 'listening') { say.text = STATE.listening; say.old = true; } if (e.state === 'idle') say.choices = []; }
+  if (e.type === 'say' || e.type === 'answer') { const t = e.text ?? e.items.map((x) => x.full ?? x.text).join('\n'); say.text = say.old || !say.text ? t : `${say.text}\n${t}`; say.old = false; }
+  if (e.type === 'ask') say.choices = e.choices;
+  if (e.type === 'focus') { focus = true; say.old = true; }
+  if (e.type === 'remask') say.text = '';
+  if (!say.text || !['state', 'say', 'answer', 'ask', 'focus'].includes(e.type)) return;
+  say.focus = say.focus || focus; clearTimeout(soon); soon = setTimeout(() => { platform.panel({ text: say.text, state: say.state, choices: say.choices, focus: !!say.focus }); say.focus = false; }, 50);
+}
 
 // ── 지금 켜진 것: 도와주는 가족이 무엇이 빠졌는지 한눈에 본다
 const ON = [
@@ -73,22 +120,21 @@ const ON = [
 ];
 for (const [name, , turn] of ON) {
   const li = document.createElement('li'), t = document.createElement('span'), v = document.createElement('b'), b = document.createElement('button');
-  t.textContent = name; v.textContent = '켜져 있어요'; v.hidden = true; b.type = 'button'; b.textContent = `${name} 켜기`; b.onclick = () => { lead = true; turn(); }; li.append(t, v, b); $('on-list').append(li);
+  t.textContent = name; v.textContent = '켜져 있어요'; v.hidden = true; b.type = 'button'; b.textContent = `${name} 켜기`; b.onclick = () => { go('chat', false); turn(); }; li.append(t, v, b); $('on-list').append(li);
 }
 $('on').hidden = !!trial;
 async function status() { [...$('on-list').children].forEach(async (li, i) => { const ok = await Promise.resolve(ON[i][1]()).catch(() => false); li.children[1].hidden = !ok; li.children[2].hidden = !!ok; }); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) status(); });
 $('keys').hidden = platform.kind !== 'desktop';
 if (matchMedia('(min-width:60em)').matches) for (const d of document.querySelectorAll('details.group')) d.open = true;
-$('older').onclick = (e) => { const all = $('log').classList.toggle('all'); e.target.textContent = all ? '지난 이야기 접기' : '지난 이야기 더 보기'; e.target.setAttribute('aria-expanded', all); };
 $('retry').onclick = () => { if (lastAsk) app.hear(lastAsk); };
 
-$('talk').onclick = () => app.listen();
+$('talk').onclick = () => app.press();
 $('stop').onclick = () => app.stop();
-$('write').onsubmit = (e) => { e.preventDefault(); const t = $('text').value; $('text').value = ''; lead = true; app.hear(t); };
+$('write').onsubmit = (e) => { e.preventDefault(); const t = $('text').value; $('text').value = ''; if (t.trim()) app.hear(t); };
 const SAY = { repeat: '다시', next: '다음', unmask: '가린 것 읽어 줘' };
 for (const b of document.querySelectorAll('[data-say]')) b.onclick = () => app.hear(SAY[b.dataset.say], b.dataset.say);
-addEventListener('keydown', (e) => { if (e.key === 'Escape') app.stop(); });
+addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (view !== 'chat') go('chat'); else app.stop(); });
 
 const store = platform.store;
 async function look() {
@@ -101,13 +147,14 @@ async function fill() {
   const v = await look();
   const near = (el, x) => { el.value = [...el.options].reduce((a, o) => (Math.abs(o.value - x) < Math.abs(a - x) ? o.value : a), el.options[0].value); };
   near($('s-rate'), app.speaker.rate); near($('s-size'), v.size ?? 1);
-  $('s-voice').value = app.speaker.reader ? 'reader' : 'mallo'; $('s-length').value = app.speaker.length; $('s-listen').value = app.autoListen ? 'on' : 'off';
+  $('s-voice').value = app.voice; root.toggleAttribute('data-reader', speaker.reader); $('s-follow').value = app.follow ? 'on' : 'off'; $('s-length').value = app.speaker.length; $('s-listen').value = app.autoListen ? 'on' : 'off';
   $('s-hours').value = app.gate.hours; $('s-habit').value = app.gate.useHabits ? 'on' : 'off';
   $('s-width').value = v.width ?? 'full'; $('s-theme').value = v.theme ?? 'auto'; $('s-about').value = app.about ?? '';
 }
 $('s-rate').onchange = async (e) => { app.speaker.rate = +e.target.value; await store.set('rate', app.speaker.rate); app.speaker.say('이 빠르기로 말할게요.', { remember: false }); };
 $('s-length').onchange = (e) => app.setLength(e.target.value, false);
-$('s-voice').onchange = async (e) => { app.speaker.reader = e.target.value === 'reader'; await store.set('reader', app.speaker.reader); };
+$('s-voice').onchange = (e) => app.setVoice(e.target.value);
+$('s-follow').onchange = async (e) => { app.follow = e.target.value === 'on'; await store.set('follow', app.follow); };
 $('s-listen').onchange = async (e) => { app.autoListen = e.target.value === 'on'; await store.set('autoListen', app.autoListen); };
 $('s-hours').onchange = (e) => app.gate.setHours(+e.target.value);
 $('s-habit').onchange = (e) => app.gate.setUseHabits(e.target.value === 'on');

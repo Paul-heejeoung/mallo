@@ -59,6 +59,8 @@ final class Core {
     private final Door door;
     private final Eyes eyes;
     private final Secrets secrets;
+    final Reader reader;
+    private boolean over; // 다른 앱 위에서 부르셨으면, 끝난 뒤에도 그 앱에 그대로 둔다
     private final SharedPreferences store;
     private final Map<Integer, Runnable> asked = new HashMap<>();
     private int askNo = 100;
@@ -76,6 +78,7 @@ final class Core {
         ears = new Ears(this);
         door = new Door(this);
         eyes = new Eyes(this);
+        reader = new Reader(this);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         wrap = new MutableContextWrapper(c);
         // 다른 앱이 앞에 있어도 두뇌의 시계가 느려지지 않게 늘 보이는 것으로 알린다
@@ -95,6 +98,7 @@ final class Core {
             @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
             @JavascriptInterface public float fontScale() { return app.getResources().getConfiguration().fontScale; }
             @JavascriptInterface public boolean mic() { return has(Manifest.permission.RECORD_AUDIO); }
+            @JavascriptInterface public boolean reader() { return reader.on(); }
             @JavascriptInterface public boolean full() { return BuildConfig.FULL; }
             @JavascriptInterface public void call(int id, String name, String args) { main.post(() -> run(id, name, args)); }
         }, "MalloAndroid");
@@ -128,15 +132,44 @@ final class Core {
         root.removeAllViews(); take(web.view()); wrap.setBaseContext(app); web.useContext(app); activity = null; root = null; visible = false;
     }
     static void take(View v) { if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v); }
+    Eyes eyes() { return eyes; }
     Activity activity() { return activity; }
     View brainView() { return brain; }
 
     void js(String code) { main.post(() -> brain.evaluateJavascript(code, null)); }
-    void listenNow() { if (ready) js("window.mallo.listen()"); else listenWhenReady = true; }
+    void listenNow() { over = !visible; if (ready) js("window.mallo.listen()"); else listenWhenReady = true; }
+    /** 이어폰 단추나 떠 있는 판의 말하기. 듣는 중에 또 누르면 듣기를 끝낸다 */
+    void press() { if (ready) { if (!visible && !Hands.panelUp()) over = true; js("window.mallo.press()"); } else listenNow(); }
+    void front(boolean on) {
+        visible = on;
+        if (on) { over = false; Hands.panelHide(); reader.check(); js("window.__malloFront&&window.__malloFront()"); }
+        buttons();
+    }
+    private boolean working;
+    void buttons() { main.post(() -> reader.button(visible || working || Hands.panelUp())); } // 그 밖에는 음악 앱의 것이다
+    private int node; // 마지막으로 초점을 준 글의 번호. 새 글의 번호는 늘 더 크다
+    /**
+     * 톡백 초점을 말로 화면 속의 글로 옮긴다. 웹 화면은 톡백이 그 안에 있을 때만 스스로 초점을 옮겨 주어서,
+     * 톡백이 화면 바깥이나 화면 전체에 머물러 있으면 우리가 그 글을 찾아 직접 옮겨야 한다.
+     */
+    private void land(String id, long until, Reply re) {
+        if (!visible || !reader.on()) { re.ok(false); return; }
+        if (!brain.hasFocus()) brain.requestFocus();
+        android.view.accessibility.AccessibilityNodeProvider p = brain.getAccessibilityNodeProvider();
+        if (p != null) { p.createAccessibilityNodeInfo(View.NO_ID); int n = find(p, id, node, node + 4000); if (n < 0 && android.os.SystemClock.uptimeMillis() > until - 700) n = find(p, id, 0, 60000);
+            if (n >= 0) { node = n; boolean ok = p.performAction(n, android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null); log("land " + n + " " + ok); re.ok(true); return; } }
+        if (android.os.SystemClock.uptimeMillis() > until) { log("land none"); re.ok(false); return; }
+        main.postDelayed(() -> land(id, until, re), 70);
+    }
+    private static int find(android.view.accessibility.AccessibilityNodeProvider p, String id, int from, int to) {
+        for (int i = Math.max(1, from); i < to; i++) { android.view.accessibility.AccessibilityNodeInfo n = p.createAccessibilityNodeInfo(i); if (n != null && id.equals(n.getViewIdResourceName())) return i; }
+        return -1;
+    }
     boolean talking() { return voice.busy(); }
     void stopAll() { js("window.mallo&&window.mallo.stop()"); }
     void route(JSONObject r) { js("window.__malloRoute&&window.__malloRoute(" + JSONObject.quote(r.toString()) + ")"); }
-    boolean webBackIfShown() { return web.backIfShown(); }
+    /** 뒤로: 웹 창, 말로 안의 다른 화면, 그다음에 물러나기 */
+    void back(Runnable leave) { if (web.backIfShown()) return; brain.evaluateJavascript("!!(window.__malloBack&&window.__malloBack())", v -> { if (!"true".equals(v)) leave.run(); }); }
     void bringFront() {
         try { app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); }
         catch (Exception e) { log(e.getClass().getSimpleName()); }
@@ -179,7 +212,12 @@ final class Core {
         if (name.startsWith("see.")) { eyes.call(name.substring(4), a, re); return; }
         switch (name) {
             case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } re.ok(null); break;
-            case "state": WorkService.state(this, a.getString(0)); re.ok(null); break;
+            case "state": { String s = a.getString(0); working = !s.equals("idle"); buttons(); WorkService.state(this, s); re.ok(null); break; }
+            case "reader.hush": reader.hush(); re.ok(null); break;
+            case "reader.quiet": reader.quiet(a.optLong(0), re); break;
+            case "reader.hold": if (visible && !brain.hasFocus()) brain.requestFocus(); re.ok(visible); break;
+            case "reader.land": land(a.getString(0), android.os.SystemClock.uptimeMillis() + 1600, re); break;
+            case "panel": if (!visible) { Hands.panel(this, a.getJSONObject(0)); buttons(); } re.ok(!visible); break;
             case "tts.speak": voice.speak(a.getString(0), (float) a.optDouble(1, 1), (float) a.optDouble(2, 1), re); break;
             case "tts.stop": voice.stop(); re.ok(null); break;
             case "stt.listen": voice.stop(); ears.listen(re); break;
@@ -217,7 +255,7 @@ final class Core {
     private void phone(String name, JSONArray a, Reply re) throws Exception {
         if (name.equals("ready")) { re.ok(Hands.self != null); return; }
         if (name.equals("openSettings")) { start(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); re.ok(null); return; }
-        if (name.equals("finish")) { if (!visible) bringFront(); re.ok(null); return; }
+        if (name.equals("finish")) { boolean go = !visible && !over; if (go) bringFront(); re.ok(go); return; }
         if (name.equals("apps")) { bg(pool, re, () -> Apps.list(app)); return; }
         if (name.equals("open")) { re.ok(Apps.open(this, a.getString(0))); return; }
         if (name.equals("share")) { re.ok(Apps.share(this, a.getString(0), a.getString(1))); return; }
@@ -226,6 +264,9 @@ final class Core {
         bg(phonePool, re, () -> switch (name) {
             case "look" -> h.look();
             case "photo" -> h.photo(a.optBoolean(0));
+            case "see" -> h.see(eyes);
+            case "picture" -> h.picture();
+            case "point" -> h.point(a.getDouble(0), a.getDouble(1), eyes);
             case "tap" -> h.tap(a.getInt(0));
             case "type" -> h.type(a.getInt(0), a.getString(1), a.optBoolean(2));
             case "scroll" -> h.scroll(a.getString(0), a.isNull(1) ? -1 : a.getInt(1));

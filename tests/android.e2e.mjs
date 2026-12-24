@@ -46,7 +46,7 @@ try {
     adb('install', '-r', APK); sh('pm clear app.mallo'); sh('settings delete secure enabled_accessibility_services'); sh('pm grant app.mallo android.permission.RECORD_AUDIO'); sh('pm grant app.mallo android.permission.POST_NOTIFICATIONS'); sh('pm grant app.mallo android.permission.READ_CALENDAR'); sh('pm grant app.mallo android.permission.WRITE_CALENDAR');
     sh('am start -W -n app.mallo/.MainActivity'); await attach();
     await until(() => page.ev("[...document.querySelectorAll('#choices button')].some((b)=>b.textContent==='괜찮아요')"), '빠르기 묻기'); shot('1-welcome');
-    await hear('괜찮아요'); await said(/연습해 볼까요/); await hear('아니요'); await said(/이어 볼까요/); await hear('아니요'); await said(/오늘 날씨라고/); await idle();
+    await hear('괜찮아요'); await said(/오늘 날씨 알려 줘.*해 보세요/); await idle();
   });
   await step('시간, 배터리, 날씨', async () => {
     await mark(); await hear('지금 몇 시야'); await said(/시 .*분|시예요|정각/); await idle();

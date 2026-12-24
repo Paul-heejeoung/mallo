@@ -15,4 +15,7 @@ await Promise.all([['phone', 390, 844, 'light'], ['dark', 390, 844, 'dark'], ['p
   if (n === 'phone') { await tell('오늘 서울 날씨'); await said(/서울.*도/); }
   assert.deepEqual(er, [], n);
 }));
+// 화면 낭독기로 듣기: 말로는 소리를 내지 않고, 답마다 초점이 그 답으로 간다
+{ const p = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); await p.goto(U); await p.click('#begin-reader'); const at = (re) => p.waitForFunction((s) => new RegExp(s).test(document.activeElement.textContent) && document.activeElement.closest('#log'), re.source, { timeout: 20000 });
+  await at(/체험판이에요/); await p.fill('#text', '카카오톡 읽어 줘'); await p.click('#write button'); await at(/지금 혼자/); await p.locator('#choices button', { hasText: '혼자' }).first().click(); await at(/엄마, 10분/); assert.match(await p.innerText('#log'), /두부/); assert.deepEqual(await p.evaluate(() => window.__said ?? []), []); }
 await b.close(); srv.close(); console.log('체험판 통과: 네 가지 모양');

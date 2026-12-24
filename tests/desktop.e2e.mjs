@@ -9,9 +9,10 @@ const said = (re, ms) => until(async () => (await spoken()).find((s) => re.test(
 const step = async (n, f) => { const t = Date.now(); await f(); console.log(`✔ ${n} (${Date.now() - t}ms)`); };
 const shots = process.env.SHOTS; const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${n}.png` }); };
 try {
-  await step('처음 인사와 빠르기 묻기', async () => { await said(/저는 말로예요/); await page.getByRole('button', { name: '괜찮아요', exact: true }).click(); await said(/연습해 볼까요/); await page.getByRole('button', { name: '아니요', exact: true }).click(); await said(/이어 볼까요/); await shot('first'); await page.getByRole('button', { name: '아니요', exact: true }).click(); await said(/오늘 날씨라고/); });
-  await step('날씨: 도시를 묻고 진짜 날씨를 말한다', async () => { await page.getByRole('button', { name: '날씨' }).click(); await said(/어느 도시/); await page.getByLabel('글자로 시키기').fill('수원이요'); await page.keyboard.press('Enter'); await said(/지금 수원 기온은 .*도/); });
-  await step('새 소식', async () => { await page.getByRole('button', { name: '새 소식' }).click(); await said(/새 소식 \d+가지/); });
+  await step('처음 인사와 빠르기 묻기', async () => { await said(/저는 말로예요/); await page.getByRole('button', { name: '괜찮아요', exact: true }).click(); await said(/오늘 날씨 알려 줘.*해 보세요/); await shot('first'); });
+  const thing = async (t) => { await page.getByRole('button', { name: '할 수 있는 일' }).click(); await page.locator('#easy').getByRole('button', { name: t, exact: true }).click(); };
+  await step('날씨: 도시를 묻고 진짜 날씨를 말한다', async () => { await thing('날씨'); await said(/어느 도시/); await page.getByLabel('글자로 부탁하기').fill('수원이요'); await page.keyboard.press('Enter'); await said(/지금 수원 기온은 .*도/); });
+  await step('새 소식', async () => { await thing('새 소식'); await said(/새 소식 \d+가지/); });
   await step('개인정보: 확인 전 화면에도 없다가, 확인 뒤 읽고, 이어폰이 빠지면 다시 가린다', async () => {
     await app.evaluate(() => { global.testRoute = { headphones: true, name: '버즈' }; });
     page.evaluate(() => { window.mallo.speaker.present({ summary: '연금 53만 원이 입금됐어요.' }); }); await said(/귀에 끼고 계신가요/);
@@ -19,7 +20,7 @@ try {
     await app.evaluate(() => { global.testRoute = { headphones: false, name: '' }; global.mainWin.webContents.send('testRoute', global.testRoute); }); await until(async () => !(await page.content()).includes('53만'), '다시 가리기');
   });
   await step('로그인으로 잇기: 이 컴퓨터의 임시 문으로 돌아온다', async () => {
-    await page.getByRole('button', { name: '인공지능 잇기' }).click(); await page.getByRole('button', { name: '처음이에요' }).click(); await page.getByRole('button', { name: '유료' }).click(); await page.getByRole('button', { name: '네', exact: true }).click();
+    await thing('큰 인공지능 잇기'); await page.getByRole('button', { name: '처음이에요' }).click(); await page.getByRole('button', { name: '유료' }).click(); await page.getByRole('button', { name: '네', exact: true }).click();
     const url = new URL(await until(() => app.evaluate(() => global.trace.find((t) => t[0] === 'open')?.[1]), '주소 열기')); assert.equal(url.searchParams.get('limit'), '5');
     const cb = new URL(url.searchParams.get('callback_url')); cb.searchParams.set('code', 'fake'); cb.searchParams.set('state', url.searchParams.get('state')); assert.match(await (await fetch(cb)).text(), /로그인이 끝났어요/); await said(/연결을 마치지 못했어요/);
   });
@@ -29,8 +30,14 @@ try {
     const r = await page.evaluate(async (u) => { const w = window.mallo.platform.web; const a = await w.open(u); const id = (l) => a.items.find((x) => x.label.startsWith(l)).id; const sel = await w.type(id('역'), '부산'); const pw = await w.type(id('비밀번호'), 'x').catch((e) => e.message); const b = await w.type(sel.items.find((x) => x.label === '검색어').id, '부산 KTX', true); const c = await w.back(); const all = c.items.find((x) => x.label === '전체 보기'); if (!all) throw new Error(JSON.stringify([b, c])); const d = await w.tap(all.id); return { a, sel, pw, b, d }; }, u); srv.close();
     assert.ok(!JSON.stringify(r).includes('topsecret')); assert.ok(!JSON.stringify(r).includes('숨김글')); assert.match(r.pw, /쓰지 못/); assert.equal(r.sel.items.find((x) => x.role === '고르기칸').value, '부산'); assert.match(r.b.items[0].label, /부산(\+| )KTX/); assert.equal(r.d.title, '결과');
   });
+  await step('화면 낭독기가 켜지면 소리를 내지 않고, 답으로 초점이 간다', async () => {
+    await page.evaluate(() => mallo.stop()); await app.evaluate(() => { global.testReader = true; global.mainWin.webContents.send('reader', true); }); await until(() => page.evaluate(() => mallo.speaker.reader), '화면 낭독기 알아채기');
+    const n = (await spoken()).length; await page.fill('#text', '지금 몇 시야'); await page.keyboard.press('Enter'); await until(() => page.evaluate(() => /지금은 오/.test(document.activeElement.textContent)), '답으로 초점'); assert.equal((await spoken()).length, n);
+    await page.keyboard.press('Tab'); assert.match(await page.evaluate(() => document.activeElement.textContent), /말하기/); // 답 다음은 바로 말하기
+    await app.evaluate(() => { global.testReader = false; global.mainWin.webContents.send('reader', false); }); await until(() => page.evaluate(() => !mallo.speaker.reader), '다시 말로 목소리');
+  });
   await step('화면 접근성 자동 점검 (여섯 가지 모양)', async () => {
-    await page.evaluate(() => { for (const d of document.querySelectorAll('details.group')) d.open = true; });
+    await page.evaluate(() => mallo.stop()); await page.getByRole('button', { name: '설정', exact: true }).click(); await page.evaluate(() => { for (const d of document.querySelectorAll('details.group')) d.open = true; });
     for (const [w, t, s] of [['full', 'light', '1'], ['full', 'dark', '2.4'], ['full', 'yellow', '1.3'], ['mid', 'soft', '1.3'], ['slim', 'dark', '1.7'], ['mid', 'light', '1']]) {
       await page.selectOption('#s-width', w); await page.selectOption('#s-theme', t); await page.selectOption('#s-size', s); await page.waitForTimeout(150); await page.evaluate(() => scrollTo(0, 0)); await shot(`ui-${w}-${t}`);
       const v = (await page.evaluate(async (src) => { if (!window.axe) (0, eval)(src); return (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`); }, fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8'))); assert.deepEqual(v, [], `${w} ${t}`);

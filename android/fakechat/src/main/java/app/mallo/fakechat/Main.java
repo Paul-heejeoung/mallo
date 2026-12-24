@@ -15,6 +15,7 @@ public class Main extends Activity {
         super.onCreate(b); text = getIntent().getStringExtra("android.intent.extra.TEXT");
         LinearLayout r = new LinearLayout(this); r.setOrientation(LinearLayout.VERTICAL); r.setPadding(40, 140, 40, 140); setContentView(r);
         String show = getIntent().getStringExtra("show");
+        if ("home".equals(show) || "pass".equals(show)) { setTitle(show.equals("home") ? "우리집" : "본인확인"); setContentView(new Drawn(this, show.equals("pass"))); return; }
         if (show != null) { // 사진이 온 대화방
             TextView n = new TextView(this); n.setText("딸"); r.addView(n);
             android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888); pic.eraseColor(0xff2060c0); new android.graphics.Canvas(pic).drawCircle(300, 200, 120, new android.graphics.Paint() {{ setColor(0xffffcc00); }});

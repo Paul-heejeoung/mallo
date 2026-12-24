@@ -5,6 +5,12 @@ final class Hands extends android.content.ContextWrapper {
     static final Hands self = null;
     private Hands() { super(null); }
     static void touched() { }
+    static void panel(Core c, org.json.JSONObject o) { }
+    static void panelHide() { }
+    static boolean panelUp() { return false; }
+    Object see(Eyes e) throws Exception { throw none(); }
+    Object picture() throws Exception { throw none(); }
+    Object point(double x, double y, Eyes e) throws Exception { throw none(); }
     Object look() throws Exception { throw none(); }
     Object photo(boolean whole) throws Exception { throw none(); }
     Object tap(int id) throws Exception { throw none(); }

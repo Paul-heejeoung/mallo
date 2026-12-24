@@ -43,8 +43,10 @@ class LocalClaude {
     if (!this.p || this.id !== id || rest.length <= this.sent) { this.#start(system, model); this.id = id; }
     const news = rest.slice(this.sent).filter((m, i) => !(this.sent && i === 0 && m.role === 'assistant'));
     this.sent = rest.length;
-    const text = news.map((m) => (m.role === 'user' ? `[사용자] ${m.content}` : m.role === 'assistant' ? `[말로] ${m.content ?? JSON.stringify(m.tool_calls?.map((c) => c.function))}` : `[도구 결과]\n${m.content}`)).join('\n\n');
-    let out = await this.#send(text);
+    const text = news.map((m) => (m.role === 'user' ? `[사용자] ${Array.isArray(m.content) ? m.content.filter((x) => x.type === 'text').map((x) => x.text).join(' ') : m.content}` : m.role === 'assistant' ? `[말로] ${m.content ?? JSON.stringify(m.tool_calls?.map((c) => c.function))}` : `[도구 결과]\n${m.content}`)).join('\n\n');
+    // 그림이 있으면 그림까지 보낸다
+    const pics = news.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((x) => x.type === 'image_url').map((x) => /^data:(image\/\w+);base64,(.*)$/s.exec(x.image_url.url)).filter(Boolean).map(([, media_type, data]) => ({ type: 'image', source: { type: 'base64', media_type, data } }));
+    let out = await this.#send(pics.length ? [...pics, { type: 'text', text }] : text);
     for (let i = 0; tools?.length && i < 2; i++) {
       const j = pick(out);
       if (j?.tool) return { content: null, tool_calls: [{ id: `c${Date.now()}`, type: 'function', function: { name: j.tool, arguments: JSON.stringify(j.args ?? {}) } }] };

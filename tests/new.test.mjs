@@ -79,3 +79,28 @@ test('연습: 한 번씩 해 보면 끝까지 간다', async () => {
 test('연습: 잘 안 돼도 붙잡지 않고 넘어가고, 멈추기를 누르면 그만둔다', async () => {
   let p = fake(), m = await boot(p), d = m.hear('사용법 알려 줘'); await until(() => m.pending); for (let i = 0; i < 3; i++) await m.hear('음 글쎄 그게'); await until(() => /두 번째/.test(p.all())); await m.stop(); await d; assert.equal(m.busy, null); assert.doesNotMatch(p.all(), /끝났어요/);
 });
+
+// ── 화면 낭독기가 읽고, 초점이 답으로 간다 ──
+const withReader = (over = {}) => { const p = fake({ kind: 'android', ...over }); p.reader = { on: async () => p.on ?? true, onChange: (f) => { p.fire = f; }, hush() {}, quiet: async () => true }; return p; };
+const types = (p) => p.events.map((e) => e.type);
+test('톡백이 켜져 있으면 말로는 소리를 내지 않고, 답마다 초점을 한 번 옮긴다', async () => {
+  const p = withReader(), m = await boot(p); m.earMs = 1; await m.hear('지금 몇 시야'); await until(() => types(p).includes('focus'));
+  assert.deepEqual(p.spoken, []); assert.equal(types(p).filter((t) => t === 'focus').length, 1); assert.match(p.events.find((e) => e.type === 'say').text, /지금은/);
+});
+test('톡백: 결론과 자세한 내용을 한꺼번에 올리고, 넘기라는 말을 하지 않는다', async () => {
+  const p = withReader(), m = await boot(p); await m.speaker.present({ summary: '세 곳을 찾았어요.', details: ['첫 집은 열었어요.', '둘째 집은 닫았어요.'] }); await m.speaker.settled();
+  assert.deepEqual(p.events.find((e) => e.type === 'answer').items.map((x) => x.text), ['세 곳을 찾았어요.', '첫 집은 열었어요.', '둘째 집은 닫았어요.']); assert.ok(!types(p).includes('say'));
+  await m.hear('다음'); assert.equal(p.events.at(-1).type === 'focus' ? p.events.at(-1).at : p.events.find((e) => e.at === 1)?.at, 1);
+});
+test('톡백: 개인정보는 확인하기 전에 대화에 올라오지 않는다', async () => {
+  const p = withReader(), m = await boot(p); m.earMs = 1; const d = m.speaker.present({ summary: '입금 문자가 왔어요.', details: ['연금 53만 원이에요.'] }); await until(() => m.pending); await m.speaker.settled();
+  assert.ok(!/53/.test(JSON.stringify(p.events))); await m.hear('같이 있어요'); await d; assert.ok(!/53/.test(JSON.stringify(p.events)));
+  const a = m.hear('가린 것 읽어 줘'); await until(() => m.pending); await m.hear('혼자야'); await a; assert.match(JSON.stringify(p.events), /53만/);
+});
+test('톡백을 끄면 말로 목소리로, 켜면 다시 톡백으로 바뀐다', async () => {
+  const p = withReader(), m = await boot(p); p.on = false; await p.fire(false); await m.hear('지금 몇 시야'); assert.match(p.all(), /지금은/); p.clear(); p.on = true; await p.fire(true); await m.hear('지금 몇 시야'); assert.equal(p.all(), '');
+});
+test('말로 부탁하면 답한 뒤 이어서 듣고, 말씀이 없으면 조용히 끝낸다. 글로 부탁하면 듣지 않는다', async () => {
+  let n = 0; const p = withReader({ stt: { available: true, stop() {}, listen: async () => (++n === 1 ? { text: '지금 몇 시야' } : { error: 'silence' }) } }), m = await boot(p); m.earMs = 1;
+  await m.listen(); await until(() => n === 2); await new Promise((r) => setTimeout(r, 30)); assert.equal(p.events.filter((e) => e.type === 'say').length, 1); await m.hear('지금 몇 시야'); await new Promise((r) => setTimeout(r, 60)); assert.equal(n, 2);
+});
