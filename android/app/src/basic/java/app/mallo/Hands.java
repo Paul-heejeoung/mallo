@@ -1,0 +1,15 @@
+package app.mallo;
+
+/** 기본판에는 다른 앱을 대신 쓰는 기능이 없다. 늘 꺼져 있는 자리만 둔다. */
+final class Hands extends android.content.ContextWrapper {
+    static final Hands self = null;
+    private Hands() { super(null); }
+    static void touched() { }
+    Object look() throws Exception { throw none(); }
+    Object photo(boolean whole) throws Exception { throw none(); }
+    Object tap(int id) throws Exception { throw none(); }
+    Object type(int id, String text, boolean enter) throws Exception { throw none(); }
+    Object scroll(String dir, int id) throws Exception { throw none(); }
+    Object back() throws Exception { throw none(); }
+    private static Exception none() { return new Exception("기본판에는 없는 기능"); }
+}

@@ -46,9 +46,25 @@ const pages = fs.readdirSync('site/pages');
 for (const f of pages) { const s = fs.readFileSync(`site/pages/${f}`, 'utf8'); const m = JSON.parse(s.match(/^<!--(\{.*\})-->/)[1]); fs.writeFileSync(`${OUT}/${f}`, layout(f, m, fill(s.replace(/^<!--.*-->\n/, '')))); }
 for (const f of ['site.css', 'view.js', 'demo.js', 'icon.svg', 'icon-180.png', 'icon-512.png', 'card.png', 'app.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
 fs.copyFileSync('ui/signals.js', `${OUT}/signals.js`);
+// 체험판: 앱 화면을 그대로 쓰고, 앞에 시작하기 화면만 붙인다
+fs.mkdirSync(`${OUT}/try`); for (const f of ['app.js', 'style.css']) fs.copyFileSync(`build/app/${f}`, `${OUT}/try/${f}`); fs.copyFileSync('site/share.js', `${OUT}/share.js`);
+const app = fs.readFileSync('ui/index.html', 'utf8'), swap = (s, a, b) => { if (s.split(a).length !== 2) throw new Error(`체험판 자리: ${a}`); return s.replace(a, () => b); };
+const shareBox = '<div class="tell"><button type="button" class="tellbtn" data-url="' + BASE + 'try/">이 체험판 알려 주기</button><p role="status"></p></div>';
+let t = swap(app, "connect-src 'self'", "connect-src 'self' https://api.open-meteo.com");
+t = swap(t, '<title>말로</title>', `<title>말로 써 보기 — 설치 없이 바로</title><meta name="description" content="화면을 안 보고 카톡을 읽고 답장해 보세요. 설치도 가입도 없어요."><link rel="canonical" href="${BASE}try/"><link rel="icon" href="../icon.svg" type="image/svg+xml">
+<meta property="og:title" content="화면을 안 보고 카톡에 답장해 보세요"><meta property="og:description" content="시각장애인을 위한 무료 AI 비서 말로. 설치 없이 바로 써 보기"><meta property="og:type" content="website"><meta property="og:url" content="${BASE}try/"><meta property="og:image" content="${BASE}card.png">`);
+t = swap(t, '<main>', `<main id="intro" class="intro"><h1>말로 써 보기</h1>
+<p class="big1">화면을 보지 말고, 카톡에 답장해 보세요.</p>
+<p>말로는 시각장애인을 위한 AI 비서예요. 설치도 가입도 없이 여기서 바로 써 보실 수 있어요.</p>
+<ul><li>메시지 세 개는 지어낸 연습용이에요. 진짜 카카오톡은 읽지 않고, 답장도 나가지 않아요.</li><li>소리가 나요. 말로 시키시려면 마이크를 허락해 주세요. 글자나 단추로 시키셔도 돼요.</li><li>마이크로 하신 말씀은 쓰시는 인터넷 앱을 만든 회사가 글자로 바꿔요. 말로는 저장하지 않아요.</li></ul>
+<button type="button" id="begin" class="block go" disabled><span>시작하기</span></button>
+<p><a href="../index.html">말로 홈페이지로 가기</a></p></main>
+<main id="app" hidden><p class="trial"><strong>체험판</strong> 메시지는 지어낸 것이고, 답장은 나가지 않아요. <a href="../index.html#get">말로 내려받기</a></p>${shareBox}`);
+t = swap(t, '<script type="module" src="app.js"></script>', '<script type="module" src="app.js"></script><script type="module" src="../share.js"></script>');
+fs.writeFileSync(`${OUT}/try/index.html`, t); fs.appendFileSync(`${OUT}/try/style.css`, fs.readFileSync('site/try.css', 'utf8'));
 fs.writeFileSync(`${OUT}/downloads.json`, JSON.stringify({ name: 'mallo', version, homepage: BASE, license: 'MIT', files }, null, 2));
 fs.writeFileSync(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${BASE}sitemap.xml\n`);
-fs.writeFileSync(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.filter((p) => p !== '404.html').map((p) => `<url><loc>${p === 'index.html' ? BASE : BASE + p}</loc></url>`).join('')}</urlset>\n`);
+fs.writeFileSync(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${[...pages, 'try/'].filter((p) => p !== '404.html').map((p) => `<url><loc>${p === 'index.html' ? BASE : BASE + p}</loc></url>`).join('')}</urlset>\n`);
 fs.writeFileSync(`${OUT}/.nojekyll`, '');
 // 검색 서비스에 새 글을 알릴 때 쓰는 확인 번호(비밀이 아니다)
 const FIND = 'fdc6d44ea0d7c942417767b4eb7fda8f'; fs.writeFileSync(`${OUT}/${FIND}.txt`, FIND);
@@ -58,7 +74,8 @@ fs.writeFileSync(`${OUT}/llms.txt`, `# 말로 (Mallo)
 
 - 지원 기기: 안드로이드 8 이상, 윈도우 10 이상(x64), 맥(애플 칩·인텔). 아이폰은 아직 없다.
 - AI 없이 무료로 되는 것: 시간, 날씨, 새 소식, 앱 열기. 안드로이드 두 판 모두 카메라로 종이 글자 읽기(기기 안에서), 소비기한 찾기, 고지서 금액과 내는 날 정리, 달력이 된다. 전체판은 카카오톡·문자 읽기와 답장(알림 접근), 카카오톡 보내기와 화면 읽고 누르기(접근성)도 된다.
-- 설치 막힘: 구글 플레이 프로텍트는 접근성이나 알림 허락이 든 앱을 브라우저로 받으면 설치를 막을 수 있고, 삼성 보안 위험 자동 차단은 앱 가게 밖의 앱을 모두 막는다. 막히면 기본판을 권한다. AI가 보안 기능을 대신 끄지 않는다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 이으면 하루 네다섯 가지 일 정도.
+- 설치 막힘: 구글 플레이 프로텍트는 접근성이나 알림 허락이 든 앱을 브라우저로 받으면 설치를 막을 수 있고, 삼성 보안 위험 자동 차단은 앱 가게 밖의 앱을 모두 막는다. 막히면 기본판을 권하되, 기본판까지 막혔다는 사례가 있다. AI가 보안 기능을 대신 끄지 않는다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 이으면 하루 네다섯 가지 일 정도.
+- 설치 없이 써 보기: ${BASE}try/ (지어낸 메시지로 읽기와 답장을 연습한다. 진짜로 보내지 않는다)
 - 다른 앱 조작은 안드로이드 전체판에서만 된다. 컴퓨터는 웹만 된다.
 - 결제와 송금은 하지 않는다. 보내기, 삭제, 예약은 사용자 확인 뒤에만 한다.
 - 한계: 앱 가게에 없는 앱이라 설치할 때 경고가 나온다. 실제 시각장애인 사용자 시험은 아직 하지 않았다.

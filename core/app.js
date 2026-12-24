@@ -50,7 +50,7 @@ export class Mallo {
     this.emit({ type: 'ready', ai: !!this.ai });
     if (!(await st.get('welcomed'))) return this.#guard(() => this.#welcome());
     const seq = this.listenSeq ?? 0;
-    await this.speaker.say('말로예요. 말하기 단추를 누르고 시키실 일을 말씀하세요.');
+    await this.speaker.say(this.platform.trial?.hello ?? '말로예요. 말하기 단추를 누르고 시키실 일을 말씀하세요.');
     this.#state('idle');
     this.#news(() => (this.listenSeq ?? 0) === seq && !this.busy && !this.pending).catch((e) => this.platform.log?.(String(e)));
   }
@@ -112,6 +112,8 @@ export class Mallo {
     if (this.platform.full === false && !forced && !this.pending && !this.agent && !this.busy) { const r = parse(text); if (r && !r.soft) { this.platform.signal('heard'); return this.#guard(() => this.#lettersBasic(r)); } }
     if (!forced && !this.pending && !this.agent && !this.busy) {
       const up = update.wants(text), pic = up ? null : photo.wants(text);
+      const T = this.platform.trial, no = T && (up ? T.update : pic || eyes.wants(text) || eyes.wantsDate(text) ? T.eyes : null);
+      if (no) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(no)); }
       if (up) { this.platform.signal('heard'); return this.#guard(() => this.#update(up)); }
       if (pic) { this.platform.signal('heard'); return this.#guard(() => this.#photo(pic, text)); }
       if (/^(말로\s?)?(말\s?)?(연습|사용법|쓰는\s?법)\s?(을|를)?\s?(좀\s?)?(하기|할래|하자|해\s?볼래|해\s?볼게|배우기|배울래|배우고\s?싶어|알려\s?줘|가르쳐\s?줘|시작|해\s?줘)?[.!?]?$/.test(text)) { this.platform.signal('heard'); return this.#guard(() => this.#practice()); }
@@ -260,6 +262,7 @@ export class Mallo {
     const bigger = /(에서|한테|에게|해서|하고|다음에)\s/.test(text) || text.length > 24;
     if (bigger && ['open_app', 'press', 'calendar', 'connect_service', 'settings', 'notifications', 'unsure'].includes(intent)) intent = 'task';
 
+    if (pf.trial?.[intent]) return say(pf.trial[intent]);
     if (ANSWERS[intent]) { for (const a of ANSWERS[intent]) if (await say(a) === 'stopped') return; return; }
     switch (intent) {
       case 'hello': return say('안녕하세요. 무엇을 도와드릴까요?');
@@ -493,9 +496,10 @@ export class Mallo {
     if (!talk && r.app === 'sms') return say(`${josa(who, '이/가')} 보낸 문자가 알림에 있어야 답장할 수 있어요. 카카오톡으로는 먼저 보낼 수 있어요.`);
     const heard = r.text ?? (await this.ask(`${to}${talk?.group ? ' 방' : ''}에 뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`.replace(/^(.*)에 뭐라고/, talk?.group ? '$1에 뭐라고' : '$1에게 뭐라고')));
     const body = r.text ?? told(heard); // "지금 간다고 해"는 "지금 간다"로
+    if (!talk?.canReply && this.platform.trial) return say(this.platform.trial.friend);
     if (!talk?.canReply && !(await this.#needPhone())) return;
     if (!(await this.confirm(`${talk?.group ? `여러 명이 있는 ${to} 방에` : `${to}에게`} ${how === '문자' ? '문자로' : `${how}으로`}, ${body}, 이렇게 보낼까요?`))) return say('네, 보내지 않았어요.');
-    if (talk?.canReply) { try { await L.reply(talk.id, body); this.platform.signal('done'); return say(`${to}${talk.group ? ' 방에' : '에게'} 보냈어요.`); } catch (e) { this.platform.log?.(String(e)); if (talk.kind !== 'kakao') return say('답장할 수 있는 시간이 지났어요. 보내지 못했어요.'); if (!(await this.#needPhone())) return; } }
+    if (talk?.canReply) { try { await L.reply(talk.id, body); this.platform.signal('done'); return say(`${to}${talk.group ? ' 방에' : '에게'} 보냈어요.${this.platform.trial?.sent ?? ''}`); } catch (e) { this.platform.log?.(String(e)); if (talk.kind !== 'kakao') return say('답장할 수 있는 시간이 지났어요. 보내지 못했어요.'); if (!(await this.#needPhone())) return; } }
     if (talk && talk.kind !== 'kakao') return say('이 문자에는 답장할 수 없게 되어 있어요. 보내지 않았어요.');
     this.#state('working', '카카오톡을 열고 있어요'); await this.speaker.say('카카오톡을 열어서 보낼게요. 잠깐만 기다려 주세요.', { remember: false });
     let x; try { x = await kakaoSend(this.platform.phone, to, body); } finally { await this.platform.phone.finish?.(); }
@@ -510,6 +514,7 @@ export class Mallo {
   async #sendFor(who, text) { await this.#send({ do: 'send', who, text, app: null }); return this.speaker.last?.text ?? ''; }
 
   async #task(text) {
+    if (this.platform.trial) return this.speaker.say(this.platform.trial.task);
     if (!this.ai) {
       const yes = await this.confirm('이 일은 큰 인공지능이 있어야 할 수 있어요. 지금 이어 드릴까요?');
       if (!yes) return this.speaker.say(`네. 시간, 날씨, 새 소식, 앱 열기${this.platform.messages ? ', 카카오톡 읽고 보내기' : ''}는 지금도 해 드릴 수 있어요.`);

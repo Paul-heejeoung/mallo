@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- 기본판: 다른 앱의 화면과 알림을 보지 않는다. 그래서 그 두 기능과 허락이 아예 들어 있지 않다. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
-    <application>
-        <service android:name=".Hands" tools:node="remove" />
-        <service android:name=".Letters" tools:node="remove" />
-    </application>
-</manifest>

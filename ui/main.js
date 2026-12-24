@@ -1,21 +1,22 @@
 import { Mallo } from '../core/app.js';
 import { desktop } from './platform-desktop.js';
 import { android } from './platform-android.js';
+import { web } from './platform-web.js';
 
 const $ = (id) => document.getElementById(id);
-const platform = window.MalloAndroid ? android() : desktop();
+const platform = window.MalloAndroid ? android() : window.malloNative ? desktop() : web(); // 껍데기가 없으면 홈페이지의 체험판이다
 const app = new Mallo(platform);
 window.mallo = app; let lead = false; // 안드로이드 껍데기와 시험이 부른다
 const root = document.documentElement;
 
-const has = (x, l) => (x ? l : []);
+const has = (x, l) => (x ? l : []), trial = platform.trial;
 const EASY = [
   ...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]),
   ...has(platform.eyes, [['카메라로 읽어 줘', '카메라로 종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['앞에 뭐가 있어', '앞에 있는 것 보기']]),
-  ['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ['뉴스 읽어 줘', '새 소식'],
+  ['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial, [['뉴스 읽어 줘', '새 소식']]),
   ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']]), ...has(platform.phone, [['화면 읽어 줘', '화면 읽기']]),
-  ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ['인공지능 이어 줘', '인공지능 잇기'], ...has(!platform.messages, [['카카오 연결해 줘', '카카오 도구 잇기']]),
-  ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기'], ['업데이트해 줘', '새 판 확인'],
+  ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['인공지능 이어 줘', '인공지능 잇기']]), ...has(!platform.messages, [['카카오 연결해 줘', '카카오 도구 잇기']]),
+  ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기'], ...has(!trial, [['업데이트해 줘', '새 판 확인']]),
 ];
 for (const [say, name] of EASY) { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => { lead = true; app.hear(say); }; $('easy').append(b); }
 
@@ -74,6 +75,7 @@ for (const [name, , turn] of ON) {
   const li = document.createElement('li'), t = document.createElement('span'), v = document.createElement('b'), b = document.createElement('button');
   t.textContent = name; v.textContent = '켜져 있어요'; v.hidden = true; b.type = 'button'; b.textContent = `${name} 켜기`; b.onclick = () => { lead = true; turn(); }; li.append(t, v, b); $('on-list').append(li);
 }
+$('on').hidden = !!trial;
 async function status() { [...$('on-list').children].forEach(async (li, i) => { const ok = await Promise.resolve(ON[i][1]()).catch(() => false); li.children[1].hidden = !ok; li.children[2].hidden = !!ok; }); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) status(); });
 $('keys').hidden = platform.kind !== 'desktop';
@@ -113,6 +115,6 @@ for (const k of ['size', 'width', 'theme']) $(`s-${k}`).onchange = async (e) => 
 $('s-about').onchange = async (e) => { app.about = e.target.value; await store.set('about', app.about); if (app.worker) app.worker.about = app.about; };
 
 await look();
-platform.ready?.();
+platform.ready?.(); await platform.gate?.();
 await Promise.race([app.start(), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();

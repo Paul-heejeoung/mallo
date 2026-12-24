@@ -1,0 +1,6 @@
+
+/* 체험판에만 붙는 앞 화면과 안내 줄 */
+[hidden]{display:none!important}
+.intro{max-width:34rem;padding-top:2rem}.intro .big1{font-size:1.7rem;line-height:1.35;font-weight:800;margin:.6rem 0 1rem}.intro li{margin:.5rem 0}.intro #begin{width:100%;margin:1.2rem 0;justify-content:center}
+.trial{margin:0 0 .8rem;padding:.6rem .9rem;border:2px dashed var(--edge);border-radius:1rem;font-size:.95rem}.intro a,.trial a{color:inherit;font-weight:800;text-underline-offset:.2em;display:inline-block;padding:.35rem 0}
+.tell{margin:0 0 1rem}.tell p{margin:.3rem 0 0}.tell p:empty{display:none}
