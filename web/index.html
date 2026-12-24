@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko" data-edition="web">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://openrouter.ai; manifest-src 'self'; form-action 'none'; base-uri 'none'">
+<title>설치 없이 쓰는 말로</title><meta name="description" content="아이폰, 안드로이드, 컴퓨터에서 설치 없이 바로 쓰는 말로. 사진과 종이를 찍어 설명을 듣고, 궁금한 것을 말로 물어보세요."><meta name="referrer" content="no-referrer"><link rel="canonical" href="https://paul-heejeoung.github.io/mallo/web/"><link rel="manifest" href="app.webmanifest"><link rel="icon" href="../icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../icon-180.png"><meta name="theme-color" content="#ffc92e">
+<meta property="og:title" content="설치 없이 쓰는 말로"><meta property="og:description" content="사진과 종이를 찍어 설명을 듣고, 궁금한 것을 말로 물어보세요. 시각장애인을 위한 무료 AI 비서"><meta property="og:type" content="website"><meta property="og:url" content="https://paul-heejeoung.github.io/mallo/web/"><meta property="og:image" content="https://paul-heejeoung.github.io/mallo/card.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="intro" class="intro"><h1>설치 없이 쓰는 말로</h1>
+<p class="big1">휴대폰과 컴퓨터에서 설치하지 않고 바로 쓰세요.</p>
+<h2>답을 어떻게 들으시겠어요?</h2>
+<button type="button" id="begin-reader" disabled>화면 낭독기로 듣기<span>보이스오버, 톡백, 센스리더를 켜 두신 분</span></button>
+<button type="button" id="begin" disabled>말로 목소리로 듣기<span>화면 낭독기를 쓰지 않는 분</span></button>
+<details class="group see"><summary><h2>보기 설정</h2></summary><div class="set"><label for="f-size">글자 크기</label><select id="f-size" data-look="size"><option value="1">보통</option><option value="1.3">크게</option><option value="1.7">아주 크게</option><option value="2.4">가장 크게</option></select></div><div class="set"><label for="f-theme">화면 색</label><select id="f-theme" data-look="theme"><option value="auto">기기 설정 따르기</option><option value="dark">검은 바탕에 흰 글자</option><option value="yellow">검은 바탕에 노란 글자</option><option value="light">흰 바탕에 검은 글자</option><option value="soft">눈부심이 적은 바탕</option></select></div></details>
+<h2>할 수 있는 일</h2>
+<ul><li>날씨와 시간은 바로 알려 드려요.</li><li>AI를 연결하면 약 봉투나 사진을 찍어 설명을 듣고, 궁금한 것을 물어보실 수 있어요. 로그인 한 번이면 되고, 무료로도 돼요.</li><li>카카오톡 읽기와 다른 앱 대신 쓰기는 <a href="../index.html#get">안드로이드용 말로</a>에서 돼요.</li></ul>
+<div id="putbox"><h2>홈 화면에 두기</h2><p>홈 화면에 두면 앱처럼 열려요. 안드로이드에서는 다른 앱의 사진이나 글을 공유로 보내실 수도 있어요.</p>
+<button type="button" id="put" data-put hidden>홈 화면에 말로 두기</button><p id="putsay" role="status"></p>
+<p>아이폰은 사파리의 공유 버튼에서 “홈 화면에 추가”를 고르세요. 그렇게 열면 말하기 버튼이 안 될 수 있으니, 글 입력란에서 키보드의 받아쓰기를 쓰세요.</p></div>
+<p>마이크로 하신 말씀은 브라우저를 만든 회사가 글자로 바꿔요. 설정은 이 브라우저에만 남아요. <a href="../privacy.html#web">개인정보</a></p>
+<p><a href="../index.html">말로 홈페이지로 가기</a></p></main>
+<input type="file" id="photo" accept="image/*" hidden>
+<main id="app" hidden>
+<section id="chat" aria-labelledby="h-chat">
+  <div class="top">
+    <h1 id="h-chat">말로</h1>
+    <button type="button" id="go-things">할 수 있는 일</button>
+    <button type="button" id="go-set">설정</button>
+  </div>
+  <div id="log"></div>
+  <div id="picks">
+    <div id="choices" role="group" aria-label="대답 선택" hidden></div>
+    <div id="hints" role="group" aria-label="이렇게 말해 보세요"></div>
+    <div id="acts" hidden>
+      <button type="button" id="retry" hidden>다시 시도</button>
+      <button type="button" data-say="next" id="more" class="own" hidden>다음 내용</button>
+      <button type="button" data-say="repeat" id="again" class="own">다시 듣기</button>
+      <button type="button" data-say="unmask" id="unmask" hidden>가린 내용 보기</button>
+    </div>
+  </div>
+  <div id="ask-bar">
+    <div id="pads"><div id="now" hidden><p id="state"></p><button id="stop" type="button"><svg class="dots" viewBox="0 0 60 60" aria-hidden="true" focusable="false"><circle cx="13" cy="13" r="11"/><circle cx="13" cy="47" r="11"/><circle cx="47" cy="13" r="11"/><circle cx="47" cy="47" r="11"/></svg><span>멈추기</span></button></div>
+    <button id="talk" type="button"><span>말하기</span><svg class="voice" viewBox="0 0 121 80" aria-hidden="true" focusable="false"><rect x="0" y="31.0" width="9" height="18" rx="4.5"/><rect x="16" y="21.0" width="9" height="38" rx="4.5"/><rect x="32" y="9.0" width="9" height="62" rx="4.5"/><rect x="48" y="0.0" width="9" height="80" rx="4.5"/><rect x="64" y="15.0" width="9" height="50" rx="4.5"/><rect x="80" y="5.0" width="9" height="70" rx="4.5"/><rect x="96" y="23.0" width="9" height="34" rx="4.5"/><rect x="112" y="32.0" width="9" height="16" rx="4.5"/></svg></button></div>
+    <form id="write"><label for="text" class="sr">메시지 입력</label><input id="text" type="text" autocomplete="off" enterkeyhint="send" placeholder="메시지 입력"><button type="submit">보내기</button></form>
+  </div>
+</section>
+<section id="things" class="page" aria-labelledby="h-things" hidden>
+  <button type="button" class="back">대화로 돌아가기</button>
+  <h1 id="h-things" tabindex="-1">할 수 있는 일</h1>
+  <p>누르면 바로 시작해요. 말하거나 글로 입력하셔도 돼요.</p>
+  <div id="easy"></div>
+</section>
+<section id="settings" class="page" aria-labelledby="h-set" hidden>
+  <button type="button" class="back">대화로 돌아가기</button>
+  <h1 id="h-set" tabindex="-1">설정</h1>
+  <p id="keys" hidden>어디서든 컨트롤, 시프트, 스페이스를 함께 누르면 들어요. ESC 키를 누르면 멈춰요.</p>
+    <div class="group own" id="tone"><h2>말로 목소리</h2>
+    <div class="set"><label for="s-rate">말 빠르기</label><select id="s-rate"><option value="0.7">아주 천천히</option><option value="0.85">천천히</option><option value="1">보통</option><option value="1.2">조금 빠르게</option><option value="1.4">빠르게</option><option value="1.7">꽤 빠르게</option><option value="2">아주 빠르게, 두 배</option><option value="2.5">두 배 반</option><option value="3">가장 빠르게, 세 배</option></select></div>
+    <div class="set"><label for="s-tone">목소리</label><select id="s-tone" aria-describedby="tone-note"><option value="">기본 목소리</option></select><p id="tone-note" hidden></p></div>
+    <button type="button" id="hear">들어 보기</button>
+    </div>
+  <div class="group" id="on"><h2>지금 켜진 것</h2><ul id="on-list"></ul></div>
+    <details class="group">
+    <summary><h2>말하기와 듣기</h2></summary>
+    <div class="set"><label for="s-voice">답을 읽어 주는 것</label><select id="s-voice"><option value="auto">알아서: 톡백 같은 화면 낭독기가 켜져 있으면 화면 낭독기</option><option value="reader">언제나 화면 낭독기</option><option value="mallo">언제나 말로 목소리</option></select></div>
+    <div class="set own"><label for="s-length">말 길이</label><select id="s-length"><option value="short">결론만 짧게</option><option value="normal">결론 먼저, 하나씩</option><option value="long">끝까지 이어서</option></select></div>
+    <div class="set"><label for="s-listen">물어본 뒤 바로 듣기</label><select id="s-listen"><option value="on">바로 들어요</option><option value="off">말하기 버튼을 눌러야 들어요</option></select></div>
+    <div class="set"><label for="s-follow">답한 뒤 이어서 듣기</label><select id="s-follow"><option value="on">말로 부탁하면 이어서 들어요</option><option value="off">듣지 않아요</option></select></div>
+    </details>
+    <details class="group">
+    <summary><h2>개인정보</h2></summary>
+    <div class="set"><label for="s-hours">개인정보 확인 간격</label><select id="s-hours"><option value="2">두 시간마다</option><option value="5">다섯 시간마다</option><option value="24">하루마다</option></select></div>
+    <div class="set"><label for="s-habit">쓰던 이어폰 기억</label><select id="s-habit"><option value="on">기억해요</option><option value="off">기억하지 않아요</option></select></div>
+    </details>
+    <details class="group">
+    <summary><h2>화면 보기</h2></summary>
+    <div class="set"><label for="s-size">글자 크기</label><select id="s-size"><option value="1">보통</option><option value="1.3">크게</option><option value="1.7">아주 크게</option><option value="2.4">가장 크게</option></select></div>
+    <div class="set"><label for="s-width">화면 너비</label><select id="s-width"><option value="full">넓게</option><option value="mid">좁게</option><option value="slim">아주 좁게, 시야가 좁은 분께</option></select></div>
+    <div class="set"><label for="s-theme">화면 색</label><select id="s-theme"><option value="auto">기기 설정 따르기</option><option value="dark">검은 바탕에 흰 글자</option><option value="yellow">검은 바탕에 노란 글자</option><option value="light">흰 바탕에 검은 글자</option><option value="soft">눈부심이 적은 바탕</option></select></div>
+    </details>
+<div class="group" id="site-links"><h2>말로 홈페이지</h2><a href="../index.html" target="_blank" rel="noopener">홈페이지, 새 창</a><a href="../install.html" target="_blank" rel="noopener">설치 방법, 새 창</a><a href="../homescreen.html" target="_blank" rel="noopener">홈 화면에 추가하는 방법, 새 창</a><button type="button" data-put hidden>홈 화면에 말로 두기</button><p role="status"></p></div>
+    <details class="group">
+    <summary><h2>나에 대해</h2></summary>
+    <div class="set"><label for="s-about">말로가 알아 두면 좋은 것</label><textarea id="s-about" rows="3" aria-describedby="about-note"></textarea><p id="about-note">예: 수원에 살아요. 안내견과 함께 다녀요. 주민번호나 비밀번호는 적지 마세요.</p></div>
+    </details>
+</section>
+</main>
+<div id="announce" class="sr" aria-live="polite"></div>
+<script type="module" src="web.js"></script><script type="module" src="app.js"></script>
+</body>
+</html>

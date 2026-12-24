@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>설치 없이 쓰는 말로를 휴대폰 홈 화면에 추가하기 — 말로</title><meta name="description" content="안드로이드 크롬, 삼성 인터넷, 아이폰 사파리에서 말로를 홈 화면에 추가하는 방법. 톡백과 보이스오버로 따라 할 수 있게 글로만 적었어요."><link rel="canonical" href="https://paul-heejeoung.github.io/mallo/homescreen.html">
+<meta property="og:title" content="설치 없이 쓰는 말로를 휴대폰 홈 화면에 추가하기 — 말로"><meta property="og:description" content="안드로이드 크롬, 삼성 인터넷, 아이폰 사파리에서 말로를 홈 화면에 추가하는 방법. 톡백과 보이스오버로 따라 할 수 있게 글로만 적었어요."><meta property="og:type" content="website"><meta property="og:url" content="https://paul-heejeoung.github.io/mallo/homescreen.html"><meta property="og:image" content="https://paul-heejeoung.github.io/mallo/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="말로 시키면, 대신 하고 들려 드려요. 시각장애인을 위한 무료 AI 비서."><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png"><link rel="alternate" type="text/plain" href="llms.txt" title="AI를 위한 요약">
+<link rel="stylesheet" href="site.css"><script src="view.js"></script></head>
+<body><div id="view"><div class="page">
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<header><a class="brand" href="index.html"><img src="icon.svg" alt="">말로</a><nav aria-label="주요 화면"><ul><li><a href="index.html">다운로드</a></li><li><a href="install.html">설치 방법</a></li><li><a href="privacy.html">개인정보</a></li><li><a href="accessibility.html">접근성</a></li></ul></nav></header>
+<section aria-label="보기 설정"><details class="view" id="viewset" hidden><summary>보기 설정: 글자 크기, 색, 너비, 확대</summary><div class="in">
+<div><label for="v-size">글자 크기</label><select id="v-size" name="size"><option value="1">보통</option><option value="1.35">크게</option><option value="1.8">아주 크게</option><option value="2.5">두 배 반</option><option value="4">네 배</option></select></div>
+<div><label for="v-theme">색</label><select id="v-theme" name="theme"><option value="">기기 설정대로</option><option value="light">밝게</option><option value="dark">어둡게</option><option value="yellow">검은 바탕에 노란 글자</option><option value="soft">눈부심이 적은 바탕</option></select></div>
+<div><label for="v-width">화면 너비</label><select id="v-width" name="width"><option value="">넓게</option><option value="mid">좁게</option><option value="slim">아주 좁게</option></select></div>
+<div><label for="v-zoom">화면 전체 확대</label><select id="v-zoom" name="zoom"><option value="">안 함</option><option value="2">두 배</option><option value="3">세 배</option><option value="4">네 배</option></select></div>
+</div></details></section><p id="viewsay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0"></p>
+<main id="main" tabindex="-1"><h1>설치 없이 쓰는 말로를 홈 화면에 추가하기</h1>
+<p class="lead">한 번만 추가해 두시면 주소를 다시 찾지 않고, 홈 화면에서 앱처럼 여실 수 있어요.</p>
+<p>말로 앱 파일은 다운로드하지 않아요. 늘 쓰시는 인터넷 앱에 맞는 곳만 읽으세요. 화면 그림 없이 글로만 적었어요. 구글, 삼성, 애플의 안내를 보고 적었고 모든 휴대폰에서 눌러 보지는 못했어요. 버튼 이름이 다르면 비슷한 이름을 찾아보세요.</p>
+<nav aria-label="인터넷 앱 고르기"><ul class="jump"><li><a href="#open">먼저 할 일</a></li><li><a href="#chrome">안드로이드 크롬</a></li><li><a href="#samsung">삼성 인터넷</a></li><li><a href="#iphone">아이폰 사파리</a></li><li><a href="#can">할 수 있는 일과 없는 일</a></li><li><a href="#stuck">잘 안 될 때</a></li></ul></nav>
+
+<section><h2 id="open">먼저 할 일</h2>
+<ul>
+<li>추가하실 인터넷 앱에서 <a href="web/">설치 없이 쓰는 말로</a>를 여세요. 주소는 https://paul-heejeoung.github.io/mallo/web/ 이에요.</li>
+<li>카카오톡에서 주소를 누르면 카카오톡 안에서 열려요. 거기에는 홈 화면에 추가하는 메뉴가 없을 수 있으니 인터넷 앱으로 옮겨 여세요. 안드로이드는 화면 오른쪽 아래 “더보기”를 두 번 탭하고, 다른 인터넷 앱으로 여는 항목을 고르세요. 아이폰은 화면 오른쪽 아래 “공유”를 두 번 탭하고 사파리를 고르세요.</li>
+<li>톡백과 보이스오버 모두, 한 손가락으로 오른쪽으로 쓸어 넘기면 다음 항목으로 가고, 두 번 탭하면 눌러져요. 갤럭시 톡백과 구글 톡백도 이 동작은 같아요.</li>
+</ul>
+</section>
+
+<section><h2 id="chrome">안드로이드 크롬</h2>
+<h3>크롬 메뉴로 추가하기</h3>
+<ol>
+<li>크롬에서 <a href="web/">설치 없이 쓰는 말로</a>를 여세요.</li>
+<li>주소 표시줄 오른쪽 끝의 메뉴 버튼을 찾아 두 번 탭하세요. 톡백은 이 버튼을 “Chrome 맞춤설정 및 제어”나 “옵션 더보기”라고 읽을 수 있어요. 주소 표시줄은 보통 화면 맨 위에 있고, 설정을 바꾸셨으면 아래에 있어요.</li>
+<li>메뉴에서 오른쪽으로 쓸어 넘기며 “설치 및 바로가기 만들기”를 찾아 두 번 탭하세요. 이 항목이 없으면 “홈 화면에 추가”를 찾으세요. 크롬 버전에 따라 이름이 달라요.</li>
+<li>“설치”를 두 번 탭하세요. 한 번 더 물으면 다시 “설치”를 두 번 탭하세요. “바로가기 만들기”를 고르시면 앱처럼 열리지 않고 크롬 안에서 열려요.</li>
+</ol>
+<p>말로 첫 화면이나 “설정”에 “홈 화면에 말로 두기” 버튼이 나와 있으면 그 버튼을 쓰셔도 돼요. 두 번 탭하고, 나오는 창에서 “설치”를 두 번 탭하세요. 이 버튼은 나오지 않을 때도 있으니, 없으면 위의 메뉴로 하세요.</p>
+<h3>추가한 말로 찾기</h3>
+<p>갤럭시에서는 홈 화면이 아니라 앱스 화면에만 들어갈 수 있어요. 앱스 화면은 휴대폰에 있는 앱이 모인 곳이에요.</p>
+<ol>
+<li>홈 화면으로 가세요. 톡백을 켠 휴대폰은 대부분 한 손가락을 위로 쓸고, 떼지 않은 채 바로 왼쪽으로 쓸면 홈 화면으로 가요.</li>
+<li>홈 화면에서 두 손가락을 위로 쓸어 올려 앱스 화면을 여세요.</li>
+<li>“말로”를 찾으세요. 여기에서 두 번 탭해 바로 여셔도 돼요.</li>
+<li>홈 화면으로 꺼내시려면 “말로”에서 두 번 탭하되, 두 번째에 손가락을 떼지 말고 누르고 계세요.</li>
+<li>메뉴가 나오면 손가락을 떼고, “홈 화면에 추가”를 찾아 두 번 탭하세요.</li>
+</ol>
+<p>갤럭시에서 앱스 화면이 열리지 않으면, 휴대폰 “설정”의 “홈 화면”에서 앱스 버튼을 보여 주는 항목을 켜세요. 홈 화면에 앱스 버튼이 생겨요. 앱스 화면 없이 홈 화면만 쓰게 설정하셨으면 말로도 홈 화면에 있어요.</p>
+<p>픽셀처럼 갤럭시가 아닌 휴대폰도 두 손가락을 위로 쓸어 올리면 앱 목록이 열려요. 메뉴 이름은 휴대폰마다 조금 달라요.</p>
+</section>
+
+<section><h2 id="samsung">삼성 인터넷</h2>
+<p>갤럭시에 들어 있는 인터넷 앱이에요.</p>
+<ol>
+<li>삼성 인터넷에서 <a href="web/">설치 없이 쓰는 말로</a>를 여세요.</li>
+<li>화면 오른쪽 아래 끝의 메뉴 버튼을 두 번 탭하세요. 버전에 따라 이름이 “도구”나 “더보기”예요.</li>
+<li>“현재 페이지 추가”를 두 번 탭하세요.</li>
+<li>어디에 추가할지 고르는 목록에서 “홈 화면”을 두 번 탭하세요. “북마크”를 고르시면 홈 화면에는 나오지 않아요.</li>
+<li>이름을 확인하고 “추가”를 두 번 탭하세요. 한 번 더 물으면 다시 “추가”를 두 번 탭하세요.</li>
+<li>홈 화면으로 가서 “말로”를 찾으세요. 맨 마지막 홈 화면에 있을 수 있어요. 두 손가락으로 왼쪽이나 오른쪽으로 쓸어 넘기면 다른 홈 화면으로 가요.</li>
+</ol>
+<p>목록에 “홈 화면”이 없으면 휴대폰이 “쉬운 사용 모드”일 수 있어요. 삼성 인터넷은 그 모드에서 홈 화면에 추가하는 기능을 지원하지 않아요. 그럴 때는 <a href="#chrome">크롬</a>으로 해 보세요.</p>
+</section>
+
+<section><h2 id="iphone">아이폰 사파리</h2>
+<ol>
+<li>사파리에서 <a href="web/">설치 없이 쓰는 말로</a>를 여세요.</li>
+<li>“공유” 버튼을 찾아 두 번 탭하세요. 공유 버튼이 바로 보이지 않으면 “페이지 메뉴”나 “더 보기” 버튼을 먼저 두 번 탭하고, 그 안에서 “공유”를 두 번 탭하세요. 아이폰 버전과 사파리 설정에 따라 달라요.</li>
+<li>오른쪽으로 쓸어 넘기며 “홈 화면에 추가”를 찾아 두 번 탭하세요. 목록이 길어요. 세 손가락으로 쓸어 올리면 한 화면씩 내려가요.</li>
+<li>“홈 화면에 추가”가 없을 때만, 목록 맨 아래의 “동작 편집”을 두 번 탭하고 거기에서 “홈 화면에 추가”를 넣으세요.</li>
+<li>“웹 앱으로 열기”가 있으면 켜 두세요. 그래야 앱처럼 열려요.</li>
+<li>“추가”를 두 번 탭하세요. 홈 화면에 “말로”가 생겨요.</li>
+</ol>
+<p>홈 화면에서 처음 여시면 듣는 방법을 다시 고르셔야 해요. 아이폰은 사파리에서 쓰던 설정을 홈 화면의 말로로 옮겨 주지 않아요.</p>
+<h3>아이폰에서 말하기 버튼이 안 되면</h3>
+<p>요즘 아이폰에서는 말하기 버튼을 눌러도 말을 알아듣지 못할 수 있어요. iOS 27에서 그렇다는 보고가 여럿 있어요. 홈 화면에서 여셔도, 사파리에서 여셔도 그럴 수 있어요. 그럴 때는 키보드의 받아쓰기를 쓰세요.</p>
+<ol>
+<li>메시지 입력란을 두 번 탭하세요. 키보드가 나와요.</li>
+<li>키보드 쪽에 있는 “받아쓰기” 버튼을 찾아 두 번 탭하고 말씀하세요.</li>
+<li>다 말씀하셨으면 “받아쓰기” 버튼을 다시 두 번 탭하세요.</li>
+<li>말로의 “보내기” 버튼을 두 번 탭하세요.</li>
+</ol>
+<p>받아쓰기 버튼이 없으면 아이폰 “설정”의 “일반”, “키보드”에서 “받아쓰기 활성화”를 켜세요.</p>
+</section>
+
+<section><h2 id="can">할 수 있는 일과 없는 일</h2>
+<p>홈 화면에 추가해도 할 수 있는 일은 인터넷 앱에서 여실 때와 거의 같아요.</p>
+<h3>바로 되는 것</h3>
+<ul><li>“지금 몇 시야”, “오늘 날씨”. 무료예요.</li></ul>
+<h3>AI를 연결하면 되는 것</h3>
+<ul>
+<li>“약 봉투 읽어 줘”, “사진 설명해 줘”. 사진을 찍거나 골라서 AI에게 물어봐요. 보내기 전에 꼭 여쭤봐요.</li>
+<li>궁금한 것 묻기와 글 써 달라고 하기.</li>
+</ul>
+<p>“AI 연결해 줘”라고 하시면 로그인 화면으로 갔다가 돌아와요. 연결은 말로를 닫으면 끊어지고, 길어도 하루까지예요. 홈 화면에 추가하셔도 마찬가지예요.</p>
+<h3>안 되는 것</h3>
+<ul>
+<li>카카오톡과 문자 읽기, 답장하기.</li>
+<li>다른 앱 열기와 대신 누르기.</li>
+<li>뉴스, 달력, 때맞춰 알려 드리기.</li>
+<li>인터넷에서 찾아보기. 오늘의 시세나 기차 시간처럼 바뀌는 것은 확인하지 못해요.</li>
+</ul>
+<p>카카오톡 읽기와 다른 앱 대신 쓰기는 안드로이드에 전체판을 설치하셔야 돼요. <a href="install.html#android">설치 방법</a>에 적어 두었어요.</p>
+</section>
+
+<section><h2 id="stuck">잘 안 될 때</h2>
+<dl>
+<dt>추가하는 메뉴가 보이지 않아요</dt><dd>카카오톡이나 다른 앱 안에서 여셨을 수 있어요. 크롬, 삼성 인터넷, 사파리를 먼저 열고 주소를 넣어 보세요. 크롬의 시크릿 탭에서도 이 메뉴가 나오지 않아요. 보통 탭에서 여세요.</dd>
+<dt>이미 설치되어 있다고 해요</dt><dd>전에 추가하신 말로가 있어요. <a href="#chrome">안드로이드 크롬</a>의 “추가한 말로 찾기”대로 앱스 화면에서 찾아보세요.</dd>
+<dt>두 목소리가 겹쳐요</dt><dd>“톡백으로 읽어 줘”라고 말하거나 쓰세요. 아이폰에서는 “보이스오버로 읽어 줘”라고 하셔도 돼요.</dd>
+<dt>AI가 연결되지 않았다고 해요</dt><dd>말로를 닫았다가 여시면 다시 연결하셔야 해요. “AI 연결해 줘”라고 하세요.</dd>
+<dt>끝내 추가하지 못했어요</dt><dd>추가하지 않으셔도 말로는 그대로 쓰실 수 있어요. 인터넷 앱의 북마크에 넣어 두셔도 돼요.</dd>
+</dl>
+</section>
+</main>
+<footer><nav aria-label="그 밖의 화면"><ul><li><a href="index.html#help">도움 글</a></li><li><a href="teach.html">가르치는 분께: 20분 수업안</a></li><li><a href="changes.html">새로 나온 것과 고친 것</a></li><li><a href="share.html">말로를 알려 주실 분께</a></li><li><a href="agents.html">AI 에이전트와 개발자 안내</a></li></ul></nav><p>말로 0.6.1 시험판</p></footer>
+</div></div><div id="pan" role="region" aria-label="확대한 화면 움직이기"><button type="button" data-to="up">위</button><button type="button" data-to="left">왼쪽</button><button type="button" data-to="off">끄기</button><button type="button" data-to="right">오른쪽</button><button type="button" data-to="down">아래</button></div></body></html>

@@ -1,0 +1,63 @@
+{
+  "name": "mallo",
+  "version": "0.6.1",
+  "homepage": "https://paul-heejeoung.github.io/mallo/",
+  "license": "MIT",
+  "files": [
+    {
+      "id": "basic",
+      "label": "안드로이드 휴대폰, 기본판",
+      "os": "android",
+      "arch": "arm64, arm",
+      "requires": "안드로이드 8 이상. 접근성과 알림 권한이 없는 판",
+      "name": "mallo-basic-0.6.1.apk",
+      "url": "https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-basic-0.6.1.apk",
+      "bytes": 13291619,
+      "sha256": "3e1c1f7d5b38f20ff562c08fa10f6faec1eb465a1695a840c7bb4b167ac1567c"
+    },
+    {
+      "id": "android",
+      "label": "안드로이드 휴대폰, 전체판",
+      "os": "android",
+      "arch": "arm64, arm",
+      "requires": "안드로이드 8 이상. 접근성과 알림 접근을 쓴다",
+      "name": "mallo-0.6.1.apk",
+      "url": "https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1.apk",
+      "bytes": 13304135,
+      "sha256": "8330c595cfe7b52a2a34d758a2e5a2257511a705c0f9fe661d568d5cabc705ce"
+    },
+    {
+      "id": "win",
+      "label": "윈도우 컴퓨터",
+      "os": "windows",
+      "arch": "x64",
+      "requires": "윈도우 10 이상",
+      "name": "mallo-0.6.1-win-x64.exe",
+      "url": "https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-win-x64.exe",
+      "bytes": 273778622,
+      "sha256": "513018c4ce633b9c315e7a9ac0cbf9599b66c01dbc3654f45fac928ecede62a3"
+    },
+    {
+      "id": "mac",
+      "label": "맥, 애플 칩",
+      "os": "macos",
+      "arch": "arm64",
+      "requires": "맥 운영체제 13 이상",
+      "name": "mallo-0.6.1-mac-arm64.dmg",
+      "url": "https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-arm64.dmg",
+      "bytes": 288723547,
+      "sha256": "b2e36d077947f165507c7971620755004ebd5996ba81d37baf2df9198ff90a7d"
+    },
+    {
+      "id": "macintel",
+      "label": "맥, 인텔 칩",
+      "os": "macos",
+      "arch": "x64",
+      "requires": "맥 운영체제 13 이상",
+      "name": "mallo-0.6.1-mac-x64.dmg",
+      "url": "https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-x64.dmg",
+      "bytes": 297585788,
+      "sha256": "e80dc8f45d338857d853f01a77266e673b02a6527331113a22d9010377b804ca"
+    }
+  ]
+}

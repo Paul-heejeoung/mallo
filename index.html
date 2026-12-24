@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>말로 — 시각장애인을 위한 무료 AI 비서 앱</title><meta name="description" content="말로 부탁하면 카카오톡을 읽고 답장하고, 약 봉투와 우편물을 읽고, 앱과 인터넷을 대신 쓰고 결과를 소리와 진동으로 알려 주는 시각장애인용 AI 비서. 안드로이드, 윈도우, 맥. 무료, 가입 없음."><link rel="canonical" href="https://paul-heejeoung.github.io/mallo/">
+<meta property="og:title" content="말로 — 시각장애인을 위한 무료 AI 비서 앱"><meta property="og:description" content="말로 부탁하면 카카오톡을 읽고 답장하고, 약 봉투와 우편물을 읽고, 앱과 인터넷을 대신 쓰고 결과를 소리와 진동으로 알려 주는 시각장애인용 AI 비서. 안드로이드, 윈도우, 맥. 무료, 가입 없음."><meta property="og:type" content="website"><meta property="og:url" content="https://paul-heejeoung.github.io/mallo/"><meta property="og:image" content="https://paul-heejeoung.github.io/mallo/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="말로 시키면, 대신 하고 들려 드려요. 시각장애인을 위한 무료 AI 비서."><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png"><link rel="alternate" type="text/plain" href="llms.txt" title="AI를 위한 요약">
+<link rel="stylesheet" href="site.css"><script src="view.js"></script><script type="module" src="demo.js"></script><script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"말로","alternateName":"Mallo","url":"https://paul-heejeoung.github.io/mallo/","description":"시각장애인을 위한 말로 쓰는 AI 비서. 카카오톡을 읽고 답장하고, 종이의 글자를 읽고, 휴대폰 앱과 웹을 대신 쓰고 결과를 소리와 진동으로 알려 준다.","applicationCategory":"UtilitiesApplication","operatingSystem":"Android 8+, Windows 10+, macOS 13+","softwareVersion":"0.6.1","inLanguage":"ko","isAccessibleForFree":true,"license":"https://opensource.org/license/mit","audience":{"@type":"PeopleAudience","audienceType":"시각장애인, 저시력인"},"accessibilityFeature":["audioDescription","readingOrder","highContrastDisplay","resizeText"],"offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"downloadUrl":["https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-basic-0.6.1.apk","https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1.apk","https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-win-x64.exe","https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-arm64.dmg","https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-x64.dmg"]}</script></head>
+<body><div id="view"><div class="page">
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<header><a class="brand" href="index.html"><img src="icon.svg" alt="">말로</a><nav aria-label="주요 화면"><ul><li><a href="index.html" aria-current="page">다운로드</a></li><li><a href="install.html">설치 방법</a></li><li><a href="privacy.html">개인정보</a></li><li><a href="accessibility.html">접근성</a></li></ul></nav></header>
+<section aria-label="보기 설정"><details class="view" id="viewset" hidden><summary>보기 설정: 글자 크기, 색, 너비, 확대</summary><div class="in">
+<div><label for="v-size">글자 크기</label><select id="v-size" name="size"><option value="1">보통</option><option value="1.35">크게</option><option value="1.8">아주 크게</option><option value="2.5">두 배 반</option><option value="4">네 배</option></select></div>
+<div><label for="v-theme">색</label><select id="v-theme" name="theme"><option value="">기기 설정대로</option><option value="light">밝게</option><option value="dark">어둡게</option><option value="yellow">검은 바탕에 노란 글자</option><option value="soft">눈부심이 적은 바탕</option></select></div>
+<div><label for="v-width">화면 너비</label><select id="v-width" name="width"><option value="">넓게</option><option value="mid">좁게</option><option value="slim">아주 좁게</option></select></div>
+<div><label for="v-zoom">화면 전체 확대</label><select id="v-zoom" name="zoom"><option value="">안 함</option><option value="2">두 배</option><option value="3">세 배</option><option value="4">네 배</option></select></div>
+</div></details></section><p id="viewsay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0"></p>
+<main id="main" tabindex="-1"><section class="hero">
+  <div class="say">
+  <h1 id="h1">말로 시키면, <span class="nb">대신 하고</span> <span class="nb">들려 드려요</span></h1>
+  <p class="lead">화면을 못 봐도 쓸 수 있는 AI 비서, 말로예요. 말이나 글로 부탁하면 다른 앱을 대신 쓰고 답을 남겨요. 답이 오면 톡백이 바로 그 답을 읽어요.</p>
+  <p class="lead"><strong>무료이고, 가입은 없어요.</strong></p>
+  <p><a class="cta" href="#get">다운로드하기</a> <a class="cta two" href="web/">설치 없이 쓰기</a></p>
+  <p><a href="try/">화면을 안 보고 카톡 답장 연습해 보기</a></p>
+  </div>
+  <img class="phone" src="app.png" width="780" height="1240" alt="말로 앱의 대화 화면. 거실 에어컨 켜 달라는 부탁에 말로가 켰다고 큰 글자로 답했어요. 맨 아래에 노란 말하기 버튼과 글자로 쓰는 칸이 있어요.">
+</section>
+
+<section>
+  <h2 id="web">설치 없이 쓰기</h2>
+  <p>아이폰, 안드로이드, 컴퓨터의 인터넷 앱에서 <a href="web/">설치 없이 쓰는 말로</a>를 여세요. 날씨는 바로 되고, AI를 연결하면 약 봉투와 사진을 찍어 설명을 듣거나 궁금한 것을 물어보실 수 있어요. 카카오톡 읽기와 다른 앱 대신 쓰기는 설치해야 돼요.</p>
+</section>
+
+<section>
+  <h2 id="get">다운로드</h2>
+  <p id="mine" hidden></p>
+  <ul class="get" id="files">
+    <li data-os="android"><a class="big" href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1.apk"><strong>안드로이드 전체판 받기</strong><span>먼저 이것을 받으세요. 카카오톡 읽기, 다른 앱 대신 쓰기까지 돼요. 13메가바이트</span></a></li>
+    <li data-os="basic"><a class="big" href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-basic-0.6.1.apk"><strong>안드로이드 기본판 받기</strong><span>전체판 설치가 막혔을 때 받으세요. 종이 읽기와 날씨는 되고, 카카오톡 읽기는 안 돼요. 13메가바이트</span></a></li>
+    <li data-os="win"><a class="big" href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-win-x64.exe"><strong>윈도우 컴퓨터용 받기</strong><span>274메가바이트, 윈도우 10과 11</span></a></li>
+    <li data-os="mac"><a class="big" href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-arm64.dmg"><strong>맥용 받기, 애플 칩</strong><span>289메가바이트, 2020년 말부터 나온 맥</span></a></li>
+    <li data-os="macintel"><a class="big" href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-x64.dmg"><strong>맥용 받기, 인텔 칩</strong><span>298메가바이트, 그전에 나온 맥</span></a></li>
+  </ul>
+  <p><strong>안드로이드 전체판은 설치가 막힐 수 있어요.</strong> 다른 앱의 화면과 알림을 보는 앱은 사기에 쓰일 수 있어서, 구글이 플레이 스토어 밖에서 받은 앱을 막기도 해요. 막히면 기본판을 받아 보세요. 기본판까지 막힌 휴대폰도 있어서 원인을 알아보고 있어요.</p>
+  <p><strong>가족 휴대폰에 설치해 드리려면</strong> 그 휴대폰에서 <span class="nb">paul-heejeoung.github.io/mallo</span> 주소를 여세요. 설치한 뒤 함께 해 볼 일은 <a href="install.html#together">함께 하기 5분</a>에 적어 두었어요.</p>
+  <p>카카오톡과 문자는 휴대폰 안에서만 읽어요. <a href="privacy.html">개인정보 이야기</a></p>
+  <p>컴퓨터용은 처음 열 때 경고가 한 번 나와요. 지나는 방법은 <a href="install.html">설치 방법</a>에 적어 두었어요. 아이폰에는 설치하는 말로가 아직 없어요. 아이폰에서는 <a href="web/">설치 없이 쓰는 말로</a>를 쓰세요.</p>
+</section>
+
+<section>
+  <h2 id="hear">이렇게 말해요</h2>
+  <p>개인적인 내용은 소리 내기 전에 먼저 여쭤봐요. 보기로 만든 대화예요.</p>
+  <p id="play-wrap" hidden><button type="button" id="play">대화 들어 보기</button></p>
+  <ol class="chat" id="chat">
+    <li class="me"><b>나</b><span>연금 들어왔는지 문자 좀 봐 줘</span></li>
+    <li><b>말로</b><span>개인적인 내용이 있어요. 이어폰을 끼셨나요, 혼자 계신가요, 누가 같이 있나요?</span></li>
+    <li class="me"><b>나</b><span>옆에 사람 있어</span></li>
+    <li><b>말로</b><span>그럼 금액은 가리고 읽을게요. 어제 오후에 연금이 들어왔어요. 혼자 계실 때 가린 것 읽어 줘라고 하세요.</span></li>
+  </ol>
+  <ul>
+    <li><strong>이어폰을 끼셨으면</strong> 그대로 읽고, 이어폰이 빠지면 바로 멈춰요.</li>
+    <li><strong>매번 묻지는 않아요.</strong> 두 시간, 다섯 시간, 하루 가운데 고르시면 돼요. 같은 이어폰을 늘 쓰시면 기억해 둬요.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="talkback">톡백과 함께 써요</h2>
+  <ul>
+    <li><strong>목소리가 겹치지 않아요.</strong> 톡백이나 보이스오버가 켜져 있으면 말로는 소리를 내지 않아요. 답이 오면 초점이 그 답으로 가고, 쓰시던 목소리와 빠르기로 읽어요.</li>
+    <li><strong>말로도, 글로도 답해요.</strong> 답에서 옆으로 넘기면 대답 버튼, 말하기, 글자 쓰는 칸이 차례로 나와요.</li>
+    <li><strong>다른 앱을 쓰는 중에도 불러요.</strong> 휴대폰 화면의 말로 버튼을 누르면 그 자리에서 듣고, 답도 그 자리에서 읽어요. 전체판에서 돼요.</li>
+    <li><strong>톡백을 안 쓰시면</strong> 말로 목소리로 들려 드려요.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="can">시킬 수 있는 일</h2>
+  <div class="can">
+  <h3>휴대폰에서 받자마자 되는 일</h3>
+  <p>회원 가입도, AI 연결도, 요금도 필요 없어요.</p>
+  <ul>
+    <li>“카카오톡 읽어 줘”, “엄마한테 온 문자 읽어 줘”. 전체판에서 돼요.</li>
+    <li>“답장해 줘”, “엄마한테 지금 간다고 카톡 보내 줘”. 전체판에서 돼요.</li>
+    <li>“약 봉투 읽어 줘”, “우편물 읽어 줘”. 종이 위에 들고만 계시면 어느 쪽이 잘렸는지 알려 드리고, 잘 보일 때 알아서 읽어요.</li>
+    <li>“고지서 읽어 줘”. 낼 돈과 내는 날부터 말하고, 원하시면 달력에 넣어요.</li>
+    <li>“맞는지 다시 봐 줘”. 종이의 숫자를 다시 읽고, 아까와 다르면 어느 숫자인지 말해요.</li>
+    <li>“소비기한 찾아 줘”. 며칠 남았는지 말해요.</li>
+    <li>“화면 읽어 줘”, “전원 눌러 줘”. 톡백이 “이름 없는 버튼”이라고만 하는 앱도, 화면에 적힌 글자를 휴대폰 안에서 읽어 드리고 눌러 드려요. 전체판에서 돼요.</li>
+    <li>“10분 뒤에 약 먹으라고 알려 줘”, “매일 아침 8시에 날씨 알려 줘”. 그 시간에 알림이 와요. 알람처럼 계속 울리지는 않고, 알림 소리가 한 번 나요. 휴대폰이 꺼져 있었으면 켤 때 늦었다고 알려 드려요.</li>
+    <li>“내일 비 와?”, “뉴스 읽어 줘”, “오늘 일정 알려 줘”</li>
+  </ul>
+  <p>카카오톡은 보내기 전에 받는 사람과 내용을 꼭 읽어 드리고, “네”라고 하셔야 보내요. 알림으로 온 것만 읽을 수 있어요. 카카오가 만든 기능은 아니에요. 돈을 보내라거나 수상한 주소가 든 글이면 조심하시라고 먼저 말해요.</p>
+  </div>
+  <div class="can">
+  <h3>컴퓨터에서 받자마자 되는 일</h3>
+  <ul><li>“지금 몇 시야”, “내일 비 와?”</li><li>“뉴스 읽어 줘”</li><li>“계산기 열어 줘”</li></ul>
+  </div>
+  <div class="can">
+  <h3>AI를 연결하면 되는 일</h3>
+  <ul><li>“장애인 활동지원 신청하는 법 찾아 줘”</li><li>“사진 설명해 줘”, “앞에 뭐가 있어”, 휴대폰에서. 보내기 전에 꼭 여쭤봐요. 카카오톡으로 온 사진 설명은 전체판에서 돼요.</li><li>“코레일 앱으로 부산 가는 기차 찾아 줘”, 휴대폰에서</li><li>“에어컨 켜 줘”, “세탁기 얼마나 남았어?”, 휴대폰 전체판에서. 켜짐과 꺼짐이 그림으로만 보이는 앱은, 여쭤본 뒤 화면을 찍어 보고 눌러요. 누른 다음에는 정말 켜졌는지 다시 봐요.</li><li>“본인 인증하는 것 도와줘”, 휴대폰 전체판에서. 무슨 화면인지, 어디를 눌러야 하는지 알려 드려요. 비밀번호와 인증은 직접 하셔야 해요.</li></ul>
+  <p>하는 도중에 “아니, 버스로”처럼 바꿔 말하셔도 돼요. 멈추면 어디까지 했는지 말해 드리고, “이어서 해 줘”라고 하시면 이어서 해요.</p>
+  <p>스마트싱스, 씽큐, 패스는 흉내 낸 화면에서만 시험했어요. 진짜 앱에서는 안 되는 화면이 있을 수 있어요.</p>
+  <p>다른 앱을 대신 쓰는 일은 휴대폰에서만 돼요. 컴퓨터에서는 인터넷에서 찾는 일을 해요. 자동으로 여는 것을 막아 둔 곳은 억지로 열지 않고, 못 했다고 말씀드려요.</p>
+  </div>
+</section>
+
+<section>
+  <h2 id="which">다른 앱과 무엇이 다른가요</h2>
+  <p>하고 싶은 일에 따라 고르세요. 함께 쓰셔도 좋아요. 2026년 12월에 각 앱의 소개를 보고 적었고, 모두 써 보고 비교한 것은 아니에요.</p>
+  <dl>
+    <dt>눈앞의 물건, 색, 지폐를 알고 싶을 때</dt><dd>설리번 플러스가 잘 맞아요. 무료이고, 색과 밝기, 지폐를 알려 줘요.</dd>
+    <dt>사람에게 바로 보여 주고 싶을 때</dt><dd>비 마이 아이즈가 있어요. 자원봉사자와 무료로 영상통화를 해요.</dd>
+    <dt>택시를 부르거나 서울시 앱을 쓸 때</dt><dd>말하면 척척이 있어요. 서울AI재단이 만들었고, 카카오T와 배달의민족 같은 정해진 앱을 말로 열어 줘요. 안드로이드에서 돼요.</dd>
+    <dt>카카오톡을 듣고 답장하고, 이름표 없는 앱을 쓰고 싶을 때</dt><dd>말로가 하는 일이에요. 톡백과 함께 쓰고, 남이 들으면 곤란한 내용은 먼저 여쭤봐요.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2 id="ai">돈은 얼마나 드나요</h2>
+  <p>말로 앱은 무료예요. 인터넷 검색이나 앱 조작 같은 일은 AI를 한 번 연결해야 하는데, 말로가 처음부터 끝까지 도와 드려요.</p>
+  <ul>
+    <li><strong>무료 연결.</strong> 하루에 네다섯 번 정도 쓰실 수 있어요.</li>
+    <li><strong>유료 연결.</strong> 한 번에 보통 몇십 원쯤 들어요. 한도를 먼저 정해 두어서 그 이상은 나가지 않아요.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="buzz">신호 익히기</h2>
+  <p>말로는 말하기 전에 신호를 먼저 줘요. 휴대폰은 진동과 소리, 컴퓨터는 소리예요.</p>
+  <ul class="signals" id="signals">
+    <li data-sig="listen"><strong>듣고 있어요</strong><span>짧게 한 번</span></li>
+    <li data-sig="heard"><strong>알아들었어요</strong><span>짧게 두 번</span></li>
+    <li data-sig="done"><strong>다 됐어요</strong><span>길게 한 번</span></li>
+    <li data-sig="answer"><strong>대답해 주세요</strong><span>짧게, 길게, 짧게</span></li>
+    <li data-sig="private"><strong>개인정보가 있어요</strong><span>길게 두 번</span></li>
+    <li data-sig="error"><strong>문제가 생겼어요</strong><span>짧고 세게 세 번</span></li>
+  </ul>
+</section>
+
+<section>
+  <h2 id="help">도움 글</h2>
+  <p>말로를 쓰지 않으셔도 도움이 되는 글이에요.</p>
+  <ul>
+    <li><a href="kakaotalk.html">톡백으로 카카오톡 듣고 답장하기</a></li>
+    <li><a href="family.html">눈이 나빠진 부모님 휴대폰, 첫 한 시간에 해 드릴 것</a></li>
+    <li><a href="homescreen.html">설치 없이 쓰는 말로를 홈 화면에 추가하기</a></li>
+  </ul>
+</section>
+
+<section class="stop">
+  <h2 id="not">말로가 하지 않는 일</h2>
+  <ul>
+    <li>결제와 송금은 하지 않아요. 바로 앞까지만 가서 넘겨 드려요.</li>
+    <li>비밀번호를 묻거나 읽거나 대신 입력하지 않아요.</li>
+    <li>여쭤보지 않고 보내거나, 지우거나, 예약하지 않아요.</li>
+  </ul>
+  <p>지금은 시험판이에요. 시각장애인 사용자와 함께 써 보는 시험은 아직 하지 못했어요. 중요한 일은 한 번 더 확인해 주세요.</p>
+</section>
+</main>
+<footer><nav aria-label="그 밖의 화면"><ul><li><a href="index.html#help">도움 글</a></li><li><a href="teach.html">가르치는 분께: 20분 수업안</a></li><li><a href="changes.html">새로 나온 것과 고친 것</a></li><li><a href="share.html">말로를 알려 주실 분께</a></li><li><a href="agents.html">AI 에이전트와 개발자 안내</a></li></ul></nav><p>말로 0.6.1 시험판</p></footer>
+</div></div><div id="pan" role="region" aria-label="확대한 화면 움직이기"><button type="button" data-to="up">위</button><button type="button" data-to="left">왼쪽</button><button type="button" data-to="off">끄기</button><button type="button" data-to="right">오른쪽</button><button type="button" data-to="down">아래</button></div></body></html>

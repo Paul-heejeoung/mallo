@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>설치 방법 — 말로</title><meta name="description" content="안드로이드, 윈도우, 맥에 말로를 설치하는 방법. 톡백과 보이스오버로 따라 할 수 있게 글로만 적었습니다."><link rel="canonical" href="https://paul-heejeoung.github.io/mallo/install.html">
+<meta property="og:title" content="설치 방법 — 말로"><meta property="og:description" content="안드로이드, 윈도우, 맥에 말로를 설치하는 방법. 톡백과 보이스오버로 따라 할 수 있게 글로만 적었습니다."><meta property="og:type" content="website"><meta property="og:url" content="https://paul-heejeoung.github.io/mallo/install.html"><meta property="og:image" content="https://paul-heejeoung.github.io/mallo/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="말로 시키면, 대신 하고 들려 드려요. 시각장애인을 위한 무료 AI 비서."><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png"><link rel="alternate" type="text/plain" href="llms.txt" title="AI를 위한 요약">
+<link rel="stylesheet" href="site.css"><script src="view.js"></script></head>
+<body><div id="view"><div class="page">
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<header><a class="brand" href="index.html"><img src="icon.svg" alt="">말로</a><nav aria-label="주요 화면"><ul><li><a href="index.html">다운로드</a></li><li><a href="install.html" aria-current="page">설치 방법</a></li><li><a href="privacy.html">개인정보</a></li><li><a href="accessibility.html">접근성</a></li></ul></nav></header>
+<section aria-label="보기 설정"><details class="view" id="viewset" hidden><summary>보기 설정: 글자 크기, 색, 너비, 확대</summary><div class="in">
+<div><label for="v-size">글자 크기</label><select id="v-size" name="size"><option value="1">보통</option><option value="1.35">크게</option><option value="1.8">아주 크게</option><option value="2.5">두 배 반</option><option value="4">네 배</option></select></div>
+<div><label for="v-theme">색</label><select id="v-theme" name="theme"><option value="">기기 설정대로</option><option value="light">밝게</option><option value="dark">어둡게</option><option value="yellow">검은 바탕에 노란 글자</option><option value="soft">눈부심이 적은 바탕</option></select></div>
+<div><label for="v-width">화면 너비</label><select id="v-width" name="width"><option value="">넓게</option><option value="mid">좁게</option><option value="slim">아주 좁게</option></select></div>
+<div><label for="v-zoom">화면 전체 확대</label><select id="v-zoom" name="zoom"><option value="">안 함</option><option value="2">두 배</option><option value="3">세 배</option><option value="4">네 배</option></select></div>
+</div></details></section><p id="viewsay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0"></p>
+<main id="main" tabindex="-1"><h1>설치 방법</h1>
+<p>화면 그림 없이 글로만 적었어요. 도와주시는 분이 대신 읽어 주셔도 돼요.</p>
+<nav aria-label="기기 고르기"><ul class="jump"><li><a href="#web">설치 없이 쓰기</a></li><li><a href="#android">안드로이드 휴대폰</a></li><li><a href="#win">윈도우 컴퓨터</a></li><li><a href="#mac">맥</a></li><li><a href="#together">함께 하기 5분</a></li><li><a href="#ai">AI 연결</a></li><li><a href="#update">새 버전으로 바꾸기</a></li></ul></nav>
+
+<section><h2 id="web">설치 없이 쓰기</h2>
+<p>설치가 막혔거나 아이폰을 쓰시면 <a href="web/">설치 없이 쓰는 말로</a>를 여세요. 날씨, 사진 설명, 종이 읽기, 궁금한 것 묻기가 돼요. 사진 설명과 종이 읽기는 AI를 연결해야 해요.</p>
+<ol>
+<li><a href="web/">설치 없이 쓰는 말로</a>를 열고, 듣는 방법을 고르세요.</li>
+<li>“AI 연결해 줘”라고 하시면 로그인 화면으로 갔다가 돌아와요. 연결은 안전을 위해 말로를 닫으면 끊어져요.</li>
+<li>자주 쓰시면 홈 화면에 두세요. 크롬, 삼성 인터넷, 사파리마다 순서가 달라서 <a href="homescreen.html">홈 화면에 추가하는 방법</a>에 따로 적었어요.</li>
+</ol>
+</section>
+
+<section><h2 id="android">안드로이드 휴대폰</h2>
+<p>톡백을 켠 채로 할 수 있어요. 휴대폰 회사마다 말이 조금씩 달라요.</p>
+<h3>설치하기</h3>
+<ol>
+<li><a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1.apk" download>전체판 다운로드, 13메가바이트</a>를 두 번 탭하세요. 설치가 막히면 그때 <a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-basic-0.6.1.apk" download>기본판 다운로드, 13메가바이트</a>를 쓰시면 돼요. 해로울 수 있다는 말이 나오면 “무시하고 다운로드”를 두 번 탭하세요.</li>
+<li>알림창을 열어 다운로드한 “mallo” 파일을 두 번 탭하세요.</li>
+<li>“이 출처의 앱을 설치할 수 없습니다”라는 말이 나오면 “설정”을 누르고, “이 출처 허용”을 켠 뒤 뒤로 가세요.</li>
+<li>“설치”를 두 번 탭하세요. 구글이 앱을 검사하겠다고 하면 검사해도 괜찮아요.</li>
+<li>“열기”를 두 번 탭하면 말로가 인사해요.</li>
+<li>“말하기”를 두 번 탭하고, 마이크를 써도 되냐고 물으면 “앱 사용 중에만 허용”을 두 번 탭하세요.</li>
+</ol>
+<h3>설치가 막히면</h3>
+<p>화면에 나온 말을 찾아 읽어 보세요. 급하시면 <a href="web/">설치 없이 쓰는 말로</a>부터 쓰셔도 돼요.</p>
+<ul>
+<li><strong>“앱이 설치되지 않았습니다”라고만 하면.</strong> 저장 공간이 모자라거나 파일을 받다가 끊겼을 때 나와요. 받은 파일을 지우고 와이파이에서 다시 받아 보세요.</li>
+<li><strong>“패키지를 분석하는 중에 문제가 발생했습니다”라고 하면.</strong> 파일이 끝까지 받아지지 않았거나, 안드로이드 8보다 오래된 휴대폰이에요.</li>
+<li><strong>다운로드가 시작되지 않으면.</strong> 카카오톡 안에서 주소를 여셨을 수 있어요. 크롬이나 삼성 인터넷에서 주소를 다시 여세요.</li>
+<li><strong>“보안 위험 자동 차단” 때문에 막혔다고 하면.</strong> 삼성 휴대폰의 보호 기능이에요. 앱 스토어 밖의 앱을 모두 막아요. 끄면 해로운 앱도 설치될 수 있으니, 말로를 믿으실 때만 하세요. “설정”의 “보안 및 개인정보 보호”에서 “보안 위험 자동 차단”을 끄고 설치한 뒤, 꼭 다시 켜세요. 켜져 있는 동안에는 말로 새 버전도 설치되지 않아요. <a href="https://www.samsungsvc.co.kr/solution/1711930">삼성전자서비스 설명</a></li>
+<li><strong>구글이 민감한 정보에 접근하는 앱이라며 막았다고 하면.</strong> 전체판에서 나와요. 막는 기능은 끄지 마세요. 기본판에는 다른 앱의 화면과 알림을 보는 기능이 아예 없으니 기본판을 받아 보세요. 그런데 기본판까지 막힌 휴대폰도 있었어요. 원인을 알아보고 있으니, 그때는 <a href="web/">설치 없이 쓰는 말로</a>나 컴퓨터용을 먼저 써 주세요.</li>
+<li><strong>전화로 누가 시켜서 설치하는 중이라면 멈추세요.</strong> 말로는 전화로 설치를 부탁하지 않아요.</li>
+</ul>
+<p>기본판을 쓰시다가 나중에 전체판을 설치하셔도 설정은 그대로 남아요.</p>
+<h3>카카오톡과 문자를 읽게 하기</h3>
+<p>전체판에서 돼요.</p>
+<p>처음 “카카오톡 읽어 줘”라고 하시면 말로가 설정 화면을 열어 드려요.</p>
+<ol>
+<li>“말로, 카카오톡과 문자 읽기”를 누르고, 알림 접근을 켜세요. “허용”을 두 번 탭하면 돼요.</li>
+<li>켜지지 않고 “제한된 설정”이라고 하면, 아래 “다른 앱을 대신 쓰게 하기”의 세 번째 방법을 먼저 하세요.</li>
+<li>온 사람 이름만 나오고 내용이 안 나오면, 카카오톡 설정의 알림에서 메시지 미리보기를 켜세요.</li>
+</ol>
+<p>메시지는 휴대폰 안에서만 읽어요. 저장하지 않고, 말로가 꺼지면 사라져요.</p>
+<h3>카메라로 종이 읽기</h3>
+<p>“약 봉투 읽어 줘”라고 하시고, 카메라를 써도 되냐고 물으면 “허용”을 두 번 탭하세요. 종이를 바닥에 놓고 휴대폰을 두 뼘쯤 위로 들면 돼요. 찍는 버튼은 없어요.</p>
+<h3>다른 앱을 대신 쓰게 하기</h3>
+<p>전체판에서 돼요.</p>
+<p>코레일이나 가전 앱을 대신 누르거나, 카카오톡을 먼저 보내려면 권한이 하나 더 필요해요. 온 카카오톡을 읽고 답장만 하실 거면 건너뛰셔도 돼요.</p>
+<ol>
+<li>휴대폰 “설정”에서 “접근성”으로 들어가세요. 톡백을 켰던 곳이에요.</li>
+<li>“설치된 앱” 또는 “설치된 서비스”에서 “말로”를 찾아 켜고 “허용”을 두 번 탭하세요.</li>
+<li>“제한된 설정”이라며 켜지지 않으면, “설정”의 “애플리케이션”에서 “말로”로 들어가세요. 화면 위 “옵션 더보기”에 있는 “제한된 설정 허용”을 두 번 탭한 뒤 다시 켜세요.</li>
+</ol>
+<p>은행 앱이 열리지 않을 때가 있어요. 말로의 접근성 권한을 잠시 끄면 다시 열려요.</p>
+</section>
+
+<section><h2 id="win">윈도우 컴퓨터</h2>
+<ol>
+<li><a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-win-x64.exe" download>윈도우용 말로 다운로드, 274메가바이트</a>에서 엔터를 누르세요.</li>
+<li>“일반적으로 다운로드되지 않습니다”라고 하면, 그 항목의 “추가 작업”에서 “유지”를 고르세요.</li>
+<li>다운로드한 파일을 여세요. “윈도우의 PC 보호” 창이 나오면 “추가 정보”를 누르고, 이어서 “실행”을 누르세요. 한 번만 나와요.</li>
+<li>조금 기다리면 말로가 저절로 열리고 인사해요.</li>
+</ol>
+<p>어디서든 <kbd>컨트롤</kbd> <kbd>시프트</kbd> <kbd>스페이스</kbd>를 함께 누르면 말로가 들어요.</p>
+</section>
+
+<section><h2 id="mac">맥</h2>
+<ol>
+<li>맥에 맞는 것을 고르세요. <a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-arm64.dmg" download>애플 칩 맥용 다운로드, 289메가바이트</a>, <a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-x64.dmg" download>인텔 칩 맥용 다운로드, 298메가바이트</a>. 모르겠으면 애플 메뉴의 “이 Mac에 관하여”에서 칩 이름을 들어 보세요.</li>
+<li>다운로드한 파일을 열고, “Mallo”를 “응용 프로그램” 폴더로 복사하세요.</li>
+<li>응용 프로그램 폴더에서 “Mallo”를 여세요. 확인할 수 없는 앱이라는 창이 나오면 “완료”를 누르세요. “휴지통으로 이동”은 누르지 마세요.</li>
+<li>“시스템 설정”의 “개인정보 보호 및 보안”으로 가서, 맨 아래쪽의 “그래도 열기”를 누르세요. 맥 비밀번호나 지문을 물어요. 한 번만 하면 돼요.</li>
+<li>마이크를 써도 되냐고 물으면 “허용”을 누르세요.</li>
+</ol>
+<p>어디서든 <kbd>컨트롤</kbd> <kbd>시프트</kbd> <kbd>스페이스</kbd>를 함께 누르면 말로가 들어요.</p>
+</section>
+
+<section><h2 id="together">함께 하기 5분</h2>
+<p>가족이나 도와주시는 분이 설치해 드린 뒤에, 쓰실 분과 나란히 앉아서 해 보세요. 누르는 것은 쓰실 분이 직접 하시는 게 좋아요.</p>
+<ol>
+<li>“말하기”를 누르고 마이크를 허용해요. “지금 몇 시야”라고 말해 보세요.</li>
+<li>“연습하기”라고 하면 말로가 쓰는 법을 하나씩 같이 해 봐요.</li>
+<li>“카카오톡 읽어 줘”라고 하고, 열리는 설정에서 알림 접근을 켜요. 전체판에서 돼요.</li>
+<li>눈으로 조금 보시는 분이면 “글자 크게”, “화면 어둡게”, “노란 글씨로”라고 말해서 편한 화면을 같이 골라요.</li>
+<li>AI 연결은 나중에 하셔도 돼요. “AI 연결해 줘”라고 하면 말로가 도와 드려요.</li>
+</ol>
+<p>여럿이 배우실 때는 설치 없이 하는 <a href="teach.html">20분 수업안</a>이 있어요.</p>
+<p>무엇이 켜져 있는지는 앱 위쪽 “설정”의 “지금 켜진 것”에서 한눈에 볼 수 있어요.</p>
+</section>
+
+<section><h2 id="ai">AI 연결</h2>
+<p>말로에게 “AI 연결해 줘”라고 말씀하세요. 말로가 하나씩 여쭤보며 끝까지 도와 드려요.</p>
+<ol>
+<li>무료와 유료 가운데 하나를 고르세요.</li>
+<li>오픈라우터 로그인 화면이 열려요. 구글 계정으로 로그인하실 수 있어요.</li>
+<li>연결을 허용하는 버튼을 누르면 끝이에요. API 키를 복사하거나 붙여 넣지 않아도 돼요.</li>
+</ol>
+<p>모르는 말이 나오면 “모르겠어요”라고 하세요. 다른 분이 로그인만 도와주셔도 돼요.</p>
+</section>
+
+<section><h2 id="update">새 버전으로 바꾸기</h2>
+<p>말로에게 “업데이트해 줘”라고 말씀하세요. 새 버전이 있으면 받는 곳을 열고, 다음에 무엇을 누르면 되는지 말해 드려요. 새 버전이 나오면 말로를 켜실 때 한 번 알려 드려요.</p>
+<ul>
+<li><strong>말로를 지우지 마세요.</strong> 그대로 덮어 설치하면 설정과 AI 연결이 남아요.</li>
+<li><strong>자동으로 설치되지는 않아요.</strong> 설치는 늘 회원님이 누르셔야 해요.</li>
+<li><strong>0.3.1이나 그 이전 버전을 쓰시면</strong> 이 말을 알아듣지 못해요. 이번 한 번만 이 홈페이지에서 새로 받아 주세요.</li>
+</ul>
+</section>
+
+<section><h2 id="why">왜 경고가 나오나요</h2>
+<p>말로는 앱 스토어에 올리지 않고 홈페이지에서 바로 드려요. 애플, 마이크로소프트, 구글에 돈을 내고 등록한 앱이 아니어서 처음에 경고가 나와요. 받은 파일이 바뀌지 않았는지 확인하는 번호는 <a href="agents.html#files">파일 정보</a>에 있어요.</p>
+</section>
+</main>
+<footer><nav aria-label="그 밖의 화면"><ul><li><a href="index.html#help">도움 글</a></li><li><a href="teach.html">가르치는 분께: 20분 수업안</a></li><li><a href="changes.html">새로 나온 것과 고친 것</a></li><li><a href="share.html">말로를 알려 주실 분께</a></li><li><a href="agents.html">AI 에이전트와 개발자 안내</a></li></ul></nav><p>말로 0.6.1 시험판</p></footer>
+</div></div><div id="pan" role="region" aria-label="확대한 화면 움직이기"><button type="button" data-to="up">위</button><button type="button" data-to="left">왼쪽</button><button type="button" data-to="off">끄기</button><button type="button" data-to="right">오른쪽</button><button type="button" data-to="down">아래</button></div></body></html>

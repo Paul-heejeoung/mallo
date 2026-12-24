@@ -1,0 +1,32 @@
+# 말로 (Mallo)
+
+> 시각장애인을 위한 한국어 AI 비서. 말로 부탁하면 안드로이드 앱과 웹을 대신 조작하고 결과를 소리와 진동으로 알려 준다. 무료, MIT 라이선스, 버전 0.6.1 시험판.
+
+- 지원 기기: 안드로이드 8 이상, 윈도우 10 이상(x64), 맥(애플 칩·인텔). 설치 없이 쓰는 웹 버전(https://paul-heejeoung.github.io/mallo/web/)은 아이폰을 포함해 최신 브라우저에서 된다.
+- AI 없이 무료로 되는 것: 시간, 날씨, 뉴스, 앱 열기. 안드로이드 두 판 모두 카메라로 종이 글자 읽기(기기 안에서), 소비기한 찾기, 고지서 금액과 내는 날 정리, 달력이 된다. 전체판은 카카오톡·문자 읽기와 답장(알림 접근), 카카오톡 보내기와 화면 읽고 누르기(접근성)도 된다.
+- 설치 막힘: 구글 플레이 프로텍트는 접근성이나 알림 권한이 든 앱을 브라우저로 받으면 설치를 막을 수 있고, 삼성 보안 위험 자동 차단은 앱 스토어 밖의 앱을 모두 막는다. 막히면 기본판을 권하되, 기본판까지 막혔다는 사례가 있다. AI가 보안 기능을 대신 끄지 않는다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 연결하면 하루 네다섯 가지 일 정도.
+- 알림: 안드로이드에서 "매일 아침 8시에 날씨 알려 줘"처럼 말하면 때맞춰 알린다. 알람처럼 계속 울리지 않고 알림이 한 번 온다.
+- 웹 버전: https://paul-heejeoung.github.io/mallo/web/ (날씨, 사진·종이 설명, 묻고 답하기. AI는 오픈라우터 로그인으로 연결하고 API 키는 저장하지 않는다. 카카오톡과 앱 조작은 안 된다)
+- 설치 없이 써 보기: https://paul-heejeoung.github.io/mallo/try/ (지어낸 메시지로 읽기와 답장을 연습한다. 진짜로 보내지 않는다)
+- 다른 앱 조작은 안드로이드 전체판에서만 된다. 컴퓨터는 웹만 된다.
+- 결제와 송금은 하지 않는다. 보내기, 삭제, 예약은 사용자 확인 뒤에만 한다.
+- 한계: 앱 가게에 없는 앱이라 설치할 때 경고가 나온다. 실제 시각장애인 사용자 시험은 아직 하지 않았다.
+
+## 다운로드
+- [안드로이드 휴대폰, 기본판](https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-basic-0.6.1.apk): 안드로이드 8 이상. 접근성과 알림 권한이 없는 판, arm64, arm, SHA-256 3e1c1f7d5b38f20ff562c08fa10f6faec1eb465a1695a840c7bb4b167ac1567c
+- [안드로이드 휴대폰, 전체판](https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1.apk): 안드로이드 8 이상. 접근성과 알림 접근을 쓴다, arm64, arm, SHA-256 8330c595cfe7b52a2a34d758a2e5a2257511a705c0f9fe661d568d5cabc705ce
+- [윈도우 컴퓨터](https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-win-x64.exe): 윈도우 10 이상, x64, SHA-256 513018c4ce633b9c315e7a9ac0cbf9599b66c01dbc3654f45fac928ecede62a3
+- [맥, 애플 칩](https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-arm64.dmg): 맥 운영체제 13 이상, arm64, SHA-256 b2e36d077947f165507c7971620755004ebd5996ba81d37baf2df9198ff90a7d
+- [맥, 인텔 칩](https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-x64.dmg): 맥 운영체제 13 이상, x64, SHA-256 e80dc8f45d338857d853f01a77266e673b02a6527331113a22d9010377b804ca
+
+## 문서
+- [설치 방법](https://paul-heejeoung.github.io/mallo/install.html): 기기별 단계와 경고를 지나는 방법
+- [AI 에이전트와 개발자 안내](https://paul-heejeoung.github.io/mallo/agents.html): 설치를 도울 때 지킬 것
+- [downloads.json](https://paul-heejeoung.github.io/mallo/downloads.json): 파일 주소와 SHA-256
+- [톡백으로 카카오톡 듣고 답장하기](https://paul-heejeoung.github.io/mallo/kakaotalk.html): 말로 없이 톡백만으로 하는 방법
+- [눈이 나빠진 부모님 휴대폰, 첫 한 시간](https://paul-heejeoung.github.io/mallo/family.html): 가족이 할 순서와 도움받을 곳
+- [홈 화면에 추가하기](https://paul-heejeoung.github.io/mallo/homescreen.html): 안드로이드 크롬, 삼성 인터넷, 아이폰 사파리
+- [카톡 답장 20분 수업안](https://paul-heejeoung.github.io/mallo/teach.html): 복지관·가족용
+- [새로 나온 것과 고친 것](https://paul-heejeoung.github.io/mallo/changes.html)
+- [개인정보](https://paul-heejeoung.github.io/mallo/privacy.html)
+- [접근성 안내](https://paul-heejeoung.github.io/mallo/accessibility.html)

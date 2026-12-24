@@ -1,0 +1,154 @@
+/* 말로: 손에 오는 신호(짧게, 길게)를 눈에도 같은 모양으로. 막대는 말하기, 점은 멈추기. */
+:root{
+  --size:1;--pad:min(1.1rem,22px);--in:min(1.8rem,30px);
+  --ink:#171a2c;--ink2:#40445a;--ground:#f4f5fa;--panel:#fff;--soft:#e8eaf4;--line:#cfd2e2;--edge:#666b86;
+  --go:#ffc92e;--go-ink:#171a2c;--go-edge:#8a6200;
+  --halt:#1d2140;--halt-ink:#fff;--halt-edge:#1d2140;--halt-dot:#ffc92e;
+  --focus:#0a46c8;color-scheme:light;
+  /* 신호 모양: 점 = 짧게, 막대 = 길게 */
+  --sig-listen:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Ccircle cx='4' cy='4' r='4'/%3E%3C/svg%3E");
+  --sig-work:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Ccircle cx='4' cy='4' r='2.9' fill='none' stroke='black' stroke-width='2.2'/%3E%3C/svg%3E");
+  --sig-answer:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 8'%3E%3Ccircle cx='4' cy='4' r='4'/%3E%3Crect x='11' width='18' height='8' rx='4'/%3E%3Ccircle cx='36' cy='4' r='4'/%3E%3C/svg%3E");
+  --again:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 1 1-2.5-5.8'/%3E%3Cpath d='M20 2v5h-5'/%3E%3C/svg%3E");
+  --chev:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(-45deg,transparent 50%,var(--ink) 50%);
+}
+:root[data-theme=dark]{--ink:#f7f7fb;--ink2:#cdd0e4;--ground:#0e1120;--panel:#171b30;--soft:#232845;--line:#363c60;--edge:#8d93b4;--go-edge:#ffc92e;--halt:#f7f7fb;--halt-ink:#171a2c;--halt-edge:#f7f7fb;--halt-dot:#171a2c;--focus:#93cbff;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root[data-theme=auto]{--ink:#f7f7fb;--ink2:#cdd0e4;--ground:#0e1120;--panel:#171b30;--soft:#232845;--line:#363c60;--edge:#8d93b4;--go-edge:#ffc92e;--halt:#f7f7fb;--halt-ink:#171a2c;--halt-edge:#f7f7fb;--halt-dot:#171a2c;--focus:#93cbff;color-scheme:dark}}
+:root[data-theme=yellow]{--ink:#ffe14d;--ink2:#ffe14d;--ground:#000;--panel:#000;--soft:#000;--line:#a88f1c;--edge:#ffe14d;--go:#ffe14d;--go-ink:#000;--go-edge:#ffe14d;--halt:#000;--halt-ink:#ffe14d;--halt-edge:#ffe14d;--halt-dot:#ffe14d;--focus:#fff;color-scheme:dark}
+:root[data-theme=soft]{--ink:#22243a;--ink2:#2e3046;--ground:#d8d7cf;--panel:#e2e1da;--soft:#cccbc2;--line:#b0afa5;--edge:#515366;--go:#e8ba38;--go-ink:#1b1c2c;--go-edge:#6b4d00;--halt:#2a2d44;--halt-ink:#f3f2ea;--halt-edge:#2a2d44;--halt-dot:#e8ba38;--focus:#083a9c;color-scheme:light}
+
+*{box-sizing:border-box}
+html{font-size:calc(1.125rem*var(--size));-webkit-text-size-adjust:none}
+@media (min-width:60em){html{font-size:calc(1.25rem*var(--size))}}
+body{margin:0;background:var(--ground);color:var(--ink);font:500 1rem/1.6 "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:44rem;margin:0 auto;padding:0 min(1rem,18px)}
+:root[data-width=mid] main{max-width:20rem}
+:root[data-width=slim] main{max-width:11rem;padding-inline:.25rem}
+[hidden]{display:none!important}
+
+h1,h2,h3{text-wrap:balance;letter-spacing:-.01em}
+h1{display:flex;align-items:center;gap:.45rem;flex:1 1 auto;font-size:1.3rem;line-height:1.2;margin:0;font-weight:800}
+h1::before{content:"";flex:none;width:1.5rem;height:1.5rem;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ffc92e'/%3E%3Cg fill='%23171a2c'%3E%3Ccircle cx='7.5' cy='16' r='2.8'/%3E%3Crect x='13' y='6' width='6' height='20' rx='3'/%3E%3Ccircle cx='24.5' cy='16' r='2.8'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}
+h2{font-size:1.3rem;line-height:1.35;margin:2.2rem 0 .75rem;font-weight:800}
+h3,.page h2{font-size:1.05rem;margin:0;padding:.9rem 0 .35rem;font-weight:800}
+
+#state{display:flex;flex:1 1 9rem;align-items:center;gap:.55rem;margin:0;line-height:1.4;font-weight:700}
+:root[data-state=listening] #state::before,:root[data-state=working] #state::before,:root[data-state=waiting] #state::before{content:"";flex:none;width:.8em;height:.8em;background:var(--ink);-webkit-mask:var(--sig) center/contain no-repeat;mask:var(--sig) center/contain no-repeat}
+:root[data-state=listening]{--sig:var(--sig-listen)}
+:root[data-state=working]{--sig:var(--sig-work)}
+:root[data-state=waiting]{--sig:var(--sig-answer)}
+:root[data-state=waiting] #state::before{width:2.8em;height:.56em}
+
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-width:3rem;max-width:100%;min-height:3rem;padding:.55rem min(1rem,18px);border:2px solid var(--edge);border-radius:.8rem;background:var(--panel);font-weight:700;line-height:1.35;touch-action:manipulation}
+@media (hover:hover){button:not(#talk):hover{background:var(--soft);border-color:var(--ink)}}
+button:active{transform:translateY(2px)}
+:focus-visible{outline:4px solid var(--focus);outline-offset:3px}
+
+/* 대화 화면: 위에서 아래로 대화가 쌓이고, 부탁하는 칸은 늘 아래에 있다 */
+#chat{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .5rem;padding:.6rem 0 .5rem}
+.top button{min-height:2.9rem;padding:.35rem .85rem;font-size:.95rem;border-width:1.5px;border-color:var(--line);border-radius:999px}
+#log{flex:0 1 auto;margin-top:auto;padding-top:1rem}
+#log>*{scroll-margin-top:1rem}
+/* 내가 한 부탁은 제목이라, 화면 낭독기에서 제목으로 넘기면 부탁마다 건너뛴다 */
+#log h2{width:fit-content;max-width:88%;margin:1.5rem 0 .7rem auto;padding:.6rem min(1.1rem,20px);background:var(--soft);border-radius:1.4rem 1.4rem .3rem 1.4rem;font-size:1.05rem;font-weight:700;line-height:1.45;white-space:pre-line}
+#log h2:first-child{margin-top:0}
+.turn{margin:0 0 .4rem}
+.turn p{margin:0;padding:.2rem 0;font-size:1.2rem;line-height:1.6;white-space:pre-line;border-radius:.5rem;outline-offset:6px;scroll-margin:1rem 0 12rem}
+.turn p.lead{font-size:1.42rem;line-height:1.45;font-weight:700}
+.turn p+p.lead{margin-top:1.1rem}
+.turn p.item{margin-top:.55rem;padding:.7rem min(1.1rem,20px);background:var(--panel);border:2px solid var(--line);border-radius:1.1rem;font-size:1.1rem}
+.turn p.item.on{border-color:var(--ink)}
+.turn .rest{display:block;font-size:1rem;font-weight:500;color:var(--ink2)}
+.turn.trouble{padding-left:.9rem;border-left:.4rem solid var(--ink)}
+.old{opacity:1}
+#picks{display:flex;flex-wrap:wrap;gap:.6rem;padding:.8rem 0 .9rem}
+#hints,#acts{display:contents}
+#choices{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:.6rem}
+#choices button{flex:1 1 8rem;min-height:4rem;font-size:1.25rem;border:3px solid var(--ink)}
+#hints button,#acts button{border-radius:999px;font-weight:600}
+#again::before{content:"";display:inline-block;width:.95em;height:.95em;margin-right:.4em;vertical-align:-.1em;background:currentColor;-webkit-mask:var(--again) center/contain no-repeat;mask:var(--again) center/contain no-repeat}
+#site-links a{display:flex;align-items:center;min-height:3.4rem;color:inherit;font-weight:700;text-underline-offset:.2em}#site-links a+a,#site-links a+button{border-top:1px solid var(--line)}#site-links h2{padding-top:.9rem;margin:0}#site-links button{margin:.6rem 0}
+
+#ask-bar{position:sticky;bottom:0;z-index:1;display:grid;gap:.6rem;margin:auto calc(-1*min(1rem,18px)) 0;padding:.75rem min(1rem,18px) max(.75rem,env(safe-area-inset-bottom));background:var(--panel);border-top:2px solid var(--line);border-radius:1.6rem 1.6rem 0 0}
+#log+#picks{margin-bottom:0}
+#now{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}
+#stop{display:flex;align-items:center;gap:.6rem;background:var(--halt);color:var(--halt-ink);border-color:var(--halt-edge);font-weight:800}
+#stop svg{width:1.1em;height:1.1em;fill:var(--halt-dot)}
+@media (hover:hover){#stop:hover{background:var(--halt)!important;text-decoration:underline}}
+#talk{display:flex;align-items:center;justify-content:space-between;gap:1rem;width:100%;min-height:4.4rem;padding:.5rem min(1.5rem,24px);background:var(--go);color:var(--go-ink);border:3px solid var(--go-edge);border-radius:1.4rem;font-size:min(1.6rem,13vw);font-weight:800}
+#talk span{white-space:nowrap}
+#talk .voice{display:block;height:1.5em;width:auto;min-width:0;flex:0 1 auto;fill:currentColor}
+.voice rect{transform-box:fill-box;transform-origin:center}
+:root[data-state=listening] #talk{box-shadow:0 0 0 .2rem var(--panel),0 0 0 .5rem var(--ink)}
+@media (prefers-reduced-motion:no-preference){
+  :root[data-state=listening] .voice rect{animation:hear .9s ease-in-out infinite alternate}
+  :root[data-state=listening] .voice rect:nth-child(2n){animation-delay:-.45s}
+  :root[data-state=listening] .voice rect:nth-child(3n){animation-delay:-.7s}
+  @keyframes hear{from{transform:scaleY(.45)}to{transform:scaleY(1)}}
+}
+#write{display:flex;flex-wrap:wrap;gap:.5rem;margin:0}
+#write input{flex:1 1 9rem;min-width:0;border-radius:1.1rem}
+#write input::placeholder{color:var(--ink2);opacity:1}
+#write button{flex:0 1 auto;background:var(--ink);border-color:var(--ink);color:var(--ground);border-radius:1.1rem}
+@media (hover:hover){#write button:hover{background:var(--ink);text-decoration:underline}}
+@media (min-width:40em){:root:not([data-width=mid],[data-width=slim],[data-big]) #ask-bar{grid-template-columns:minmax(11rem,2fr) 3fr;border:2px solid var(--line);border-radius:1.6rem;margin-inline:0;bottom:1rem}:root:not([data-width=mid],[data-width=slim],[data-big]) #now{grid-column:1/-1}:root:not([data-width=mid],[data-width=slim],[data-big]) #write{align-items:stretch;flex-wrap:nowrap}}
+/* 글자를 아주 크게 쓰거나 화면이 낮으면 아래 칸이 글을 가리지 않게 붙여 두지 않는다 */
+#pads{display:contents}
+/* 큰 글자에서는 멈추기와 말하기만 아래에 붙여 둔다. 글 쓰는 칸은 흐름에 둔다 */
+:root[data-big] #ask-bar{display:contents}
+:root[data-big] #pads{position:sticky;bottom:0;z-index:1;display:flex;flex-wrap:wrap;gap:.3rem min(.5rem,10px);margin:auto calc(-1*min(1rem,18px)) 0;padding:min(.5rem,10px) min(1rem,18px) max(min(.5rem,10px),env(safe-area-inset-bottom));background:var(--panel);border-top:2px solid var(--line)}
+:root[data-big] #now{display:contents}:root[data-big] #state{flex:1 1 100%;font-size:min(1rem,7vw);line-height:1.2}
+:root[data-big] #stop,:root[data-big] #talk{flex:1 1 0;width:auto;justify-content:center;gap:.3em;min-height:min(4.4rem,18vh);padding:.3rem min(.6rem,12px);font-size:min(1.6rem,9vw);white-space:nowrap}
+:root[data-big] #talk .voice{display:none}
+:root[data-big] #write{padding:.6rem 0 max(.75rem,env(safe-area-inset-bottom))}
+:root[data-big] .turn p{scroll-margin-bottom:min(14rem,34vh)}
+:root[data-big] .turn p.ask{font-size:min(1.1rem,11vw);line-height:1.4;padding:0}:root[data-big] #log{padding-top:.4rem}:root[data-big] .turn{margin:0}:root[data-big] #picks{padding:min(.5rem,10px) 0;gap:min(.6rem,10px)}
+:root[data-big] #choices{gap:min(.6rem,10px)}:root[data-big] #choices button{flex:1 1 auto;min-height:min(2.6rem,12vh);padding:.2rem min(.6rem,12px);font-size:min(1.15rem,8.5vw)}
+@media (max-height:26em){#ask-bar,:root[data-big] #pads{position:static}}
+
+.page{padding:.8rem 0 4rem}.page h1{margin:1.1rem 0 .4rem;font-size:1.6rem}.page h1::before{content:none}.page>p{margin:0 0 1rem;color:var(--ink2)}
+.back{background:var(--ink);border-color:var(--ink);color:var(--ground)}
+@media (hover:hover){.back:hover{background:var(--ink)!important;text-decoration:underline}}
+#easy h2{margin-top:.8rem}
+#easy div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:.6rem}
+#easy button{min-height:3.8rem;text-align:left}
+:root[data-reader] .own{display:none!important}
+
+.row{display:flex;gap:.5rem;min-width:0}.wrap{flex-wrap:wrap}
+label{display:block;font-weight:700;margin-bottom:.35rem}
+input,select,textarea{width:100%;min-height:3rem;padding:.55rem min(.85rem,16px);border:2px solid var(--edge);border-radius:.8rem;background:var(--panel)}
+.row input{flex:1 1 8rem;min-width:0}
+:root[data-width=slim] .row{flex-wrap:wrap}:root[data-width=slim] .row>*{flex:1 1 100%}
+select{appearance:none;padding-right:40px;background-position:right 20px center,right 13px center;background-size:7px 7px;background-repeat:no-repeat;background-image:var(--chev);background-color:var(--panel);cursor:pointer}
+option{background:var(--panel);color:var(--ink)}
+
+#hear{margin:.2rem 0 1rem}
+.group{background:var(--panel);border:2px solid var(--line);border-radius:1.25rem;padding:0 var(--pad);margin-bottom:.9rem}
+summary{display:flex;align-items:center;justify-content:space-between;gap:.8rem;min-height:3.4rem;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}summary h2{padding:.6rem 0}
+summary::after{content:"";flex:none;width:.6rem;height:.6rem;margin-right:.3rem;border:solid var(--ink);border-width:0 3px 3px 0;transform:rotate(45deg) translate(-.15rem,-.15rem)}details[open]>summary::after{transform:rotate(-135deg) translate(-.15rem,-.15rem)}
+#on-list{list-style:none;margin:0;padding:0 0 .3rem}#on-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem 1rem;min-height:3.9rem;padding:.4rem 0;border-top:1px solid var(--line)}#on-list b{font-weight:700}
+.set{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem;padding:.7rem 0;border-top:1px solid var(--line)}
+.set label{flex:1 1 min(9rem,100%);margin:0}.set select{flex:1 1 min(13rem,100%);width:auto;min-width:0;max-width:100%}
+.set textarea{flex:1 1 100%}.set p{flex:1 1 100%;margin:0;color:var(--ink2)}
+
+:root[data-width=slim] .group{padding-inline:.5rem}:root[data-width=slim] .set select{flex-basis:100%;padding-left:.5rem}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){
+  #talk{border:3px solid ButtonText}#talk svg,#stop svg{fill:ButtonText}
+  #state::before{forced-color-adjust:none;background:CanvasText!important}
+  select{appearance:auto;background-image:none;padding-right:.5rem}
+  :root[data-state=listening] #talk{border:6px double Highlight}
+}
+
+#oops{display:block;width:100%;margin:0 0 1rem}.mute{margin:0 0 1rem;padding:.9rem 1rem;border:2px solid currentColor;border-radius:14px;font-weight:700}
+
+/* 체험판에만 붙는 앞 화면과 안내 줄 */
+[hidden]{display:none!important}
+.intro{max-width:34rem;padding-top:2rem}.intro .big1{font-size:1.7rem;line-height:1.35;font-weight:800;margin:.6rem 0 1rem}.intro li{margin:.5rem 0}.intro h2{margin-top:1.6rem}.intro button{display:block;width:100%;margin:.7rem 0;padding:1rem 1.3rem;text-align:left;font-size:1.3rem;border-width:3px;border-radius:1.4rem}.intro button span{display:block;font-size:1rem;font-weight:500}.intro #begin-reader{background:var(--go);color:var(--go-ink);border-color:var(--go-edge)}
+.trial{margin:0 0 .8rem;padding:.6rem .9rem;border:2px dashed var(--edge);border-radius:1rem;font-size:.95rem}.intro a,.trial a{color:inherit;font-weight:800;text-underline-offset:.2em;display:inline-block;padding:.35rem 0}
+.tell{margin:0 0 1rem}.tell p{margin:.3rem 0 0}.tell p:empty{display:none}
+/* 글자를 아주 크게 쓰셔도 시작 버튼이 첫 화면에 들어오게 */
+:root[data-big] .intro{padding-top:.4rem}:root[data-big] .intro h1{font-size:min(1.1rem,10vw)}:root[data-big] .intro h1::before{width:1em;height:1em}:root[data-big] .intro .big1{margin:.3rem 0;font-size:min(1rem,8vw);font-weight:600}:root[data-big] .intro h2{margin:.4rem 0 .2rem;font-size:min(1rem,9vw)}
+:root[data-big] .intro #begin-reader,:root[data-big] .intro #begin{margin:.3rem 0;padding:.4rem .6rem;font-size:min(1.1rem,10vw);border-radius:1rem}:root[data-big] .intro button span{font-size:min(.8rem,6.5vw)}

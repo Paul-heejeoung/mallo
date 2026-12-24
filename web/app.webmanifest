@@ -1,0 +1,47 @@
+{
+ "id": "web/",
+ "name": "말로",
+ "short_name": "말로",
+ "lang": "ko",
+ "description": "시각장애인을 위한 AI 비서. 설치 없이 쓰는 말로",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#fff6e0",
+ "theme_color": "#ffc92e",
+ "icons": [
+  {
+   "src": "../icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "../icon-180.png",
+   "sizes": "180x180",
+   "type": "image/png"
+  },
+  {
+   "src": "../icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml"
+  }
+ ],
+ "share_target": {
+  "action": "share",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "title": "title",
+   "text": "text",
+   "url": "url",
+   "files": [
+    {
+     "name": "photo",
+     "accept": [
+      "image/*"
+     ]
+    }
+   ]
+  }
+ }
+}

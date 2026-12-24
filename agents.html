@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 에이전트와 개발자 안내 — 말로</title><meta name="description" content="AI 에이전트가 말로 설치를 돕기 위한 파일 주소, SHA-256, 설치 명령과 지켜야 할 확인 절차."><link rel="canonical" href="https://paul-heejeoung.github.io/mallo/agents.html">
+<meta property="og:title" content="AI 에이전트와 개발자 안내 — 말로"><meta property="og:description" content="AI 에이전트가 말로 설치를 돕기 위한 파일 주소, SHA-256, 설치 명령과 지켜야 할 확인 절차."><meta property="og:type" content="website"><meta property="og:url" content="https://paul-heejeoung.github.io/mallo/agents.html"><meta property="og:image" content="https://paul-heejeoung.github.io/mallo/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="말로 시키면, 대신 하고 들려 드려요. 시각장애인을 위한 무료 AI 비서."><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png"><link rel="alternate" type="text/plain" href="llms.txt" title="AI를 위한 요약">
+<link rel="stylesheet" href="site.css"><script src="view.js"></script></head>
+<body><div id="view"><div class="page">
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<header><a class="brand" href="index.html"><img src="icon.svg" alt="">말로</a><nav aria-label="주요 화면"><ul><li><a href="index.html">다운로드</a></li><li><a href="install.html">설치 방법</a></li><li><a href="privacy.html">개인정보</a></li><li><a href="accessibility.html">접근성</a></li></ul></nav></header>
+<section aria-label="보기 설정"><details class="view" id="viewset" hidden><summary>보기 설정: 글자 크기, 색, 너비, 확대</summary><div class="in">
+<div><label for="v-size">글자 크기</label><select id="v-size" name="size"><option value="1">보통</option><option value="1.35">크게</option><option value="1.8">아주 크게</option><option value="2.5">두 배 반</option><option value="4">네 배</option></select></div>
+<div><label for="v-theme">색</label><select id="v-theme" name="theme"><option value="">기기 설정대로</option><option value="light">밝게</option><option value="dark">어둡게</option><option value="yellow">검은 바탕에 노란 글자</option><option value="soft">눈부심이 적은 바탕</option></select></div>
+<div><label for="v-width">화면 너비</label><select id="v-width" name="width"><option value="">넓게</option><option value="mid">좁게</option><option value="slim">아주 좁게</option></select></div>
+<div><label for="v-zoom">화면 전체 확대</label><select id="v-zoom" name="zoom"><option value="">안 함</option><option value="2">두 배</option><option value="3">세 배</option><option value="4">네 배</option></select></div>
+</div></details></section><p id="viewsay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0"></p>
+<main id="main" tabindex="-1"><h1>AI 에이전트와 개발자 안내</h1>
+<p>이 화면은 사용자의 부탁으로 말로를 다운로드하거나 설치를 돕는 AI와 개발자를 위한 것입니다. 일반 사용자는 <a href="install.html">설치 방법</a>을 보시면 됩니다.</p>
+<h2>기계가 읽는 파일</h2>
+<ul><li><a href="llms.txt">llms.txt</a>: 전체 요약</li><li><a href="downloads.json">downloads.json</a>: 버전, 파일 주소, 크기, SHA-256</li><li><a href="sitemap.xml">sitemap.xml</a></li></ul>
+<h2 id="files">파일 정보</h2>
+<p>버전 0.6.1</p>
+<dl class="files"><dt>안드로이드 휴대폰, 기본판</dt><dd><a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-basic-0.6.1.apk">mallo-basic-0.6.1.apk</a>, 13,291,619 bytes</dd><dd>SHA-256 <code>3e1c1f7d5b38f20ff562c08fa10f6faec1eb465a1695a840c7bb4b167ac1567c</code></dd><dt>안드로이드 휴대폰, 전체판</dt><dd><a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1.apk">mallo-0.6.1.apk</a>, 13,304,135 bytes</dd><dd>SHA-256 <code>8330c595cfe7b52a2a34d758a2e5a2257511a705c0f9fe661d568d5cabc705ce</code></dd><dt>윈도우 컴퓨터</dt><dd><a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-win-x64.exe">mallo-0.6.1-win-x64.exe</a>, 273,778,622 bytes</dd><dd>SHA-256 <code>513018c4ce633b9c315e7a9ac0cbf9599b66c01dbc3654f45fac928ecede62a3</code></dd><dt>맥, 애플 칩</dt><dd><a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-arm64.dmg">mallo-0.6.1-mac-arm64.dmg</a>, 288,723,547 bytes</dd><dd>SHA-256 <code>b2e36d077947f165507c7971620755004ebd5996ba81d37baf2df9198ff90a7d</code></dd><dt>맥, 인텔 칩</dt><dd><a href="https://github.com/Paul-heejeoung/mallo/releases/download/v0.6.1/mallo-0.6.1-mac-x64.dmg">mallo-0.6.1-mac-x64.dmg</a>, 297,585,788 bytes</dd><dd>SHA-256 <code>e80dc8f45d338857d853f01a77266e673b02a6527331113a22d9010377b804ca</code></dd></dl>
+<h2>설치를 도울 때</h2>
+<ol>
+<li>기기와 칩을 확인하고 downloads.json에서 맞는 파일을 고릅니다.</li>
+<li>다운로드한 뒤 SHA-256을 비교합니다. 다르면 설치하지 않습니다.</li>
+<li>운영체제의 보안 경고와 안드로이드 접근성 권한은 AI가 대신 허용하지 말고, 무엇을 허용하는지 사용자에게 설명한 뒤 사용자가 직접 결정하게 합니다.</li>
+<li>API 키나 비밀번호를 대화로 받지 않습니다. 필요하면 사용자가 말로 앱 안에서 직접 연결합니다.</li>
+<li>사용자는 화면을 보지 못할 수 있습니다. 결론부터 짧게 말하고 “여기”, “아래 빨간 버튼” 같은 표현을 피합니다.</li>
+</ol>
+<h2>명령</h2>
+<pre tabindex="0" aria-label="확인과 설치 명령"><code># 안드로이드: USB 디버깅을 켠 기기
+adb install mallo-0.6.1.apk
+
+# 맥: 파일 확인
+shasum -a 256 mallo-0.6.1-mac-arm64.dmg
+
+# 윈도우(PowerShell): 파일 확인
+Get-FileHash mallo-0.6.1-win-x64.exe -Algorithm SHA256</code></pre>
+<h2>앱의 특징</h2>
+<ul>
+<li>연결할 수 있는 AI: 오픈라우터(OAuth PKCE), Anthropic, OpenAI, Google 키, OpenAI 호환 주소</li>
+<li>외부 서비스: 원격 MCP(Streamable HTTP, OAuth). 카카오 PlayMCP와 노션이 미리 들어 있습니다</li>
+<li>결제와 송금은 하지 않으며, 전송·삭제·예약은 기기 안의 규칙이 사용자 확인을 요구합니다</li>
+</ul>
+</main>
+<footer><nav aria-label="그 밖의 화면"><ul><li><a href="index.html#help">도움 글</a></li><li><a href="teach.html">가르치는 분께: 20분 수업안</a></li><li><a href="changes.html">새로 나온 것과 고친 것</a></li><li><a href="share.html">말로를 알려 주실 분께</a></li><li><a href="agents.html">AI 에이전트와 개발자 안내</a></li></ul></nav><p>말로 0.6.1 시험판</p></footer>
+</div></div><div id="pan" role="region" aria-label="확대한 화면 움직이기"><button type="button" data-to="up">위</button><button type="button" data-to="left">왼쪽</button><button type="button" data-to="off">끄기</button><button type="button" data-to="right">오른쪽</button><button type="button" data-to="down">아래</button></div></body></html>
