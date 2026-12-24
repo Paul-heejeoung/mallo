@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { wants, order, cut, hint, real, read, pieces } from '../core/eyes.js'; import { fake, boot, until } from './fake.mjs';
 const L = (t, x, y, o = {}) => ({ t, x, y, w: 0.3, h: 0.04, a: 0, c: 0.9, ...o });
-test('종이를 읽어 달라는 말만 알아듣는다', () => { for (const t of ['카메라로 읽어 줘', '약 봉투 읽어 줘', '이거 뭐라고 써 있어', '이거 읽어 줘', '우편물 좀 읽어 줘', '유통기한 알려 줘', '사진 찍어서 읽어 줘']) assert.ok(wants(t), t); for (const t of ['화면 읽어 줘', '카톡 읽어 줘', '다시 읽어 줘', '뉴스 읽어 줘', '카메라 열어 줘', '다음', '책 주문해 줘', '가린 것 읽어 줘']) assert.ok(!wants(t), t); });
+test('종이를 읽어 달라는 말만 알아듣는다', () => { for (const t of ['카메라로 읽어 줘', '약 봉투 읽어 줘', '이거 뭐라고 써 있어', '이거 읽어 줘', '우편물 좀 읽어 줘', '고지서 언제까지 내야 해', '사진 찍어서 읽어 줘']) assert.ok(wants(t), t); for (const t of ['화면 읽어 줘', '카톡 읽어 줘', '다시 읽어 줘', '뉴스 읽어 줘', '카메라 열어 줘', '다음', '책 주문해 줘', '책 추천해 알려 줘', '종이접기 방법 알려 줘', '신발 상자 어디서 사는지 알려 줘', '카메라 앱 열어 봐', '가린 것 읽어 줘']) assert.ok(!wants(t), t); });
 test('읽는 차례: 위에서 아래, 같은 줄은 왼쪽부터', () => assert.deepEqual(order([L('3일분', 0.6, 0.201), L('홍길동 님', 0.1, 0.1), L('내복약', 0.1, 0.2), L('식후 30분', 0.1, 0.3)]), ['홍길동 님', '내복약, 3일분', '식후 30분']));
 test('잘린 쪽을 알고, 종이가 돌아가 있어도 휴대폰 기준으로 말한다', () => { assert.deepEqual(cut([L('가', 0.71, 0.3)]), ['오른']); assert.match(hint(['오른'], 0), /오른쪽으로/); assert.match(hint(['오른'], 180), /왼쪽으로/); assert.equal(real('위', 90), '왼'); assert.match(hint(['왼', '오른'], 0), /멀리/); });
 const eyes = (frames) => { let i = 0; const log = []; return { log, open: async () => (log.push('open'), { flash: true }), frame: async (t) => { log.push(t); const f = frames[Math.min(i++, frames.length - 1)]; return typeof f === 'function' ? f(t) : f; }, light: async (on) => { log.push(`light ${on}`); }, close: async () => { log.push('close'); } }; };

@@ -8,14 +8,15 @@ test('부탁 알아듣기: 보내기', () => {
   P('영희 씨한테 도착했다고 문자 보내 주세요.', { do: 'send', who: '영희 씨', text: '도착했다', app: 'sms' });
   P('엄마한테 카톡 보내 줘', { do: 'send', who: '엄마', text: null, app: 'kakao' });
   P('가족방에 다 왔다고 보내 줘', { do: 'send', who: '가족방', text: '다 왔다' });
+  P('영수한테 밥 먹었냐고 물어봐 줘', { do: 'send', who: '영수', text: '밥 먹었냐' }); P('누나한테 사랑한다고 해 줘', { do: 'send', who: '누나', text: '사랑한다' }); P('엄마한테 비가 오더라고 보내 줘', { do: 'send', who: '엄마', text: '비가 오더라고' });
   P('김 선생님께 감사합니다라고 답장해 줘', { do: 'send', who: '김 선생님', text: '감사합니다' });
 });
 test('부탁 알아듣기: 답장과 읽기', () => {
   P('답장해 줘', { do: 'reply', text: null }); P('알겠다고 답장해 줘', { do: 'reply', text: '알겠다' }); P('네라고 답장해 주세요', { do: 'reply', text: '네' });
   P('카톡 읽어 줘', { do: 'read', who: null, app: 'kakao' }); P('새 카톡 왔어?', { do: 'read', who: null, app: 'kakao' }); P('온 메시지 있어', { do: 'read', who: null });
-  P('엄마한테 온 카톡 읽어 줘', { do: 'read', who: '엄마', app: 'kakao' }); P('철수가 보낸 문자 읽어 줘', { do: 'read', who: '철수', app: 'sms' }); P('엄마가 뭐라고 했어', { do: 'read', who: '엄마' });
+  P('엄마한테 온 카톡 읽어 줘', { do: 'read', who: '엄마', app: 'kakao' }); P('철수가 보낸 문자 읽어 줘', { do: 'read', who: '철수', app: 'sms' }); P('엄마가 뭐라고 했어', { do: 'read', who: '엄마' }); P('엄마 카톡 읽어 줘', { do: 'read', who: '엄마', app: 'kakao' }); P('은행에서 온 문자 읽어 줘', { do: 'read', who: '은행', app: 'sms' }); P('카톡 안 읽은 거 읽어 줘', { do: 'read', who: null, app: 'kakao' }); P('엄마가 보낸 거 읽어 줘', { do: 'read', who: '엄마' }); P('카톡 답장 좀 해 줘', { do: 'reply', text: null }); P('연금 들어왔는지 문자 좀 봐 줘', { do: 'read', who: null, app: 'sms' });
 });
-test('메시지 부탁이 아닌 말은 건드리지 않는다', () => { for (const t of ['카톡 열어 줘', '오늘 날씨', '다시 읽어 줘', '코레일톡 켜 줘', '화면 읽어 줘', '뉴스 읽어 줘', '내일 부산 가는 기차 찾아 줘', '엄마 생일 일정 넣어 줘', '인공지능 이어 줘', '네', '다음', '뭐라고 했어']) assert.equal(parse(t), null, t); });
+test('메시지 부탁이 아닌 말은 건드리지 않는다', () => { for (const t of ['톡백 확인해 줘', '톡백이 뭐야 알려 줘', '코레일톡 알림 확인해 줘', '메시지 온 거 다 지워 줘', '문자 크게 해 줘', '카카오맵 알려 줘', '엄마한테 전화해 줘', '카톡 열어 줘', '오늘 날씨', '다시 읽어 줘', '코레일톡 켜 줘', '화면 읽어 줘', '뉴스 읽어 줘', '내일 부산 가는 기차 찾아 줘', '엄마 생일 일정 넣어 줘', '인공지능 이어 줘', '네', '다음', '뭐라고 했어']) assert.equal(parse(t), null, t); });
 test('이름 맞추기: 똑같은 이름이 먼저다', () => {
   const l = [{ who: '엄마' }, { who: '엄마 친구' }, { who: '김철수 ♥' }]; assert.deepEqual(match(l, '엄마'), [l[0]]); assert.deepEqual(match(l, '철수'), [l[2]]); assert.deepEqual(match(l, '영희'), []);
 });
@@ -55,3 +56,4 @@ test('카카오톡 먼저 보내기: 딱 한 사람일 때만 누른다', async 
   a = talkApp({ 친구: ['엄마'] }, { noShow: true }); assert.equal((await kakaoSend(a, '엄마', '지금 간다')).ok, null);
 });
 test('알림에 내용이 숨겨져 있으면 켜는 곳을 알려 준다', async () => { const p = phone([talk({ items: [{ from: '엄마', text: '메시지가 도착했습니다.', time: T }] })]); const m = await go(p); await m.hear('카톡 읽어 줘'); assert.match(p.all(), /엄마에게서 왔어요.*미리보기를 켜시면/); });
+test('인증번호: 든 문자를 찾아 확인 뒤에만 읽는다', async () => { const p = phone([talk({ id: 's', kind: 'sms', app: '문자', who: '1588', items: [{ from: '1588', text: '인증번호 482913 입니다', time: T }] })]); const m = await go(p); const h = m.hear('인증번호 읽어 줘'); await until(() => m.pending); assert.doesNotMatch(p.all(), /4\s?8\s?2/); await m.hear('혼자예요'); await h; assert.match(p.all().replace(/[ ,]/g, ''), /482913/); });

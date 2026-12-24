@@ -9,7 +9,7 @@ import * as skills from './skills.js';
 import { connectAi, loadAi, forgetAi, saveAi, ANSWERS, GUIDE } from './connect.js';
 import { josa } from './text.js';
 import * as eyes from './eyes.js';
-import { parse, match, tell, hidden, appName, kakaoSend } from './messages.js';
+import { parse, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
 const SURE = 0.5;
 const CONTROL = new Set(['stop', 'next', 'prev', 'repeat', 'all', 'restart', 'unmask', 'slower', 'faster', 'louder', 'quieter']);
@@ -301,6 +301,12 @@ export class Mallo {
     if (!(await this.#needLetters())) return;
     if (r.do !== 'read') return this.#send(r);
     const seen = (this.seen ??= new Map()), all = (await L.list()).filter((t) => !r.app || t.kind === r.app), name = r.app === 'sms' ? '문자' : r.app === 'kakao' ? '카카오톡' : '메시지';
+    if (r.find === 'code') {
+      const hit = all.flatMap((t) => t.items.filter((x) => x.from !== '나' && /인증|코드|OTP/i.test(x.text) && /\d{4,8}/.test(x.text)).map((x) => ({ t, x }))).sort((a, b) => b.x.time - a.x.time)[0];
+      if (!hit) return this.speaker.say('인증번호가 든 문자를 찾지 못했어요. 요즘 휴대폰은 인증번호를 다른 앱에 보여 주지 않기도 해요. 그럴 때는 문자 앱에서 톡백으로 들어 주세요.');
+      return this.speaker.present({ summary: `${ago(hit.x.time, this.now())} 온 문자예요. ${hit.x.text}`, details: ['인증번호는 누구에게도 알려 주지 마세요.'], private: true });
+    }
+    if (r.maybe && !match(all, r.who).length) r = { ...r, who: null };
     let list = r.who ? match(all, r.who) : all.filter((t) => t.items.some((x) => x.from !== '나') && t.fresh && t.items.filter((x) => x.from !== '나').at(-1).time > (seen.get(t.id) ?? 0));
     if (r.who && !list.length) { if (r.soft) return this.#route(text, 'unsure', 0.5); return this.speaker.say(`${josa(r.who, '이/가')} 보낸 ${josa(name, '을/를')} 찾지 못했어요. 저는 알림으로 온 것만 읽을 수 있어요.`); }
     let head = '';

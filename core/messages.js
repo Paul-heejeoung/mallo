@@ -4,7 +4,7 @@ import { josa } from './text.js';
 import { wait } from './speaker.js';
 import { MAYBE } from './names.js';
 
-const APP = '카카오톡|카톡|까톡|문자\\s?메시지|문자|메시지|메세지|톡';
+const APP = '카카오톡|카톡|까톡|문자\\s?메시지|문자|메시지|메세지|(?<![가-힣])톡(?!백)';
 const TO = '(?:한테|에게|께|(?<=방|톡방|단톡)에|(?<=방|톡방|단톡)에다)';
 const SEND = '(?:답장|답|전송|카톡|톡|문자|메시지)?\\s*(?:을|를)?\\s*(?:좀\\s*)?(?:보내|전해|답장해|답해|카톡해|톡해|문자해|날려|남겨)\\s?(?:줘|줘요|주세요|줄래|줄래요|드려|드려줘|봐)?(?:요)?';
 const kind = (s) => (!s ? null : /문자/.test(s) ? 'sms' : /카|까|^톡$/.test(s) ? 'kakao' : null);
@@ -12,25 +12,32 @@ const tidy = (s) => s.trim().replace(/^["'“‘]|["'”’]$/g, '').trim();
 /** 옮긴 말을 보낼 말로: "늦는다고" → "늦는다", "도착했다고" → "도착했다", "집이라고" → "집" */
 function words(s) {
   s = tidy(s);
+  if (/더라고$/.test(s)) return s;
   const m = s.match(/^(.*?)["'”’]?\s*(이라고|라고|다고|자고|냐고)$/s); if (!m) return null;
   return tidy(m[2].endsWith('라고') ? m[1] : m[1] + m[2][0]) || null;
 }
 
 /** 메시지에 대한 부탁이면 무엇을 할지, 아니면 null */
 export function parse(text) {
+  if (/톡백|코레일\s?톡|카카오\s?(맵|택시|뱅크|페이|티)|지워|지우|삭제|차단|글자|크게|작게|어떻게|방법|설정/.test(text) && !/라고|다고|자고|냐고/.test(text)) return null;
   const t = text.trim().replace(/[.!?~]+$/, '').replace(/^(음|저기|말로야|그럼|그러면|이제)\s+/, '');
-  let m = t.match(new RegExp(`^(?:(${APP})(?:으로|로|에서)?\\s+)?(.{1,20}?)\\s?${TO}\\s+(?:(${APP})(?:으로|로|을|를)?\\s+)?(.+(?:라고|다고|자고|냐고))\\s*(?:(${APP})(?:으로|로|을|를)?\\s*)?${SEND}$`, 's'));
+  let m = t.match(new RegExp(`^(?:(${APP})(?:으로|로|에서)?\\s+)?(.{1,20}?)\\s?${TO}\\s+(?:(${APP})(?:으로|로|을|를)?\\s+)?(.+(?:라고|다고|자고|냐고))\\s*(?:(${APP})(?:으로|로|을|를)?\\s*)?(?:${SEND}|(?:물어봐|말해|얘기해|해)\\s?(?:줘|줘요|주세요|줄래)(?:요)?)$`, 's'));
   if (m) { const w = words(m[4]); if (w && !/^(뭐|뭐라|무엇)$/.test(w)) return { do: 'send', who: tidy(m[2]), text: w, app: kind(m[1] ?? m[3] ?? m[5]) }; }
   m = t.match(new RegExp(`^(?:(${APP})(?:으로|로|에서)?\\s+)?(.{1,20}?)\\s?${TO}\\s+(?:(${APP})(?:으로|로|을|를)?\\s*)?(?:좀\\s*)?${SEND}$`));
   if (m && (m[1] || m[3] || /답장|답해|톡|문자|메시지/.test(t))) return { do: 'send', who: tidy(m[2]), text: null, app: kind(m[1] ?? m[3] ?? (t.match(/카톡|톡|문자/) ?? [])[0]) };
   m = t.match(/^(.+(?:라고|다고|자고|냐고))\s*(?:답장|답)(?:을|를)?\s*(?:좀\s*)?(?:해|보내)\s?(?:줘|줘요|주세요|줄래)?$/s);
   if (m && words(m[1])) return { do: 'reply', text: words(m[1]) };
-  if (/^(답장|답)(을|를)?\s*(좀\s*)?(하고\s?싶어|할래|할게|해|보내)\s?(줘|줘요|주세요|줄래)?(요)?$/.test(t)) return { do: 'reply', text: null };
+  if (/^(?:(?:카카오톡|카톡|문자|메시지)(?:에|으로|로)?\s+)?(답장|답)(을|를)?\s*(좀\s*)?(하고\s?싶어|할래|할게|해|보내)\s?(줘|줘요|주세요|줄래)?(요)?$/.test(t)) return { do: 'reply', text: null };
+  if (/인증\s?번호/.test(t) && /(읽|뭐|왔|알려|불러|찾)/.test(t)) return { do: 'read', who: null, app: null, find: 'code' };
   const app = t.match(new RegExp(APP));
   if (app && /(읽|왔|온\s?(거|것|게)|확인|있어|있나|있니|뭐래|안\s?본|안\s?읽은|들려|알려)/.test(t) && !/(보내|오면|올\s?때|열어|켜)/.test(t)) {
     const w = t.match(/^(.{1,20}?)\s?(?:한테서|에게서|한테|에게|께|이|가)\s?(?:온|보낸|왔)/);
+    const v = !w && t.match(new RegExp(`^(.{1,20}?)(?:에서\\s?온|에서|의)?\\s(?:${APP})(?:이|가|을|를)?\\s?(?:온\\s?(?:거|것)\\s?)?(?:좀\\s)?(?:읽|봐|왔|확인|있|뭐래)`));
+    if (v && !/(새|새로|온|읽은|본|방금|아까|오늘|어제|마지막|최근|혹시|나|내|는지|전부|다|모든|밀린)$/.test(v[1])) return { do: 'read', who: tidy(v[1]), app: kind(app[0]), maybe: true };
     return { do: 'read', who: w && !new RegExp(`^(새|새로|방금|아까|오늘|혹시|나|내)?\\s?(${APP})?$`).test(w[1]) ? tidy(w[1]) : null, app: kind(app[0]) };
   }
+  m = t.match(/^(.{1,20}?)\s?(이|가|한테서|에게서|한테|에게)\s?(보낸|온)\s?(거|것|게|말|글)\s?(좀\s?)?(읽|봐|확인|알려|들려)/);
+  if (m && !/^(새로|방금|아까|오늘)$/.test(m[1])) return { do: 'read', who: tidy(m[1]), app: null, soft: true };
   m = t.match(/^(.{1,20}?)(이|가)\s?(뭐래|뭐라고\s?(했어|보냈어|왔어|해))(요)?$/);
   if (m) return { do: 'read', who: tidy(m[1]), app: null, soft: true };
   return null;
