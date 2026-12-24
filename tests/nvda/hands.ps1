@@ -1,0 +1,74 @@
+# 시험용 손. 한 줄에 하나씩 받은 일(JSON)을 윈도우에 진짜 키 입력으로 넣고, 결과를 한 줄(JSON)로 돌려준다.
+# {"do":"key","key":"ctrl+shift+space"} {"do":"text","text":"안녕"} {"do":"front"} {"do":"windows"} {"do":"shot","file":"a.png"} {"do":"env"} {"do":"lock","ms":200000}
+$ErrorActionPreference = 'Stop'
+[Console]::InputEncoding = [Text.UTF8Encoding]::new($false); [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+public static class Hands {
+  [StructLayout(LayoutKind.Sequential)] struct MOUSE { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct KEY { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Explicit)] struct U { [FieldOffset(0)] public MOUSE m; [FieldOffset(0)] public KEY k; }
+  [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public U u; }
+  [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint n, INPUT[] p, int size);
+  [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint type);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint a, uint b, ref uint c, uint f);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint f);
+  static readonly HashSet<ushort> Ext = new HashSet<ushort> { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E, 0x5B, 0x5C, 0x5D, 0xA3, 0xA5 };
+  static void One(ushort vk, ushort scan, uint flags) {
+    var i = new INPUT { type = 1 }; i.u.k = new KEY { vk = vk, scan = scan, flags = flags };
+    if (SendInput(1, new[] { i }, Marshal.SizeOf(typeof(INPUT))) != 1) throw new Exception("SendInput " + Marshal.GetLastWin32Error());
+  }
+  static void Vk(ushort vk, bool up) { One(vk, (ushort)MapVirtualKey(vk, 0), (uint)((Ext.Contains(vk) ? 1 : 0) | (up ? 2 : 0))); }
+  public static void Press(ushort[] keys) {
+    foreach (var k in keys) { Vk(k, false); Thread.Sleep(25); }
+    Thread.Sleep(30);
+    for (int i = keys.Length - 1; i >= 0; i--) { Vk(keys[i], true); Thread.Sleep(15); }
+  }
+  public static void Type(string s, int gap) { foreach (var c in s) { One(0, c, 4); One(0, c, 6); Thread.Sleep(gap); } }
+  public static object[] Info(IntPtr h) {
+    var t = new StringBuilder(400); GetWindowText(h, t, 400); var c = new StringBuilder(200); GetClassName(h, c, 200); uint pid; GetWindowThreadProcessId(h, out pid);
+    return new object[] { h.ToInt64(), t.ToString(), c.ToString(), (int)pid, (GetWindowLong(h, -20) & 8) != 0 };
+  }
+  public static List<object[]> All() { var l = new List<object[]>(); EnumWindows((h, _) => { if (IsWindowVisible(h)) l.Add(Info(h)); return true; }, IntPtr.Zero); return l; }
+  public static uint Get(uint what) { uint v = 0; SystemParametersInfo(what, 0, ref v, 0); return v; }
+  public static bool Lock(uint ms) { return SystemParametersInfo(0x2001, 0, new IntPtr(ms), 2); }
+}
+'@
+$vk = @{ ctrl = 0xA2; shift = 0xA0; alt = 0xA4; win = 0x5B; space = 0x20; enter = 0x0D; esc = 0x1B; tab = 0x09; back = 0x08; up = 0x26; down = 0x28; left = 0x25; right = 0x27; home = 0x24; end = 0x23; pgup = 0x21; pgdn = 0x22; insert = 0x2D; delete = 0x2E; hangul = 0x15 }
+1..12 | ForEach-Object { $vk["f$_"] = 0x6F + $_ }
+function code($k) { if ($vk.ContainsKey($k)) { return [uint16]$vk[$k] }; if ($k -match '^[a-z0-9]$') { return [uint16][char]$k.ToUpper() }; throw "모르는 키: $k" }
+function about($i) { $p = Get-Process -Id $i[3] -ErrorAction SilentlyContinue; [ordered]@{ hwnd = $i[0]; title = $i[1]; class = $i[2]; pid = $i[3]; app = $p.ProcessName; top = $i[4] } }
+[Console]::Out.WriteLine('{"ready":true}')
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  if (-not $line.Trim()) { continue }
+  try {
+    $c = $line | ConvertFrom-Json
+    $r = switch ($c.do) {
+      'key' { [Hands]::Press([uint16[]]@($c.key.ToLower().Split('+') | ForEach-Object { code $_ })); $true }
+      'text' { [Hands]::Type($c.text, $(if ($c.gap) { $c.gap } else { 60 })); $true }
+      'front' { about ([Hands]::Info([Hands]::GetForegroundWindow())) }
+      'windows' { , @([Hands]::All() | ForEach-Object { about $_ } | Where-Object { $_.title }) }
+      'shot' { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $m = [System.Drawing.Bitmap]::new($b.Width, $b.Height); $g = [System.Drawing.Graphics]::FromImage($m); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $m.Size); $m.Save($c.file); $g.Dispose(); $m.Dispose(); $true }
+      'lock' { [Hands]::Lock([uint32]$c.ms) }
+      'env' {
+        [ordered]@{
+          os = (Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version; arch = $env:PROCESSOR_ARCHITECTURE; lang = (Get-Culture).Name; ui = (Get-UICulture).Name; user = [bool][Environment]::UserInteractive; session = (Get-Process -Id $PID).SessionId
+          screen = "$([System.Windows.Forms.SystemInformation]::VirtualScreen.Size)"; lockMs = [Hands]::Get(0x2000); reader = [Hands]::Get(0x46)
+          sound = @(Get-CimInstance Win32_SoundDevice | ForEach-Object Name); toast = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications' -ErrorAction SilentlyContinue).ToastEnabled
+          uac = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA; langs = @((Get-WinUserLanguageList).LanguageTag)
+        }
+      }
+      default { throw "모르는 일: $($c.do)" }
+    }
+    [Console]::Out.WriteLine((@{ id = $c.id; ok = $r } | ConvertTo-Json -Compress -Depth 5))
+  } catch { [Console]::Out.WriteLine((@{ id = $c.id; error = "$_" } | ConvertTo-Json -Compress)) }
+}
