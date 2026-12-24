@@ -5,7 +5,7 @@ const srv = http.createServer((q, s) => { const f = path.join(ROOT, decodeURICom
 await new Promise((r) => srv.listen(0, r)); const U = `http://localhost:${srv.address().port}/`;
 const b = await chromium.launch({ channel: 'chrome' }); const axe = fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8'); const shots = process.env.SHOTS; const bad = [];
 const pages = fs.readdirSync(ROOT).filter((f) => f.endsWith('.html') && f !== '404.html');
-const looks = [['pc', 1280, {}], ['phone', 390, {}], ['dark4', 1280, { theme: 'dark', size: '4' }], ['yellowslim', 1280, { theme: 'yellow', width: 'slim', size: '1.35' }], ['small', 320, { size: '2.5', theme: 'light' }], ['zoom', 1280, { zoom: '3' }]];
+const looks = [['pc', 1280, {}], ['phone', 390, {}], ['dark4', 1280, { theme: 'dark', size: '4' }], ['yellowslim', 1280, { theme: 'yellow', width: 'slim', size: '1.35' }], ['small', 320, { size: '2.5', theme: 'light' }], ['zoom', 1280, { zoom: '3' }], ['soft', 768, { theme: 'soft' }]];
 await Promise.all(pages.map(async (f) => {
   const cx = await b.newContext({ colorScheme: 'light' }); const p = await cx.newPage(); p.on('pageerror', (e) => bad.push(`${f}: ${e}`)); await p.goto(U + f);
   if (f !== 'agents.html') { const t = await p.innerText('main'); const m = t.match(BANNED); if (m) bad.push(`${f}: 어려운 말 "${m[0]}"`); }

@@ -26,13 +26,13 @@ const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : 
 <title>${m.title}</title><meta name="description" content="${m.desc}">${m.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${here}">`}
 <meta property="og:title" content="${m.title}"><meta property="og:description" content="${m.desc}"><meta property="og:type" content="website"><meta property="og:url" content="${here}"><meta property="og:image" content="${BASE}icon-512.png"><meta property="og:locale" content="ko_KR">
 <link rel="icon" href="${p}icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${p}icon-180.png"><link rel="alternate" type="text/plain" href="${p}llms.txt" title="AI를 위한 요약">
-<link rel="stylesheet" href="${p}site.css"><script src="${p}view.js"></script>${page === 'index.html' ? `<script type="application/ld+json">${ld()}</script>` : ''}</head>
+<link rel="stylesheet" href="${p}site.css"><script src="${p}view.js"></script>${page === 'index.html' ? `<script type="module" src="demo.js"></script><script type="application/ld+json">${ld()}</script>` : ''}</head>
 <body><div id="view"><div class="page">
 <a class="skip" href="#main">본문으로 바로 가기</a>
 <header><a class="brand" href="${p}index.html"><img src="${p}icon.svg" alt="">말로</a><nav aria-label="주요 화면"><ul>${NAV.map(([h, t]) => `<li><a href="${p}${h}"${h === page ? ' aria-current="page"' : ''}>${t}</a></li>`).join('')}</ul></nav></header>
 <section aria-label="보기 설정"><details class="view" id="viewset" hidden><summary>보기 설정: 글자 크기, 색, 너비, 확대</summary><div class="in">
 <div><label for="v-size">글자 크기</label><select id="v-size" name="size">${opt([['1', '보통'], ['1.35', '크게'], ['1.8', '아주 크게'], ['2.5', '두 배 반'], ['4', '네 배']])}</select></div>
-<div><label for="v-theme">색</label><select id="v-theme" name="theme">${opt([['', '기기 설정대로'], ['light', '밝게'], ['dark', '어둡게'], ['yellow', '검은 바탕에 노란 글자']])}</select></div>
+<div><label for="v-theme">색</label><select id="v-theme" name="theme">${opt([['', '기기 설정대로'], ['light', '밝게'], ['dark', '어둡게'], ['yellow', '검은 바탕에 노란 글자'], ['soft', '눈부심이 적은 바탕']])}</select></div>
 <div><label for="v-width">보는 너비</label><select id="v-width" name="width">${opt([['', '넓게'], ['mid', '좁게'], ['slim', '아주 좁게']])}</select></div>
 <div><label for="v-zoom">통째로 확대</label><select id="v-zoom" name="zoom">${opt([['', '안 함'], ['2', '두 배'], ['3', '세 배'], ['4', '네 배']])}</select></div>
 </div></details></section><p id="viewsay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0"></p>
@@ -43,7 +43,8 @@ const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : 
 const ld = () => JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '말로', alternateName: 'Mallo', url: BASE, description: '시각장애인을 위한 말로 쓰는 AI 비서. 휴대폰 앱과 웹을 대신 쓰고 결과를 소리와 진동으로 알려 준다.', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Android 8+, Windows 10+, macOS 13+', softwareVersion: version, inLanguage: 'ko', isAccessibleForFree: true, license: 'https://opensource.org/license/mit', audience: { '@type': 'PeopleAudience', audienceType: '시각장애인, 저시력인' }, accessibilityFeature: ['audioDescription', 'readingOrder', 'highContrastDisplay', 'resizeText'], offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' }, downloadUrl: files.map((f) => f.url) });
 const pages = fs.readdirSync('site/pages');
 for (const f of pages) { const s = fs.readFileSync(`site/pages/${f}`, 'utf8'); const m = JSON.parse(s.match(/^<!--(\{.*\})-->/)[1]); fs.writeFileSync(`${OUT}/${f}`, layout(f, m, fill(s.replace(/^<!--.*-->\n/, '')))); }
-for (const f of ['site.css', 'view.js', 'icon.svg', 'icon-180.png', 'icon-512.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
+for (const f of ['site.css', 'view.js', 'demo.js', 'icon.svg', 'icon-180.png', 'icon-512.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
+fs.copyFileSync('ui/signals.js', `${OUT}/signals.js`);
 fs.writeFileSync(`${OUT}/downloads.json`, JSON.stringify({ name: 'mallo', version, homepage: BASE, license: 'MIT', files }, null, 2));
 fs.writeFileSync(`${OUT}/robots.txt`, `User-agent: *\nAllow: /\n\nSitemap: ${BASE}sitemap.xml\n`);
 fs.writeFileSync(`${OUT}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.filter((p) => p !== '404.html').map((p) => `<url><loc>${p === 'index.html' ? BASE : BASE + p}</loc></url>`).join('')}</urlset>\n`);

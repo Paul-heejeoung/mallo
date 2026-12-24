@@ -1,0 +1,22 @@
+# 진짜 스크린 리더로 홈페이지를 읽어 본다
+name: 스크린 리더로 듣기
+on:
+  workflow_dispatch:
+    inputs:
+      site: { description: 주소, required: true, default: 'https://paul-heejeoung.github.io/mallo/' }
+permissions: { contents: read }
+jobs:
+  nvda:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: mkdir nvda-run && cp tests/nvda/read.mjs nvda-run/ && cd nvda-run && npm init -y && npm i @guidepup/guidepup@0.41.1 playwright@1.66.1
+        shell: bash
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+      - uses: guidepup/setup-action@main
+      - run: cd nvda-run && node read.mjs
+        shell: bash
+        env: { SITE: '${{ inputs.site }}', PYTHONIOENCODING: utf-8 }

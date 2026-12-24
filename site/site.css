@@ -3,6 +3,7 @@
 :root[data-theme=dark]{--ground:#111;--ink:#f6f5ee;--soft:#22221d;--edge:#a9a798;--link:#9cc2ff;--focus:#9cc2ff;color-scheme:dark}
 :root[data-theme=yellow]{--ground:#000;--ink:#ffe14d;--soft:#000;--edge:#ffe14d;--link:#fff;--focus:#fff;--ridge:#a87f00;color-scheme:dark}
 @media (prefers-color-scheme:dark){:root:not([data-theme]){--ground:#111;--ink:#f6f5ee;--soft:#22221d;--edge:#a9a798;--link:#9cc2ff;--focus:#9cc2ff;color-scheme:dark}}
+:root[data-theme=soft]{--ground:#dcd9cd;--ink:#2b2a26;--soft:#cfcbbd;--edge:#55524a;--link:#083a9c;--focus:#083a9c;--go:#e8bd2a;--ridge:#a88100}
 :root[data-width=mid]{--col:26rem}:root[data-width=slim]{--col:15rem}
 *{box-sizing:border-box}
 html{font-size:calc(112.5% * var(--fs));scroll-padding-top:1rem}
@@ -20,25 +21,33 @@ header ul,.jump{list-style:none;display:flex;flex-wrap:wrap;gap:.2rem 1.1rem;mar
 .view .in{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.8rem;padding:.2rem .8rem 1rem}
 .view label{font-weight:700;display:block}
 select,button{font:inherit;color:inherit;width:100%;min-height:2.9rem;padding:.3rem .6rem;border:2px solid var(--edge);border-radius:.35rem;background:var(--ground)}button{cursor:pointer;font-weight:700}
-h1,h2,h3{line-height:1.3;text-wrap:balance}h1{font-size:2.3rem;letter-spacing:-.02em;margin:.6em 0 .5em;font-weight:800}
-h2{font-size:1.5rem;margin:3rem 0 .8rem;padding-left:2.6rem;position:relative}
-h2::before{content:"";position:absolute;left:0;top:.05em;width:1.9rem;height:1.9rem;background:radial-gradient(circle,var(--go-ink) 0 .2rem,transparent .24rem) 0 0/.95rem .95rem var(--go);border-radius:.2rem}
+h1,h2,h3{line-height:1.3;text-wrap:balance}h1{font-size:2.9rem;line-height:1.2;letter-spacing:-.03em;margin:.6em 0 .5em;font-weight:800}
+h2{font-size:1.8rem;margin:3.6rem 0 .8rem;position:relative;letter-spacing:-.015em}
+.stop h2{padding-left:2.6rem}.stop h2::before{content:"";position:absolute;left:0;top:.05em;width:1.9rem;height:1.9rem;background:radial-gradient(circle,var(--go-ink) 0 .2rem,transparent .24rem) 0 0/.95rem .95rem var(--go);border-radius:.2rem}
 h3{font-size:1.15rem;margin:1.8rem 0 .4rem}
-.lead{font-size:1.2rem}.mine{font-weight:700}
+.lead{font-size:1.25rem;margin:.6rem 0}#mine{font-weight:700}
+/* 첫 화면: 노란 점자블록 위에 선 글. 어두운 색에서는 글자만 노랗게 */
+.hero{background:var(--go);color:var(--go-ink);box-shadow:0 0 0 100vmax var(--go);clip-path:inset(0 -100vmax);padding:1.2rem 0 2rem}.hero h1{margin-top:.2em}
+.hero::after{content:"";display:block;height:1.6rem;margin-top:1.8rem;background:linear-gradient(90deg,var(--ridge) .8rem,transparent .8rem) 0 0/1.6rem 100% round}
+:root[data-theme=dark] .hero,:root[data-theme=yellow] .hero{background:none;box-shadow:none;clip-path:none;color:var(--ink)}:root[data-theme=dark] .hero h1,:root[data-theme=yellow] .hero h1{color:#ffd21f}
+@media (prefers-color-scheme:dark){:root:not([data-theme]) .hero{background:none;box-shadow:none;clip-path:none;color:var(--ink)}:root:not([data-theme]) .hero h1{color:#ffd21f}}
 li{margin:.45rem 0}
 .get{list-style:none;padding:0;display:grid;gap:.8rem}.get li{margin:0}
+.big:not(.mine>*){--go:var(--soft);--go-ink:var(--ink);border:2px solid var(--edge)}
 .big{position:relative;display:block;min-height:5.6rem;padding:1rem 1.2rem 1rem 5.4rem;border-radius:.45rem;background:var(--go);color:var(--go-ink);text-decoration:none;overflow:hidden}
 .big::before{content:"";position:absolute;left:1rem;top:1rem;bottom:1rem;width:3.4rem;background:repeating-linear-gradient(90deg,var(--ridge) 0 .55rem,transparent .55rem .95rem);border-radius:.2rem}
 .big strong{display:block;font-size:1.35rem;text-decoration:underline;text-decoration-thickness:.1em;text-underline-offset:.2em}.big:hover strong{text-decoration-thickness:.2em}.big span{font-weight:600}
-.talk{margin:0}.talk div{padding:.9rem 0;border-top:2px solid var(--edge)}.talk dt{font-weight:800;font-size:1.15rem}.talk dd{margin:.2rem 0 0}
+.chat{list-style:none;padding:0;margin:1.2rem 0 1.6rem;display:grid;gap:.7rem}.chat li{margin:0;padding:.7rem 1rem;border-left:.45rem solid var(--go);background:var(--soft);font-size:1.2rem;font-weight:600}.chat li.me{border-color:var(--edge)}.chat b{display:block;font-size:.95rem}.chat li.on{outline:.25rem solid var(--focus)}
+#play{width:auto;min-width:min(100%,16rem);min-height:4rem;font-size:1.3rem;background:var(--go);color:var(--go-ink);border-color:var(--go-ink)}
+.signals{list-style:none;padding:0}.signals li{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1rem;margin:0;padding:.7rem 0;border-top:2px solid var(--edge)}.signals strong{flex:0 1 auto;font-size:1.15rem}.signals span{flex:0 1 auto}.signals button{flex:0 0 auto;width:auto}
 table{border-collapse:collapse;width:100%}caption{text-align:left;font-weight:700;padding-bottom:.4rem}th,td{text-align:left;padding:.55rem .6rem .55rem 0;border-bottom:2px solid var(--edge);vertical-align:top}
 pre{background:var(--soft);border:2px solid var(--edge);border-radius:.35rem;padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .files dt{font-weight:800;margin-top:1rem}.files dd{margin:0}.files code{font-size:.9rem}
 kbd{font:inherit;font-weight:700;border:2px solid var(--edge);border-radius:.25rem;padding:0 .35rem;white-space:nowrap}
 footer{margin-top:4rem;border-top:.5rem solid var(--go);padding-top:1rem}footer ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:.2rem 1.2rem;margin:0}
 :root[data-width=slim] .big{padding-left:1rem;padding-top:3rem}:root[data-width=slim] .big::before{left:1rem;right:1rem;width:auto;top:.8rem;bottom:auto;height:1.6rem}
-:root[data-width=slim] h2{padding-left:0;padding-top:2.4rem}
-@media (max-width:26em){.big{padding-left:1rem;padding-top:3rem}.big::before{left:1rem;right:1rem;width:auto;top:.8rem;bottom:auto;height:1.6rem}h2{padding-left:0;padding-top:2.4rem}h1{font-size:1.9rem}}
+:root[data-width=slim] h1{font-size:2rem}:root[data-width=slim] .stop h2{padding-left:0;padding-top:2.4rem}
+@media (max-width:26em){.big{padding-left:1rem;padding-top:3rem}.big::before{left:1rem;right:1rem;width:auto;top:.8rem;bottom:auto;height:1.6rem}.stop h2{padding-left:0;padding-top:2.4rem}h1{font-size:2.2rem}h2{font-size:1.6rem}}
 /* 통째로 확대: 틀 안에서 상하좌우로 움직인다 */
 #pan{display:none}
 :root[data-zoom] body{overflow:hidden;height:100dvh}
