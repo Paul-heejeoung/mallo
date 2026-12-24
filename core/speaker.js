@@ -19,11 +19,12 @@ export class Speaker {
     this.held = [];            // 가리고 읽은 것
     this.seq = 0;
     this.fullOnAir = false;
+    this.missed = [];          // 새 부탁을 받느라 막아 둔 틈에 나온 결과. 새 부탁에 답한 뒤 말씀드린다
   }
 
   /** 안내 말. 혹시 번호가 섞여도 언제나 가린다. */
   async say(text, { remember = true, show = true, keepTerms = false } = {}) {
-    if (this.hush) return 'stopped';
+    if (this.hush) { if (remember && !/\?$/.test(text)) this.missed.push({ say: text }); return 'stopped'; }
     const { text: safe } = mask(text);
     const out = speakable(keepTerms ? safe : plain(safe));
     if (remember) this.last = { text, private: false, guide: true };
@@ -49,10 +50,10 @@ export class Speaker {
 
   /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. */
   async present({ summary, details = [], private: priv = false }) {
-    if (this.hush) return 'stopped';
+    if (this.hush) { this.missed.push({ show: { summary, details, private: priv } }); return 'stopped'; }
     const items = [summary, ...details].filter((t) => t && String(t).trim()).map((t) => ({ text: String(t), private: priv }));
     if (!items.length) return;
-    this.deck = { items, at: 0 };
+    this.deck = { items, at: 0, t: this.gate.now() };
     if (this.reader) return this.#lay(items);
     this.emit({ type: 'answer', items: items.map((it) => ({ text: this.#covered(it), private: this.#level(it) > 0 })) });
     this.platform.signal(this.#level(items[0]) ? 'private' : 'done');

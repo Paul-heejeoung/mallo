@@ -12,7 +12,7 @@ import { josa } from './text.js';
 import * as eyes from './eyes.js';
 import * as update from './update.js';
 import * as photo from './photo.js';
-import { fits, more } from './fits.js';
+import { denies, fits, more } from './fits.js';
 import { parse, told, trap, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
 const SURE = 0.5;
@@ -25,7 +25,9 @@ export const SIGNALS = [
 const among = (hint) => (hint.includes(',') ? `${hint} 가운데 하나로` : `${josa(hint, '이라고/라고')}`);
 
 /** 일하는 도중에 그만두시라는 말. 일에 대한 말("기차표 취소해 줘")은 AI에게 넘긴다 */
-const HALT = /^(아\s?|아니\s?|야\s?|저기\s?)?(잠깐|잠깐만|잠깐만요|잠시만|잠시만요|됐어|됐어요|됐다|관둬|관두자|안\s?해도\s?(돼|되|돼요)|하지\s?마|하지\s?마세요|(이제|인제|인자)?\s?(좀\s?)?그만\s?(좀\s?)?(해|해\s?줘|해\s?주세요|하세요|하자|할래|둬|찾아|찾아도\s?돼|눌러|두자)?)(요)?[.!?]*$/;
+const HALT = /^(?!.*다\s?됐(어|네|나|니|지))((아|아니|아니야|야|응|어|저기|아이고|말로|말로야|그냥|일단|이제|인제|인자|전부|이거|그거|지금\s?하는\s?(거|일)|하던\s?(거|일)|방금\s?(거|것))\s?)*((잠깐|잠시)(만)?(요)?(\s?(멈춰|기다려|있어))?(\s?(봐|봐요|줘|주세요))?|(멈춰|기다려)(라|\s?봐|\s?줘|\s?주세요)?|됐(어|네|다|고|거든|습니다)|관(둬|두자|둘래|둘게)|안\s?(해도|찾아도|보내도)\s?(돼|되|됩니다|되겠다)|안\s?(할래|할게|보낼래|보낼게|찾을래)|(하|찾|보내|누르|열)지\s?(마|마라|마세요|말아|말아\s?줘|말아\s?주세요|말라고|말자|말고)|(스톱|스탑|끝|끝내|종료|중단|중지|정지|취소|포기)(해|해라|\s?줘|해\s?줘|해\s?주세요|하자|할래|할게)?|(이제\s?)?필요\s?없(어|어졌어)|(놔|냅|내버려\s?)둬(라)?|(좀\s?)?(그만|고만)\s?(좀\s?)?(해|해라|해\s?줘|해\s?주세요|하세요|하이소|하자|할래|할게|둬|두자|두세요|둘래|둘게|찾아|찾아도\s?돼|눌러)?)(요)?[.!?]*$/;
+/** 막 시작한 일을 물리시는 말. "아빠 말고 엄마" */
+const TURN = /^(아니|아니야|아니요|아냐|싫어)[.!]?$|^\S+\s말고(\s\S{1,8})?[.!]?$/;
 const GO_ON = /^(하던|아까\s?하던|멈춘|방금)?\s?(일|거|것)?\s?(을|를)?\s?(계속|이어서|마저|이어)\s?(좀\s?)?(해|하자|진행해|가|부탁해)?\s?(줘|줘요|주세요|봐|봐요)?[.!?]?$/;
 
 export class Mallo {
@@ -156,11 +158,21 @@ export class Mallo {
     // 앞 대답을 듣다가 바로 다음 부탁을 하는 일이 흔하다. 말하던 것을 접고 새 부탁을 받는다.
     const sos = !forced && calls(text); if (sos && sos !== 'call' && this.agent) { await this.stop(); this.platform.signal('heard'); return this.#guard(() => this.#call(sos)); } // 일하는 도중이라도 119는 바로 받는다
     if (this.busy && !forced && quick(text) === 'stop' && !this.pending) return this.stop(); // 그만은 한순간도 미루지 않는다
+    if (this.busy && !this.agent && !this.pending && !forced && (HALT.test(text) || TURN.test(text))) return this.stop(); // 보내는 중의 "보내지 마"도 그렇다
+    // 일하는 중에 곁에 누가 오면 AI에게 넘기지 않고 바로 가린다
+    if (this.agent && !forced) {
+      const u = quick(text) ?? understand(text).intent, p = this.pending;
+      if (['company', 'alone', 'earphones'].includes(u) && (quick(text) || fits(u, text))) {
+        if (!p) return this.#stateChange(u);
+        if (u === 'company' && !(p.want && 'company' in p.want)) { await this.gate.confirm('company', await this.platform.audioRoute()); if (p.want) { await this.speaker.say('네, 개인정보는 가리고 읽을게요.', { remember: false }); return this.#again(p); } }
+      }
+    }
     if (this.picking && !forced && quick(text) !== 'stop') { // 사진을 기다리는 중
       if (/사진|카메라|앨범|찍|고르|고를/.test(text) && text.length < 16) return this.speaker.say('카메라는 말로 열 수 없어요. 화면의 사진 찍기 버튼을 한 번 눌러 주세요.', { remember: false });
       this.picking = 'quiet'; this.platform.camera.drop();
     }
-    if (this.busy && !this.pending && !this.agent) { this.speaker.hush = true; try { for (let i = 0; i < 40 && this.busy && !this.pending && !this.agent; i++) await wait(20); } finally { this.speaker.hush = false; this.#drain(); } }
+    if (this.busy && !this.pending && !this.agent) { this.speaker.hush = true; try { for (let i = 0; i < 40 && this.busy && !this.pending && !this.agent; i++) await wait(20); } finally { this.speaker.hush = false; this.queue.push(...this.speaker.missed.splice(0)); this.#drain(); }
+      if (this.pending && !forced && !this.#another(text)) return this.#again(this.pending); } // 아직 들려드리지 못한 물음이다. 방금 하신 말씀을 그 대답으로 듣지 않는다
     // 무엇을 여쭙는 중이라도 다른 부탁을 하시면 바로 그 일로 넘어간다. "먼저 그만이라고 하세요"라고 시키지 않는다
     if (!forced && !this.agent && this.#another(text)) {
       const strict = this.pending.strict; await this.#drop();
@@ -193,6 +205,10 @@ export class Mallo {
     if (mem) { this.platform.signal('heard'); return this.#guard(() => this.#memory(mem)); }
     const by = !forced && !this.pending && !this.agent && !this.busy && text.match(/^(?:(화면\s?낭독기|톡백|보이스\s?오버|센스\s?리더|엔브이디에이|NVDA)|(말로|네|니)?\s?(?:목소리|음성))(?:으로|로)\s?(?:만\s?)?(?:읽어|말해|들려|들을래|듣기|답해)\s?(?:줘|줘요|주세요|줄래)?[.!?]?$/i);
     if (by && (by[1] || by[2])) { this.platform.signal('heard'); return this.#guard(async () => { await this.setVoice(by[1] ? 'reader' : 'mallo'); return this.speaker.say(by[1] ? '네, 이제 답은 화면 낭독기가 읽어요. 되돌리시려면 말로 목소리로 읽어 줘라고 하세요.' : '네, 이제 제 목소리로 읽을게요.'); }); }
+    const idle = !forced && !this.pending && !this.agent && !this.busy, dk = this.speaker.deck, held = this.worker?.held;
+    if (idle && HALT.test(text)) return this.#control('stop').then(() => this.#state('idle'));
+    // "계속"은 가장 나중에 하던 것을 잇는 말이다. 멈춘 일보다 뒤에 듣던 소식이 있으면 그 다음 소식이다
+    if (idle && dk && (!held || dk.t >= held.at && dk.at < dk.items.length - 1) && /^(계속|이어서|마저|나머지(도)?|넘겨|다음(거|것|꺼)?)(으로)?(해|읽어|들려|말해|넘어가|가)?(줘|줘요|주세요|봐)?$/.test(text.replace(/[\s.,!?~]/g, ''))) { this.platform.signal('heard'); return this.#guard(() => this.speaker.move(1)); }
     if (!forced && !this.pending && !this.agent && !this.busy && GO_ON.test(text) && (this.worker?.held && this.ai || /하던|멈춘|일|이어서|마저/.test(text))) {
       this.platform.signal('heard');
       return this.#guard(() => (this.worker?.held && this.ai ? this.#task(text, true) : this.speaker.say('이어서 할 일이 없어요. 하고 싶은 일을 처음부터 말씀해 주세요.')));
@@ -232,9 +248,10 @@ export class Mallo {
     }
     let { intent: guess, score } = forced ? { intent: forced, score: 1 } : understand(text);
     // 도우미는 낱말 하나로도 자신 있게 고른다. 말 전체가 그 뜻일 때만 받고, 아니면 AI에게 맡긴다
+    if (!forced && !quick(text) && this.pending && denies(guess, text)) { guess = 'unsure'; score = 1; } // "나중에 혼자 있을 때"는 지금 혼자라는 말이 아니다
     if (!forced && !quick(text) && !(this.pending?.want && guess in this.pending.want) && (!this.pending || CONTROL.has(guess)) && (!fits(guess, text) || this.ai && more(text))) { guess = 'unsure'; if (this.ai || score >= SURE) score = Math.max(score, SURE); }
     // '네'와 '아니요'는 일을 벌이는 말이라 훨씬 확실할 때만 받아들인다
-    if (this.agent && !this.pending && HALT.test(text.trim())) return this.stop(); // 일하는 중에 그만두시라는 말
+    if (this.agent && !this.pending && HALT.test(text)) return this.stop(); // 일하는 중에 그만두시라는 말
     const opens = guess === 'open_app' && /(열어|켜|실행해)\s?(줘|줘요|주세요|봐|줄래)?[.!?]?$/.test(text); // 모르는 앱 이름이라 자신이 없어도 여는 말은 분명하다
     const intent = (this.pending?.strict && consent(text, this.pending.question)) || (quick(text) ?? (opens || score >= (guess === 'yes' || guess === 'no' ? 0.85 : SURE) ? guess : 'unsure'));
     // 자유롭게 답하는 질문에서는 딱 떨어지는 명령만 명령으로 본다 ("수원이요"를 "다음"으로 듣지 않게)
@@ -249,6 +266,12 @@ export class Mallo {
     if (this.busy) { if (this.queue.length >= 5) return this.speaker.say('기다리는 부탁이 다섯 개라 더 받지 못했어요. 하나 끝난 뒤에 다시 말씀해 주세요.', { remember: false }); this.queue.push({ text, at }); return this.speaker.say('네, 지금 하는 일이 끝나면 바로 할게요.', { remember: false }); }
     this.platform.signal('heard');
     return this.#guard(() => this.#route(text, intent, score));
+  }
+
+  /** 여쭌 것을 다시 들려드리고 대답을 기다린다 */
+  async #again(p) {
+    const r = await this.speaker.say(p.question); await this.speaker.settled();
+    if (this.pending === p) { this.platform.signal('answer'); this.#state('waiting', '대답을 기다려요'); if (this.autoListen && r !== 'stopped' && this.platform.stt.available !== false) this.listen(); }
   }
 
   /** 여쭌 것에 대한 대답이 아니라 새 부탁인지 */
@@ -329,7 +352,7 @@ export class Mallo {
   /** 무엇을 하고 있든 멈춘다 */
   async stop() {
     if (this.askedRing) { this.queue.push(this.askedRing); this.askedRing = null; }
-    this.stops = (this.stops ?? 0) + 1; const rung = this.queue.filter((q) => q.say), left = this.queue.length - rung.length; this.queue = rung; // 이미 울린 알림은 버리지 않고, 멈춘 뒤에 말씀드린다
+    this.stops = (this.stops ?? 0) + 1; const rung = this.queue.filter((q) => q.say), left = this.queue.filter((q) => q.text).length; this.queue = rung; // 이미 울린 알림은 버리지 않고, 멈춘 뒤에 말씀드린다
     this.listenSeq = (this.listenSeq ?? 0) + 1; this.hearing = false;
     this.platform.stt.stop?.();
     this.platform.oauthCancel?.();
@@ -366,6 +389,7 @@ export class Mallo {
     const p = this.pending;
     if (p.want && 'free_way' in p.want) { if (/얼마|비싸|비용|차이/.test(text)) intent = 'cost'; else if (/유료/.test(text) && !/얼마|뭐|무엇|뭔|왜|어떻게|차이|비싸|\?$|무료|안\s?(할|해|써|쓸)|말고|싫/.test(text)) intent = 'paid_way'; else if (/공짜|꽁짜|돈\s?(은|을)?\s?안|안\s?드는|아무\s?거나|알아서/.test(text)) intent = 'free_way'; else if (/^(몰라|모르겠|잘\s?몰라)/.test(text)) intent = 'stuck'; }
     if (!p.want) { this.pending = null; this.platform.signal('heard'); p.resolve(text); return; }
+    if ('company' in p.want && !(intent in p.want) && (HALT.test(text) || /나중에|이따|안\s?(들을|들어|읽)/.test(text))) { this.pending = null; this.emit({ type: 'ask', choices: [] }); p.resolve(null); return this.speaker.say('네, 읽지 않고 둘게요.', { remember: false }); }
     // 보내기처럼 되돌릴 수 없는 일이 있어서, 네/아니요 질문은 분명한 승낙만 받는다. "괜찮아요"는 사양일 때가 많고 "어"는 머뭇거림일 때가 많다
     const vague = p.strict && /^(괜찮아|괜찮아요|괜찮습니다|괜찮은데|괜찮은데요|어+|음+|으+음*|글쎄|글쎄요|아)$/.test(text.replace(/[\s.,!?~…]/g, ''));
     if (p.strict) intent = vague || /^(네|예|응|그래|그래요|맞아|맞아요|정말|진짜)\s?\?+$/.test(text.trim()) ? 'unsure' : consent(text, p.question) ?? (intent === 'yes' && quick(text) !== 'yes' && /안|못|싫|않|아니|말|둘게|취소|그만|나중|이따/.test(text) ? 'unsure' : intent); // 거절하는 낱말이 섞였으면 승낙으로 듣지 않는다
@@ -707,6 +731,7 @@ export class Mallo {
     const how = talk ? appName(talk) : r.app === 'sms' ? '문자' : '카카오톡', to = talk?.who ?? who;
     if (!talk && r.app === 'sms') return say(`${josa(who, '이/가')} 보낸 문자가 알림에 있어야 답장할 수 있어요. 카카오톡으로는 먼저 보낼 수 있어요.`);
     const heard = r.text ?? (await this.ask(`${to}${talk?.group ? ' 방' : ''}에 뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`.replace(/^(.*)에 뭐라고/, talk?.group ? '$1에 뭐라고' : '$1에게 뭐라고')));
+    if (!r.text && /^(안\s?(할래|보낼래|할게|보낼게)|됐어|취소할래|취소해\s?줘|나중에\s?(할게|보낼게)|하지\s?마)(요)?[.!]?$/.test(heard.trim()) && !(await this.confirm(`${josa(heard.trim().replace(/[.!]$/, ''), '이라고/라고')} 보내 달라는 말씀이세요?`))) return say('네, 보내지 않았어요.');
     const body = r.text ?? told(heard); // "지금 간다고 해"는 "지금 간다"로
     if (!talk?.canReply && this.platform.trial) return say(this.platform.trial.friend);
     if (!talk?.canReply && !(await this.#needPhone())) return;
@@ -786,7 +811,7 @@ export class Mallo {
   #drain() {
     if (this.askedRing && !this.agent) { const a = this.askedRing; this.askedRing = null; if (!this.queue.some((x) => x.text === a.text)) this.queue.push(a); }
     if (!this.queue.length || this.busy || this.pending || this.agent || this.speaker.hush) return; // 소리를 막아 둔 틈에 꺼내면 알림이 말없이 사라진다
-    setTimeout(async () => { if (this.speaker.hush || this.busy || this.pending || this.agent || !this.queue.length) return; const q = this.queue.shift(); if (q.say) await this.#guard(() => this.speaker.say(q.say)); else await this.hear(q.text, undefined, { later: true, at: q.at }); this.#drain(); }, 0);
+    setTimeout(async () => { if (this.speaker.hush || this.busy || this.pending || this.agent || !this.queue.length) return; const q = this.queue.shift(); if (q.show) await this.#guard(() => this.speaker.present(q.show)); else if (q.say) await this.#guard(() => this.speaker.say(q.say)); else await this.hear(q.text, undefined, { later: true, at: q.at }); this.#drain(); }, 0);
   }
 
   // ── 기억하기 ──────────────────────────────
@@ -1128,6 +1153,8 @@ function quick(t) {
   if (/^(뭔|무슨|먼)소리(여|야|고|예요|인지)?$|^뭐라(고|카노|캤노|노)$|^못들었어(요)?$/.test(s)) return 'repeat';
   if (s.length < 18 && !/(켜|꺼|불러|틀어|열어|닫아|찾아|사|보내|해|올려|내려)(줘|주|라|봐|줄)|니까|이불|옷장/.test(s) && !/(한테|에게|알려달라|카톡|문자|영화|옷|노래|방송|드라마)/.test(s) && /(비|눈)(가|는|이|도)?(오|올|와|내리)(나|남|냐|니|려나|까|는지|겠|요|지)|(춥|덥|추울|더울|추워|더워)(나|냐|니|까|지|려나|요|$)|우산(챙|필요|가져)/.test(s)) return 'weather';
   if (/눌러(줘|줘요|주세요|줄래|줄래요|봐)?$/.test(s)) return 'press';
+  // 곁에 누가 있다는 말. 잘못 들어도 가리기만 하니 넓게 받는다
+  if (/^(아|저기|지금|방금|여기|집에|옆에)*(손님|누가|누군가|애들|아이들|아들|딸|남편|아내|엄마|아빠|며느리|사위|손주|친구|식구들?|가족들?|사람들?|둘이|여럿|여러명)(이|가|도|은|는)?(다|많이|막|같이)?(왔어|들어왔어|와있어|있어|이야|야)(요)?$|^(아직|나|난|지금|나는)*혼자(가|는)?(있지)?(않아|아니야|아니에요|아냐)(요)?$/.test(s) && !/^(엄마|아빠|딸|아들|남편|아내|친구|며느리|사위|손주|누가)(이)?야$/.test(s)) return 'company';
   if (/^혼자(야|예요|에요|있어|있어요|입니다)?$/.test(s)) return 'alone';
   return null;
 }

@@ -305,3 +305,33 @@ test('알림은 틀린 때로 잡지 않고, 하루만 쉬려다 지우지 않�
   assert.equal(memory.dated('내일모레 병원 간다', at), '12월 27일 병원 간다'); assert.match(memory.dated('방금 약 먹었다', at), /12월 25일 오후 2시쯤 약 먹었다/); assert.ok(memory.secret('도어락 1234 별')); assert.ok(!memory.secret('내 키는 158'));
   const eyes = await import('../core/eyes.js'); assert.equal(eyes.wantsDate('이거 먹어도 되는 약이야'), false); assert.equal(eyes.wantsDate('유통기한 알려 줘'), true);
 });
+test('이어지는 대화: 보내는 중에도 물릴 수 있고, 들려드리지 않은 물음의 대답을 지어내지 않으며, 곁에 누가 오면 바로 가린다', async () => {
+  const at = new Date(2026, 11, 25, 14).getTime(), talk = { id: 'k|엄마', app: '카카오톡', kind: 'kakao', who: '엄마', group: false, fresh: true, canReply: true, items: [{ from: '엄마', text: '병원 검사 결과 나왔어', time: at - 60000 }] };
+  const RSS = `<rss><channel>${['하나', '둘', '셋'].map((x) => `<item><title>소식 ${x}</title></item>`).join('')}</channel></rss>`;
+  const mk = async ({ slowList = 0, o = {}, reply } = {}) => { const sent = [], opened = [], eyes = { open: async () => ({}), frame: async () => ({ light: 100, lines: [] }), light: async () => {}, close: async () => {} };
+    const p = fake({ kind: 'android', eyes, openApp: async (n) => { opened.push(n); return n; }, http: async (r) => ({ status: 200, text: /rss|news/i.test(r?.url ?? r) ? RSS : SKY }), messages: { ready: async () => true, list: async () => { if (slowList) await wait(slowList); return [talk]; }, reply: reply ?? (async (id, x) => { sent.push(x); return true; }), openSettings: async () => {} }, alarms: { list: async () => ({ list: [] }), add: async () => ({ exact: true }) }, ...o });
+    const m = await boot(p, { now: () => at }); m.autoListen = false; return { p, m, sent, opened }; };
+  // 1. 보내기를 누르기 전에 물리신 말
+  for (const w of ['보내지 마', '잠깐만', '됐어', '취소할래', '아니야', '엄마 말고 아빠', '기다려']) {
+    const taps = [], phone = { ready: async () => true, look: async () => ({ title: '', items: [] }), share: async () => { await wait(150); return { title: '카카오톡', items: [] }; }, open: async () => ({ title: '카카오톡', items: [] }), tap: async (i) => { taps.push(i); return { title: '', items: [] }; }, type: async () => { taps.push('쓰기'); return { title: '', items: [] }; }, back: async () => ({ title: '', items: [] }), scroll: async () => ({ title: '', items: [] }), finish: async () => {}, apps: async () => ['카카오톡'] };
+    const { p, m } = await mk({ o: { phone } }); const h = m.hear('아빠한테 지금 간다고 카톡 보내 줘'); await until(() => m.pending); const g = m.hear('네'); await wait(60); assert.ok(m.busy, w); await m.hear(w); await Promise.all([h, g]); assert.match(p.all(), /멈췄어요/, w); assert.deepEqual(taps, [], w);
+  }
+  // 2. 아직 들려드리지 않은 물음에 "네"
+  { const { p, m, sent } = await mk({ slowList: 150 }); const h = m.hear('엄마한테 지금 간다고 카톡 보내 줘'); await wait(30); await m.hear('네'); assert.deepEqual(sent, []); assert.ok(m.pending); assert.match(p.spoken.at(-1), /지금 간다, 이렇게 보낼까요/); await m.hear('네'); await h; assert.deepEqual(sent, ['지금 간다']); }
+  // 3, 7. AI가 일하는 중에, 그리고 평소에 곁에 누가 오면
+  for (const w of ['옆에 사람 있어', '같이 있어', '혼자 아니야', '손님 왔어', '아들 왔어']) { const { m } = await mk(); await m.hear('나 혼자 있어'); m.ai = { chat: () => new Promise(() => {}) }; const h = m.hear('기차표 예매해 줘'); await until(() => m.agent); await m.hear(w); assert.equal(m.gate.trust?.how, 'company', w); assert.ok(m.agent, w); await m.stop(); await h; }
+  for (const w of ['손님 왔어', '누가 들어왔어', '옆에 아들 있어', '둘이 있어', '아직 혼자 아니야', '며느리 와 있어', '혼자 있지 않아']) { const { m } = await mk(); await m.hear('나 혼자 있어'); assert.equal(m.gate.trust.how, 'alone'); await m.hear(w); assert.equal(m.gate.trust?.how, 'company', w); }
+  // 5, 11. 혼자인지 여쭐 때
+  for (const w of ['혼자 있지 않아', '나중에 혼자 있을 때 들을게', '이어폰 안 꼈어', '됐어', '나중에 들을게', '안 들을래']) { const { p, m } = await mk(); const h = m.hear('카톡 읽어 줘'); await until(() => m.pending); await m.hear(w); await wait(10); assert.doesNotMatch(p.all(), /검사 결과/, w); if (/됐어|나중에 들|안 들/.test(w)) { assert.match(p.all(), /읽지 않고 둘게요/, w); assert.ok(!m.pending, w); } await m.stop(); await h; }
+  for (const w of ['혼자예요', '아니 혼자야', '응 나 혼자야']) { const { p, m } = await mk(); const h = m.hear('카톡 읽어 줘'); await until(() => m.pending); await m.hear(w); await h; assert.match(p.all(), /검사 결과/, w); }
+  // 6. 새 부탁을 하시는 틈에 끝난 일
+  { const { p, m } = await mk({ reply: async () => { await wait(150); return true; } }); const h = m.hear('엄마한테 지금 간다고 카톡 보내 줘'); await until(() => m.pending); const g = m.hear('네'); await wait(30); await m.hear('지금 몇 시야'); await Promise.all([h, g]); await until(() => /보냈어요/.test(p.all())); assert.match(p.all(), /오후 2시/); }
+  // 8. AI가 일하는 중에 그만두시라는 말
+  for (const w of ['이제 됐어', '안 할래', '중단해 줘', '취소할래', '기다려', '찾지 마', '필요 없어', '그만둘래', '일단 멈춰', '됐습니다']) { const { p, m } = await mk(); m.ai = { chat: () => new Promise(() => {}) }; const h = m.hear('기차표 예매해 줘'); await until(() => m.agent); await m.hear(w); assert.ok(!m.agent, w); assert.match(p.all(), /멈췄어요/, w); await h; }
+  { const { m } = await mk(); m.ai = { chat: () => new Promise(() => {}) }; const h = m.hear('기차표 예매해 줘'); await until(() => m.agent); for (const w of ['다 됐어?', '이제 다 됐어', '아침 기차는 취소해 줘']) { await m.hear(w); assert.ok(m.agent, w); } await m.stop(); await h; }
+  // 9, 10. 뉴스를 듣다가
+  for (const w of ['계속해 줘', '이어서 읽어 줘', '나머지도 읽어 줘', '넘겨 줘']) { const { p, m } = await mk(); await m.hear('뉴스 읽어 줘'); p.clear(); await m.hear(w); assert.match(p.all(), /소식 둘/, w); }
+  for (const w of ['잠깐만', '이제 됐어', '기다려']) { const { p, m } = await mk(); await m.hear('뉴스 읽어 줘'); p.clear(); await m.hear(w); assert.equal(p.all().trim(), '네.', w); }
+  // 12. 보낼 말 대신 그만두시라는 말
+  { const { p, m, sent } = await mk(); const h = m.hear('엄마한테 카톡 보내 줘'); await until(() => m.pending); await m.hear('안 할래'); await until(() => m.pending); assert.match(m.pending.question, /보내 달라는 말씀이세요/); await m.hear('아니'); await h; assert.deepEqual(sent, []); assert.match(p.all(), /보내지 않았어요/); }
+});
