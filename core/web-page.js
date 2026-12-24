@@ -87,8 +87,8 @@ export function makeWeb(native) {
   const settle = async () => { await wait(350); for (let i = 0; i < 40 && (await native.loading()); i++) await wait(250); await wait(450); };
   let from = 'top';
   const look = async () => {
-    let s = null;
-    for (let i = 0; i < 4; i++) { s = await run(`__mallo.look(${JSON.stringify(from)})`).catch(() => null); if (s?.items.length > 2) break; await wait(900); }
+    let s = null; const t0 = Date.now();
+    for (let i = 0; i < 4 && Date.now() - t0 < 12000; i++) { s = await run(`__mallo.look(${JSON.stringify(from)})`).catch(() => null); if (s?.items.length > 2) break; await wait(900); }
     if (!s) throw new Error('페이지를 열지 못했습니다.');
     return s;
   };

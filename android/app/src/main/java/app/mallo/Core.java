@@ -1,0 +1,239 @@
+package app.mallo;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.MutableContextWrapper;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.net.Uri;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationAttributes;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** 두뇌(core/ 의 자바스크립트)가 도는 곳과 기기 기능을 잇는 다리. */
+final class Core {
+    interface Reply { void ok(Object v); void fail(String why); }
+
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final String HOME = "https://" + HOST + "/app/index.html";
+
+    final Context app;
+    final Handler main = new Handler(Looper.getMainLooper());
+    final ExecutorService pool = Executors.newCachedThreadPool();
+    private final ExecutorService phonePool = Executors.newSingleThreadExecutor();
+    private final MutableContextWrapper wrap;
+    private final WebView brain;
+    private final Voice voice;
+    private final Ears ears;
+    private final Web web;
+    private final Door door;
+    private final Secrets secrets;
+    private final SharedPreferences store;
+    private final Map<Integer, Runnable> asked = new HashMap<>();
+    private int askNo = 100;
+    private Activity activity;
+    private FrameLayout root;
+    boolean visible, ready;
+    private boolean listenWhenReady;
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    Core(Context c) {
+        app = c;
+        store = c.getSharedPreferences("mallo", Context.MODE_PRIVATE);
+        secrets = new Secrets(c);
+        voice = new Voice(this);
+        ears = new Ears(this);
+        door = new Door(this);
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        wrap = new MutableContextWrapper(c);
+        // 다른 앱이 앞에 있어도 두뇌의 시계가 느려지지 않게 늘 보이는 것으로 알린다
+        brain = new WebView(wrap) { @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(View.VISIBLE); } };
+        brain.setBackgroundColor(0xff101010);
+        WebSettings s = brain.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setTextZoom(100); // 글자 크기는 앱의 설정에서 바꾼다
+        brain.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return asset(r.getUrl()); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOME.equals(r.getUrl().toString()); }
+        });
+        brain.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void call(int id, String name, String args) { main.post(() -> run(id, name, args)); }
+        }, "MalloAndroid");
+        web = new Web(this);
+        brain.loadUrl(HOME);
+    }
+
+    /** 앱 안의 파일만 내준다. 그 밖의 주소는 모두 막는다. */
+    private WebResourceResponse asset(Uri u) {
+        String p = u.getPath() == null ? "" : u.getPath();
+        if (HOST.equals(u.getHost()) && p.startsWith("/app/") && !p.contains("..")) {
+            try {
+                InputStream in = app.getAssets().open(p.substring(1));
+                String t = p.endsWith(".html") ? "text/html" : p.endsWith(".js") ? "text/javascript" : p.endsWith(".css") ? "text/css" : "application/octet-stream";
+                return new WebResourceResponse(t, "utf-8", in);
+            } catch (Exception e) { /* 아래에서 없음으로 답한다 */ }
+        }
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
+    }
+
+    // ── 화면 붙이고 떼기 ──
+    void attach(Activity a, FrameLayout r) {
+        activity = a; root = r; wrap.setBaseContext(a);
+        take(web.view()); take(brain);
+        r.addView(web.frame(a), new FrameLayout.LayoutParams(-1, -1));
+        r.addView(brain, new FrameLayout.LayoutParams(-1, -1));
+        web.apply();
+    }
+    void detach(Activity a) {
+        if (activity != a) return;
+        root.removeAllViews(); take(web.view()); wrap.setBaseContext(app); web.useContext(app); activity = null; root = null; visible = false;
+    }
+    static void take(View v) { if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v); }
+    Activity activity() { return activity; }
+    View brainView() { return brain; }
+
+    void js(String code) { main.post(() -> brain.evaluateJavascript(code, null)); }
+    void listenNow() { if (ready) js("window.mallo.listen()"); else listenWhenReady = true; }
+    boolean talking() { return voice.busy(); }
+    void stopAll() { js("window.mallo&&window.mallo.stop()"); }
+    void route(JSONObject r) { js("window.__malloRoute&&window.__malloRoute(" + JSONObject.quote(r.toString()) + ")"); }
+    boolean webBackIfShown() { return web.backIfShown(); }
+    void bringFront() {
+        try { app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); }
+        catch (Exception e) { log(e.getClass().getSimpleName()); }
+    }
+    static void log(String s) { if (BuildConfig.DEBUG) Log.d("mallo", s); }
+
+    // ── 허락 ──
+    boolean has(String p) { return app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
+    void ask(Runnable then, String... perms) {
+        boolean all = true; for (String p : perms) all &= has(p);
+        if (all || activity == null || !visible) { then.run(); return; }
+        int n = askNo++; asked.put(n, then); activity.requestPermissions(perms, n);
+    }
+    void permissionResult(int code) { Runnable r = asked.remove(code); if (r != null) r.run(); }
+
+    // ── 부르기 ──
+    private void run(int id, String name, String argText) {
+        Reply re = new Reply() {
+            private boolean used;
+            private synchronized boolean first() { boolean f = !used; used = true; return f; }
+            @Override public void ok(Object v) { if (first()) send(id, true, v); }
+            @Override public void fail(String why) { if (first()) send(id, false, why == null ? "문제" : why); }
+        };
+        try { route(name, new JSONArray(argText), re); } catch (Exception e) { re.fail(String.valueOf(e.getMessage())); }
+    }
+    private void send(int id, boolean ok, Object v) {
+        String json = v == null || v == JSONObject.NULL ? "null" : v instanceof String ? JSONObject.quote((String) v) : v.toString();
+        js("window.__malloReply(" + id + "," + ok + "," + JSONObject.quote(json) + ")");
+    }
+    private interface Job { Object run() throws Exception; }
+    private void bg(ExecutorService p, Reply re, Job j) { p.execute(() -> { try { re.ok(j.run()); } catch (Exception e) { re.fail(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()); } }); }
+    private static String str(JSONArray a, int i) { return a.isNull(i) ? null : a.optString(i); }
+
+    private void route(String name, JSONArray a, Reply re) throws Exception {
+        if (name.startsWith("phone.")) { phone(name.substring(6), a, re); return; }
+        if (name.startsWith("web.")) { web.call(name.substring(4), a, re); return; }
+        switch (name) {
+            case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } re.ok(null); break;
+            case "state": WorkService.state(this, a.getString(0)); re.ok(null); break;
+            case "tts.speak": voice.speak(a.getString(0), (float) a.optDouble(1, 1), (float) a.optDouble(2, 1), re); break;
+            case "tts.stop": voice.stop(); re.ok(null); break;
+            case "stt.listen": voice.stop(); ears.listen(re); break;
+            case "stt.stop": ears.stop(); re.ok(null); break;
+            case "vibrate": vibrate(a.getJSONArray(0)); re.ok(null); break;
+            case "store.get": re.ok(store.getString(a.getString(0), null)); break;
+            case "store.set": { SharedPreferences.Editor e = store.edit(); if (a.isNull(1)) e.remove(a.getString(0)); else e.putString(a.getString(0), a.getString(1)); e.commit(); re.ok(null); break; }
+            case "secret.get": bg(pool, re, () -> secrets.get(a.getString(0))); break;
+            case "secret.set": bg(pool, re, () -> { secrets.set(a.getString(0), str(a, 1)); return null; }); break;
+            case "http": bg(pool, re, () -> Http.send(a.getJSONObject(0))); break;
+            case "audioRoute": re.ok(voice.route()); break;
+            case "clip.read": re.ok(clipRead()); break;
+            case "clip.clear": { ClipboardManager c = app.getSystemService(ClipboardManager.class); if (Build.VERSION.SDK_INT >= 28) c.clearPrimaryClip(); else c.setPrimaryClip(ClipData.newPlainText("", "")); re.ok(null); break; }
+            case "oauth.prepare": bg(pool, re, door::open); break;
+            case "oauth.wait": door.await(re); openOutside(a.getString(0)); break;
+            case "oauth.cancel": door.cancel(); re.ok(null); break;
+            case "battery": { BatteryManager b = app.getSystemService(BatteryManager.class); re.ok(new JSONObject().put("percent", b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)).put("charging", b.isCharging())); break; }
+            case "volume": { AudioManager m = app.getSystemService(AudioManager.class); int d = a.getInt(0) > 0 ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER; for (int i = 0; i < 2; i++) for (int s : new int[]{AudioManager.STREAM_MUSIC, AudioManager.STREAM_ACCESSIBILITY}) try { m.adjustStreamVolume(s, d, 0); } catch (Exception e) { /* 바꿀 수 없는 소리는 둔다 */ } re.ok(null); break; }
+            case "calendar.list": calendar(re, () -> Dates.list(app, a.getString(0), a.getString(1))); break;
+            case "calendar.add": calendar(re, () -> Dates.add(app, a.getJSONObject(0))); break;
+            case "log": log(a.optString(0)); re.ok(null); break;
+            default: re.fail("없는 기능: " + name);
+        }
+    }
+    private void calendar(Reply re, Job j) {
+        ask(() -> { if (has(Manifest.permission.READ_CALENDAR) && has(Manifest.permission.WRITE_CALENDAR)) bg(pool, re, j); else re.fail("달력을 볼 수 있는 허락이 없습니다."); }, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR);
+    }
+
+    private void phone(String name, JSONArray a, Reply re) throws Exception {
+        if (name.equals("ready")) { re.ok(Hands.self != null); return; }
+        if (name.equals("openSettings")) { start(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); re.ok(null); return; }
+        if (name.equals("finish")) { if (!visible) bringFront(); re.ok(null); return; }
+        if (name.equals("apps")) { bg(pool, re, () -> Apps.list(app)); return; }
+        if (name.equals("open")) { re.ok(Apps.open(this, a.getString(0))); return; }
+        Hands h = Hands.self;
+        if (h == null) { re.fail("접근성에서 말로가 꺼져 있습니다."); return; }
+        bg(phonePool, re, () -> switch (name) {
+            case "look" -> h.look();
+            case "tap" -> h.tap(a.getInt(0));
+            case "type" -> h.type(a.getInt(0), a.getString(1), a.optBoolean(2));
+            case "scroll" -> h.scroll(a.getString(0), a.isNull(1) ? -1 : a.getInt(1));
+            case "back" -> h.back();
+            default -> throw new Exception("없는 기능");
+        });
+    }
+
+    void start(Intent i) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); (activity != null ? activity : Hands.self != null ? Hands.self : app).startActivity(i); }
+    private void openOutside(String url) {
+        Uri u = Uri.parse(url);
+        if (!"https".equals(u.getScheme()) && !"localhost".equals(u.getHost())) throw new IllegalArgumentException("안전하지 않은 주소");
+        start(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE));
+    }
+    private String clipRead() {
+        ClipData d = app.getSystemService(ClipboardManager.class).getPrimaryClip();
+        if (d == null || d.getItemCount() == 0) return "";
+        String s = String.valueOf(d.getItemAt(0).coerceToText(app));
+        return s.length() > 500 ? s.substring(0, 500) : s;
+    }
+    private void vibrate(JSONArray p) throws Exception {
+        long[] t = new long[p.length()]; for (int i = 0; i < t.length; i++) t[i] = p.getLong(i);
+        Vibrator v = app.getSystemService(Vibrator.class);
+        if (v == null || !v.hasVibrator()) return;
+        VibrationEffect e = VibrationEffect.createWaveform(t, -1);
+        if (Build.VERSION.SDK_INT >= 33) v.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ACCESSIBILITY));
+        else v.vibrate(e, new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY).build());
+    }
+}

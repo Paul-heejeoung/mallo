@@ -19,7 +19,7 @@ export const SIGNALS = [
 export class Mallo {
   constructor(platform, { now = Date.now } = {}) {
     this.platform = platform; this.now = now;
-    this.listeners = new Set();
+    this.listeners = new Set(); this.tickMs = 4000; this.quietMs = 15000;
     this.gate = new PrivacyGate({ store: platform.store, now });
     this.speaker = new Speaker({ platform, gate: this.gate, emit: (e) => this.emit(e), askPrivacy: (why, route) => this.#askPrivacy(why, route) });
     this.services = new Services(platform);
@@ -250,7 +250,12 @@ export class Mallo {
     this.#state('working', '일하고 있어요');
     await this.speaker.say('네, 해 볼게요.', { remember: false });
     this.agent = this.worker;
-    const tick = setInterval(() => { if (!this.pending) this.platform.signal('work'); }, 4000);
+    const tick = setInterval(() => {
+      if (this.pending) return;
+      this.platform.signal('work');
+      // 오래 걸려도 말없이 두지 않는다
+      if (Date.now() - this.lastSpoke > this.quietMs) { this.lastSpoke = Date.now(); this.speaker.say('아직 하고 있어요. 멈추시려면 그만이라고 말씀하세요.', { remember: false, show: false }); }
+    }, this.tickMs);
     let r;
     try { r = await this.worker.run(text); }
     catch (e) {
@@ -359,6 +364,7 @@ export class Mallo {
   // ── 안내 ─────────────────────────────────
   async #welcome() {
     const say = (t) => this.#sayOrStop(t);
+    this.#state('idle', '인사하고 있어요');
     this.platform.signal('done');
     await this.platform.store.set('welcomed', true);
     await say('안녕하세요. 저는 말로예요. 시키실 일을 말씀하시면, 제가 대신 하고 결과를 소리와 진동으로 알려 드려요.');
@@ -408,6 +414,7 @@ function quick(t) {
   if (/^(네|예|응|어|네네|그래|그래요|좋아|좋아요|맞아|맞아요|해줘|해주세요|오케이|부탁해요|네해주세요|괜찮아요|괜찮아)$/.test(s)) return 'yes';
   if (/^(아니|아니요|아니오|아뇨|싫어|싫어요|싫습니다|하지마|하지마세요|안돼|안돼요|안해|안할래요|누르지마|나중에|나중에요|필요없어요)$/.test(s)) return 'no';
   if (/^(그만|그만해|그만해요|그만하세요|이제그만|멈춰|멈춰요|멈추세요|스톱|정지|중지|취소|조용히해)$/.test(s)) return 'stop';
+  if (/눌러(줘|줘요|주세요|줄래|줄래요|봐)?$/.test(s)) return 'press';
   if (/^혼자(야|예요|에요|있어|있어요|입니다)?$/.test(s)) return 'alone';
   return null;
 }

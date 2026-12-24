@@ -78,3 +78,12 @@ test('글자로 시키면 열려 있던 듣기를 닫고, 뒤늦은 무응답을
   const m = await boot(p); m.autoListen = false; const l = m.listen(); await until(() => end); await m.hear('지금 몇 시야'); end({ error: 'silence' }); await l;
   assert.ok(stopped >= 1); assert.match(p.all(), /지금은/); assert.doesNotMatch(p.all(), /못 들었어요/);
 });
+
+test('"눌러 줘"는 단추 이름이 다른 뜻처럼 들려도 단추 누르기다', async () => {
+  for (const t of ['소리 및 진동 눌러 줘', '배터리 눌러 줘', '네트워크 및 인터넷 눌러 주세요']) { const got = []; const p = fake({ phone: { ready: async () => true, enabled: async () => true, read: async () => { got.push('read'); return { app: '설정', items: [] }; }, screen: async () => { got.push('read'); return { app: '설정', items: [] }; } } }); const m = await boot(p); await m.hear(t); assert.doesNotMatch(p.all(), /진동을 하나씩|큰 인공지능/, t); }
+});
+
+test('일이 오래 걸리면 아직 하고 있다고 말해 준다', async () => {
+  const p = fake(); const m = await boot(p); m.tickMs = 10; m.quietMs = 20; let done;
+  m.ai = { chat: () => new Promise((r) => { done = () => r({ content: '찾았어요.' }); }) }; const h = m.hear('수원시청 전화번호를 자세히 찾아 줘'); await until(() => /아직 하고 있어요/.test(p.all())); done(); await h; assert.match(p.all(), /찾았어요/);
+});

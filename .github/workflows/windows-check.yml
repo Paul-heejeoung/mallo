@@ -1,0 +1,33 @@
+# 공개한 윈도우 설치 파일을 진짜 윈도우에서 설치하고 자가 점검을 돌린다
+name: 윈도우 점검
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: 점검할 판, required: true, default: v0.1.0 }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: 내려받기와 확인 번호
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ inputs.tag }}' }
+        run: |
+          gh release download $env:TAG -R ${{ github.repository }} -p '*win-x64.exe' -D .
+          Get-FileHash *.exe -Algorithm SHA256 | Format-List
+      - name: 조용히 설치
+        shell: pwsh
+        run: |
+          $f = (Get-ChildItem *win-x64.exe)[0].FullName
+          Start-Process $f -ArgumentList '/S' -Wait
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Mallo.exe | Select-Object FullName
+      - name: 자가 점검
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Mallo.exe)[0].FullName
+          Get-Process Mallo -ErrorAction SilentlyContinue | Stop-Process -Force
+          $p = Start-Process $exe -ArgumentList '--smoke',"--smoke-out=$PWD\out.json" -PassThru
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw '2분 안에 끝나지 않음' }
+          Get-Content out.json -Encoding utf8
+          if (-not ((Get-Content out.json -Raw -Encoding utf8 | ConvertFrom-Json).ok)) { throw '점검 실패' }

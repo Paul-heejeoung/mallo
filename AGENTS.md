@@ -19,6 +19,7 @@
 
 ## 확인 명령
 - `npm test` 두뇌 시험 · `npm run test:ui` 화면과 홈페이지 접근성 · `npm run test:desktop` 실제 앱 구동
+- 안드로이드: `ANDROID_SERIAL=… node tests/android.e2e.mjs`(가상 폰을 먼저 켠다) · 포장된 앱: `node tests/installed.e2e.mjs`
 - `npm run build:mac` · `npm run build:win` · `npm run build:apk`
 
 ## 커밋

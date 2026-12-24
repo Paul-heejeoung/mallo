@@ -5,6 +5,8 @@ const path = require('node:path'), fs = require('node:fs'), http = require('node
 // 맥에서 키체인 암호 창이 뜨지 않게 한다 (secrets.cjs 설명 참고)
 if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
 const box = require('./secrets.cjs').makeBox({ dir: () => app.getPath('userData'), safeStorage });
+// 대답 없는 누리집을 끝없이 기다리지 않는다
+const within = (p, ms, msg) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(msg)), ms); })]).finally(() => clearTimeout(t)); };
 const testing = !app.isPackaged && process.env.MALLO_TEST === '1' || process.argv.includes('--smoke');
 if (process.env.MALLO_DATA && !app.isPackaged) app.setPath('userData', process.env.MALLO_DATA);
 const res = (...p) => (app.isPackaged ? path.join(process.resourcesPath, ...p) : path.join(__dirname, '..', ...p));
@@ -115,8 +117,9 @@ const handlers = {
   oauthWait: (url) => new Promise((ok) => { doorDone = ok; if (testing) trace.push(['open', url]); else shell.openExternal(url); setTimeout(() => { if (doorDone === ok) closeDoor(null); }, 10 * 60000); }),
   oauthCancel: () => closeDoor(null),
   openApp: (n) => (testing ? (trace.push(['openApp', n]), n) : openApp(n)),
-  webLoad: async (u) => { if (!/^https?:\/\//.test(u)) throw new Error('주소가 아닙니다'); await webWin().webContents.loadURL(u).catch((e) => { if (!/ERR_ABORTED/.test(String(e))) throw e; }); },
-  webRun: (js) => webWin().webContents.executeJavaScriptInIsolatedWorld(999, [{ code: js }]),
+  webLoad: async (u) => { if (!/^https?:\/\//.test(u)) throw new Error('주소가 아닙니다'); const wc = webWin().webContents; let dom = false; const seen = () => { dom = true; }; wc.once('did-navigate', seen);
+    try { await within(wc.loadURL(u), 12000, 'slow'); } catch (e) { if (e.message === 'slow') { wc.stop(); if (!dom) throw new Error('이 누리집이 12초 동안 대답하지 않습니다. 다른 곳에서 찾으세요.'); } else if (!/ERR_ABORTED/.test(String(e))) throw e; } finally { wc.off('did-navigate', seen); } },
+  webRun: (js) => within(webWin().webContents.executeJavaScriptInIsolatedWorld(999, [{ code: js }]), 8000, '화면이 대답하지 않습니다'),
   webLoading: () => webWin().webContents.isLoadingMainFrame(), webBack: () => { const h = webWin().webContents.navigationHistory; const i = h.getActiveIndex(); if (i > 0) h.goToIndex(i - 1); },
   webShow: () => { if (!testing) { webWin().show(); webWin().focus(); } }, webHide: () => { if (web && !web.isDestroyed() && web.isVisible()) { web.hide(); win.focus(); } },
   log: (t) => { try { fs.appendFileSync(path.join(app.getPath('userData'), 'mallo.log'), `${new Date().toISOString()} ${String(t).slice(0, 400)}\n`); } catch { /* 기록은 없어도 된다 */ } },

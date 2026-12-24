@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">말로</string>
+    <string name="hands_summary">다른 앱의 화면을 읽고 대신 눌러 드려요.</string>
+    <string name="hands_about">말로가 다른 앱의 화면 글자를 읽어 드리고, 시키신 단추를 대신 눌러요. 비밀번호 칸은 읽지 않아요. 결제와 송금은 하지 않고 직접 하시도록 넘겨 드려요. 보내기나 삭제는 누르기 전에 꼭 여쭤봐요.</string>
+    <string name="channel">일하는 중 알림</string>
+    <string name="working">말로가 일하고 있어요</string>
+    <string name="stop">멈추기</string>
+    <string name="web_back">다 했어요, 말로로 돌아가기</string>
+</resources>

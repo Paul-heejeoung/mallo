@@ -50,6 +50,10 @@ try {
     await hear('배터리 얼마나 남았어'); await said(/배터리는 \d+퍼센트/); await idle();
     await hear('수원 날씨'); await said(/지금 수원 기온은 .*도/); await idle();
   });
+  await step('듣기 멈추기: 열려 있던 듣기는 바로 끝나고, 안 듣고 있을 때는 조용하다', async () => {
+    const r = await page.ev(async () => { const t = window.mallo.platform.stt; const a = await t.stop(); const l = t.listen(); await new Promise((r) => setTimeout(r, 700)); const t0 = Date.now(); await t.stop(); const got = await l; return { a, got, ms: Date.now() - t0, b: await t.stop() }; });
+    assert.deepEqual(r.got, { error: 'cancelled' }); assert.ok(r.ms < 1000, `${r.ms}ms`); assert.equal(r.a, null); assert.equal(r.b, null);
+  });
   await step('보관함: 저장한 열쇠는 잠긴 채로만 남는다', async () => {
     assert.equal(await page.ev(async () => { await window.mallo.platform.secret.set('t', 'open-sesame'); return window.mallo.platform.secret.get('t'); }), 'open-sesame');
     await wait(500); const f = sh('run-as app.mallo cat shared_prefs/secret.xml'); assert.ok(f.includes('name="t"') && !f.includes('open-sesame'));
@@ -81,7 +85,7 @@ try {
     await mark(); await hear('설정 열어 줘'); await said(/열었어요/); await until(() => front() === 'com.android.settings', '설정이 앞에'); await idle(); await wait(1500);
     await mark(); await hear('화면 읽어 줘'); const s = await said(/설정|Settings/); console.log('  ', s.slice(0, 120)); shot('3-settings'); await idle();
     const l = await page.ev('window.mallo.platform.phone.look()'); assert.equal(l.self, false); assert.equal(l.title, sh('getprop persist.sys.locale') === 'ko-KR' ? '설정' : l.title);
-    const t = l.items.find((e) => e.tap && /디스플레이|배터리|소리|Display|Battery|Sound/.test(e.label)); assert.ok(t, JSON.stringify(l.items.slice(0, 20)));
+    const t = l.items.find((e) => e.tap && /^(연결된 기기|알림|Connected devices|Notifications)/.test(e.label)); assert.ok(t, JSON.stringify(l.items.slice(0, 20)));
     await mark(); await hear(`${t.label.split(/[,.]/)[0]} 눌러 줘`); await until(async () => (await spoken()).length, '누른 뒤 말'); await wait(1500); console.log('  ', (await spoken()).join(' / ').slice(0, 160));
     if (await page.ev('!!window.mallo.pending')) await hear('네'); await idle();
     const l2 = await page.ev('window.mallo.platform.phone.look()'); assert.notDeepEqual(l2.items.map((e) => e.label).slice(0, 6), l.items.map((e) => e.label).slice(0, 6)); shot('4-tapped');
@@ -122,6 +126,9 @@ try {
     await page.ev('window.alive = 7'); sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await wait(1200); assert.equal(await page.ev('window.alive'), 7); shot('6-rotated'); sh('settings put system user_rotation 0');
     sh('input keyevent KEYCODE_HOME'); await wait(1500); const t0 = Date.now(); assert.ok(await page.ev(() => new Promise((r) => { let n = 0; const i = setInterval(() => { if (++n === 10) { clearInterval(i); r(true); } }, 100); }))); assert.ok(Date.now() - t0 < 2500, '뒤에서 시계가 느려짐'); 
     await mark(); await hear('지금 몇 시야'); await said(/시/); await idle();
+    await page.ev(() => { window.mallo.ask('시험 질문이에요.').catch(() => { window.stopped = true; }); }); await until(() => sh('dumpsys activity services app.mallo').includes('isForeground=true'), '알림'); await wait(1500);
+    sh('cmd statusbar expand-notifications'); const b = await until(() => tree().match(/text="멈추기"[^>]*package="com.android.systemui"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), '알림의 멈추기'); shot('7-notice');
+    sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); await until(() => page.ev('window.stopped === true'), '알림에서 멈춤'); sh('cmd statusbar collapse'); await idle();
     await page.ev(() => { window.heardStart = 0; window.mallo.on((e) => { if (e.type === 'state' && e.state === 'listening') window.heardStart++; }); });
     sh('am start -a android.intent.action.ASSIST -n app.mallo/.MainActivity'); await until(() => page.ev('window.heardStart > 0'), '듣기 시작'); assert.equal(await page.ev('window.alive'), 7); await page.ev('window.mallo.stop()');
     sh('input keyevent KEYCODE_BACK'); await wait(800); assert.notEqual(front(), 'app.mallo'); assert.equal(await page.ev('window.alive'), 7);

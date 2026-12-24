@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+// 배포 열쇠는 저장소 밖(~/.mallo-keys)에만 둔다. 없으면 서명하지 않은 채로 나온다.
+def keyDir = new File(System.getProperty('user.home'), '.mallo-keys')
+def keyProps = new Properties()
+def keyFile = new File(keyDir, 'signing.properties')
+if (keyFile.exists()) keyFile.withInputStream { keyProps.load(it) }
+
+android {
+    namespace = 'app.mallo'
+    compileSdk = 36
+    buildToolsVersion = '36.0.0'
+    defaultConfig {
+        applicationId = 'app.mallo'
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = '0.1.0'
+    }
+    signingConfigs {
+        release {
+            if (keyFile.exists()) {
+                storeFile = new File(keyDir, 'mallo-release.jks')
+                storePassword = keyProps['storePassword']
+                keyAlias = 'mallo'
+                keyPassword = keyProps['storePassword']
+            }
+        }
+    }
+    buildTypes {
+        release { minifyEnabled = false; if (keyFile.exists()) signingConfig = signingConfigs.release }
+    }
+    buildFeatures { buildConfig = true }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    lint { abortOnError = true; disable 'GradleDependency', 'OldTargetApi' }
+}
