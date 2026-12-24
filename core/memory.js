@@ -27,5 +27,6 @@ export function dated(t, now) {
   const out = t.replace(/(^|\s)(이번|다음)\s?주\s?([일월화수목금토])요일/g, (_, a, k, y) => `${a}${say(on(w('일월화수목금토'.indexOf(y)) - w(new Date(now).getDay()) + (k === '다음' ? 7 : 0)))} ${y}요일`)
     .replace(/(^|\s)(내일\s?모레|그저께|그제|어제|오늘|내일|모레|글피)(?=\s(?!같은)|에|은|는|도|이|가|까지|부터|$)/g, (_, a, k) => `${a}${say(on(OFF[k.replace(/\s/g, '')]))}`);
   if (out !== t || !/(약|인슐린|주사).*(먹었|맞았)/.test(t)) return out;
-  const d = new Date(now), h = d.getHours(); return `${say(d)} ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시쯤 ${t.replace(/(^|\s)(방금|지금|아까)\s/, '$1')}`; // 언제 드셨는지 모르면 늘 드신 것으로 들린다
+  const d = new Date(now), h = d.getHours(); if (/아침|점심|저녁|자기\s?전/.test(t)) return `${say(d)} ${t}`;
+  return `${say(d)} ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시쯤 ${t.replace(/(^|\s)(방금|지금|아까)\s/, '$1')}`; // 언제 드셨는지 모르면 늘 드신 것으로 들린다
 }
