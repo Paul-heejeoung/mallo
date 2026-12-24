@@ -23,4 +23,4 @@
 - `npm run build:mac` · `npm run build:win` · `npm run build:apk`
 
 ## 커밋
-작은 단위로 커밋한다. 공개 저장소이므로 커밋 정보에 개인 이메일을 쓰지 않는다.
+작은 단위로 커밋한다. 공개 저장소이므로 커밋 정보에 개인 이메일을 쓰지 않는다. 작성자는 `Mallo <noreply@mallo.invalid>`(남의 깃허브 계정과 이어지지 않는 주소).
