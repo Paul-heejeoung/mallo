@@ -1,5 +1,5 @@
 // 큰일을 맡아 여러 단계를 거쳐 끝내는 일꾼.
-import { Vault, kindAfter } from './privacy.js';
+import { Vault } from './privacy.js';
 import { checkTap, checkType, checkSubmit, checkService } from './guard.js';
 import { josa } from './text.js';
 import { SECRET_APP } from './photo.js';
@@ -189,7 +189,7 @@ export class Agent {
         // 한 번에 여럿을 시켰을 때: 앞 행동으로 화면이 바뀌면 번호도 바뀐다. 같은 이름을 새 화면에서 다시 찾고, 없으면 누르지 않는다
         const where = c.function.name.split('_')[0], stale = this.screens[where] !== saw[where];
         if (stale && (args.id != null || c.function.name === 'phone_point')) {
-          const was = saw[where]?.items.find((e) => e.id === Number(args.id)), now = was?.label && same(saw[where].items, was) === was && same(this.screens[where]?.items ?? [], was);
+          const was = saw[where]?.items.find((e) => e.id === Number(args.id)), now = was?.label && checkTap(was, saw[where].title) === 'ok' && same(saw[where].items, was) === was && same(this.screens[where]?.items ?? [], was);
           if (!now) { msgs.push({ role: 'tool', tool_call_id: c.id, content: '하지 않음: 앞 행동으로 화면이 바뀌었습니다. 새 화면을 보고 다시 고르세요.' }); continue; }
           args.id = now.id;
         }
@@ -223,8 +223,8 @@ export class Agent {
   #screen(where, snap) {
     if (!snap) throw new Error('화면을 읽지 못했습니다.');
     this.screens[where] = snap;
-    const names = this.vault.redactAll(snap.items.map((e) => e.label ?? ''));
-    const lines = snap.items.map((e, i) => `[${e.id}] ${e.role}${e.label ? ` "${names[i]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : kindAfter([e.label], e.value) ? this.vault.redactAll([e.label, e.value])[1] : e.value}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}`);
+    const flat = this.vault.redactAll(snap.items.flatMap((e) => [e.label ?? '', e.password ? '' : e.value ?? ''])); // 이름은 앞 글에, 번호는 입력란에 있기도 하다
+    const lines = snap.items.map((e, i) => `[${e.id}] ${e.role}${e.label ? ` "${flat[i * 2]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : flat[i * 2 + 1]}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}`);
     const body = this.vault.redact(lines.join('\n')).slice(0, 14000);
     return `<화면 어디="${where}" 제목="${this.vault.redact(snap.title ?? '')}"${snap.url ? ` 주소="${this.vault.redact(cleanUrl(snap.url))}"` : ''}>\n${body}${snap.more ? '\n(더 있음: 화면을 넘기면 보임)' : ''}${snap.noshot ? '\n(이 앱은 화면 찍기를 막아 두어 그림 속 글자는 읽을 수 없음)' : ''}\n</화면>`;
   }
@@ -335,7 +335,7 @@ export class Agent {
       case 'phone_back': this.path = null; return this.#screen('phone', await phone.back());
       case 'messages_read': {
         const L = this.platform.messages; if (!(await L.ready())) throw new Error('알림을 볼 수 있는 권한이 없습니다. 사용자에게 카카오톡 읽어 줘라고 말해 켜라고 알려 주세요.');
-        return `<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: t.items.slice(-6).map((x) => ({ from: x.from, text: x.text })) }))))}\n</메시지>`;
+        return `<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: ((l) => { const safe = this.vault.redactAll(l.map((x) => x.text ?? '')); return l.map((x, i) => ({ from: x.from, text: safe[i] })); })(t.items.slice(-6)) }))))}\n</메시지>`;
       }
       case 'camera_read': { const l = await this.ui.look(); if (!l) throw new Error('글자를 찾지 못했습니다.'); return `<종이의 글>\n${this.vault.redact(this.vault.redactAll(l).join('\n'))}\n</종이의 글>`; }
       case 'message_send': return this.vault.redact(await this.ui.message(this.vault.restore(a.who), this.vault.restore(a.text)));

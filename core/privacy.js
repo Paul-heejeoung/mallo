@@ -42,7 +42,7 @@ export function detect(text) {
 }
 
 const NEXT = [ // 앞에 적힌 이름, 그 뒤에 따로 적힌 값
-  ['인증번호', /인증\s?(번호|코드)|확인\s?코드|보안\s?코드|OTP/i, /^\d[\d\s-]{2,9}$/],
+  ['인증번호', /인증\s?(번호|코드)|확인\s?코드|보안\s?코드|OTP|\d\s?자리\s?숫자|숫자\s?\d\s?자리/i, /^\d[\d\s-]{2,9}$/],
   ['비밀번호', /비밀\s?번호|비번|패스워드|password|\bPIN\b/i, /^(?=\S*\d)[\x21-\x7e]{4,24}$/],
   ['주민등록번호', /주민\s?(등록)?\s?번호/, /^\d{6}(\s?-?\s?[\d*•●]{0,7})?$|^[1-8]\d{6}$/],
   ['여권번호', /여권/, /^[A-Z]{1,2}\s?\d{3}[A-Z0-9]?\d{4,5}$/i],
@@ -51,10 +51,12 @@ const NEXT = [ // 앞에 적힌 이름, 그 뒤에 따로 적힌 값
   ['계좌번호', /계좌|은행|뱅크|농협|신협|수협|새마을금고|우체국|입금처/, /^\d[\d\s-]{8,18}\d$/],
   ['생년월일', /생년월일|생일/, /^(19|20)?\d{2}\s?[.\-/년]?\s?\d{1,2}\s?[.\-/월]?\s?\d{1,2}\s?[.일]?$/],
 ];
+/** 괄호와 '입니다' 같은 꼬리를 뗀 번호 */
+const bareNo = (t) => String(t ?? '').trim().replace(/^[\s[(【「<:：="']+/, '').replace(/[\])】」>.,!"'\s]*(입니다|이에요|예요|이다|이야|임)?[\])】」>.,!"'\s]*$/, '');
 /** 앞의 글이 번호의 이름이고 이 글이 그 번호면, 무슨 번호인지. 화면과 종이에서는 이름과 번호가 줄이나 칸으로 갈라져 있다 */
 export function kindAfter(before, text) {
-  const t = String(text ?? '').trim(); if (!/\d/.test(t) || t.length > 26) return null;
-  const near = before.filter((b) => b && String(b).length < 40), hit = NEXT.find(([k, name, value]) => value.test(t) && (k === '카드번호' ? near.slice(-5) : near.slice(-2)).some((b) => name.test(b)));
+  const t = bareNo(text); if (!/\d/.test(t) || t.length > 26) return null;
+  const near = before.filter((b) => b && String(b).length < 40), hit = NEXT.find(([k, name, value]) => (value.test(t) || k === '인증번호' && /^\d{4,8}(?!\d|\s?원|,\d|\s?년)/.test(t)) && (k === '카드번호' ? near.slice(-5) : near.slice(-2)).some((b) => name.test(b)));
   return hit?.[0] ?? null;
 }
 
@@ -92,7 +94,7 @@ export class Vault {
     return out + s.slice(at);
   }
   /** 차례로 놓인 글들. 앞 글이 이름이고 다음 글이 번호여도 가린다 */
-  redactAll(list) { return list.map((t, i) => { const k = kindAfter(list.slice(Math.max(0, i - 5), i), t); return k ? this.#token(k, String(t).trim()) : this.redact(t); }); }
+  redactAll(list) { return list.map((t, i) => { const k = kindAfter(list.slice(Math.max(0, i - 10), i), t); if (!k) return this.redact(t); const v = k === '인증번호' ? bareNo(t).match(/^\d[\d\s-]*\d/)[0] : bareNo(t); return String(t).trim().replace(v, () => this.#token(k, v)); }); }
   hides(list) { const out = this.redactAll(list); return list.map((t, i) => out[i] !== String(t ?? '')); }
   #token(kind, value) {
     const key = value.replace(/[\s-]/g, '');

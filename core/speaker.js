@@ -117,7 +117,7 @@ export class Speaker {
     }
   }
 
-  stop() { this.seq++; this.fullOnAir = false; if (this.reader) { clearTimeout(this.leading); this.fresh = ''; this.platform.reader?.hush?.(); } this.platform.tts.stop(); }
+  stop() { this.seq++; this.fullOnAir = false; this.emit({ type: 'voice', on: false }); if (this.reader) { clearTimeout(this.leading); this.fresh = ''; this.platform.reader?.hush?.(); } this.platform.tts.stop(); }
 
   /** 이어폰 상태가 바뀜 */
   routeChanged(route) {

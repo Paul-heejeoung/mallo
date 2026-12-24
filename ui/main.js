@@ -40,13 +40,14 @@ for (const t of [...has(platform.messages, ['카카오톡 읽어 줘']), '오늘
 // ── 대화. 말로의 답은 한 덩어리(turn)에 모으고, 화면 낭독기를 쓰시면 새 답의 첫 글로 초점을 옮긴다
 let turn = null, lead = null, fresh = null, items = [], secret = [], trouble = false, lastAsk = '', waiting = false;
 const QUIET = /^(다음|이전|다시|처음부터|그만|천천히|빨리|가린 것 읽어 줘)$/;
-/** 새 글이 화면보다 길면, 끝이 아니라 새 답의 첫 글이 맨 위에 오게 한다. 글자를 크게 키우신 분이 앞말을 놓치지 않게 */
+let answered = false; // 답 끝에 붙는 "자세한 내용이 더 있어요"가 답의 첫말을 밀어내지 않게
+let anchor = null, linked = false; // 방금 나온 글. 이 글부터 끝까지가 한 화면에 들어가면 다 보이고, 아니면 이 글이 맨 위에 온다
 const bottom = () => {
-  if (view !== 'chat') return; const end = document.documentElement.scrollHeight - innerHeight, first = items[0] ?? turn?.firstElementChild;
-  scrollTo(0, first?.isConnected ? Math.min(end, Math.max(0, first.getBoundingClientRect().top + scrollY - 12)) : end);
+  if (view !== 'chat') return; const end = document.documentElement.scrollHeight - innerHeight, at = anchor?.isConnected ? anchor : null;
+  scrollTo(0, at ? Math.min(end, Math.max(0, at.getBoundingClientRect().top + scrollY - 12)) : end);
 };
 function line(text, cls) { const p = el('p', text, cls); p.tabIndex = -1; turn ??= (() => { const d = el('div', null, 'turn'); $('log').append(d); return d; })(); turn.append(p); lead ??= p; return p; }
-function mine(text) { const h = el('h2'); h.append(el('span', '나: ', 'sr'), text); $('log').append(h); turn = fresh = null; items = []; while ($('log').children.length > 80) $('log').firstChild.remove(); bottom(); }
+function mine(text) { const h = el('h2'); h.append(el('span', '나: ', 'sr'), text); $('log').append(h); turn = fresh = anchor = null; items = []; while ($('log').children.length > 80) $('log').firstChild.remove(); bottom(); }
 /** 가릴 수 있는 글 */
 const put = (p, text, full) => { p.firstChild ? (p.firstChild.nodeValue = full ?? text) : (p.textContent = full ?? text); secret = secret.filter((x) => x.p !== p); if (full && full !== text) secret.push({ p, text }); };
 const remask = () => { for (const x of secret.splice(0)) x.p.firstChild.nodeValue = x.text; };
@@ -57,7 +58,7 @@ async function focusOn(p, again) {
   if (!p) return; if (view !== 'chat') go('chat', false);
   if (platform.reader?.hold && !(await platform.reader.hold())) { waiting = true; return; } // 다른 앱이 앞에 있다. 돌아오시면 읽는다
   waiting = false;
-  if (again || document.activeElement === p) { const q = p.cloneNode(true); p.replaceWith(q); for (const x of secret) if (x.p === p) x.p = q; items = items.map((x) => (x === p ? q : x)); if (last === p) last = q; p = q; await new Promise((r) => setTimeout(r, 60)); }
+  if (again || document.activeElement === p) { const q = p.cloneNode(true); p.replaceWith(q); for (const x of secret) if (x.p === p) x.p = q; items = items.map((x) => (x === p ? q : x)); if (last === p) last = q; if (anchor === p) anchor = q; if (fresh === p) fresh = q; p = q; await new Promise((r) => setTimeout(r, 60)); }
   p.id = `a${++count}`; p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'nearest' });
   if (platform.reader?.land) await platform.reader.land(p.id);
 }
@@ -74,24 +75,24 @@ function showNow() {
 const announce = (t) => { const a = $('announce'); a.textContent = ''; setTimeout(() => { a.textContent = t; setTimeout(() => { if (a.textContent === t) a.textContent = ''; }, 4000); }, 60); };
 app.on((e) => {
   if (e.type === 'user' && !(QUIET.test(e.text.trim()))) { mine(e.text); $('hints').replaceChildren(); $('acts').hidden = true; if (!app.pending) { trouble = false; lastAsk = e.text; } }
-  if (e.type === 'user') { lead = null; $('retry').hidden = true; }
+  if (e.type === 'user') { lead = null; answered = false; $('retry').hidden = true; if (linked) choose([]); }
   if (e.type === 'state') {
     root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; onNow = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
     showNow();
-    if (e.state === 'idle' && !app.pending) { choose([]); status(); }
+    if (e.state === 'idle' && !app.pending) { if (!linked) choose([]); status(); }
   }
   if (e.type === 'trouble') trouble = true;
   if (e.type === 'voice') { clearTimeout(quiet); if (e.on) { sounding = true; showNow(); } else quiet = setTimeout(() => { sounding = false; showNow(); }, 500); }
   if (e.type === 'say') {
     // 잇달아 나온 글은 화면 낭독기가 한 번에 읽도록 한 문단으로 잇는다
-    if (speaker.reader && fresh?.isConnected) fresh.append(`\n${e.text}`); else { fresh = line(e.text, turn ? '' : 'lead'); if (app.pending) fresh.className = 'lead'; }
+    if (speaker.reader && fresh?.isConnected) fresh.append(`\n${e.text}`); else { fresh = line(e.text, turn ? '' : 'lead'); if (app.pending) fresh.className = 'lead'; if (!answered || app.pending) anchor = fresh; }
     if (trouble) turn.classList.add('trouble');
   }
   if (e.type === 'answer') {
-    fresh = null; items = e.items.map((x, i) => { const p = line(null, i ? 'item' : 'lead'); put(p, x.text, x.full); return p; });
+    fresh = null; items = e.items.map((x, i) => { const p = line(null, i ? 'item' : 'lead'); put(p, x.text, x.full); return p; }); anchor = items[0] ?? null; answered = true;
     if (speaker.reader && items.length > 1) items[0].append(el('span', ` 자세한 내용이 ${items.length - 1}개 이어져요.`, 'rest'));
   }
-  if (e.type === 'result') { const p = items[e.at] ?? line(null, 'lead'); put(p, e.text.replace(/^\S+ 번째\. /, ''), e.full?.replace(/^\S+ 번째\. /, '')); for (const x of items) x.classList.toggle('on', x === p && items.length > 1); p.scrollIntoView({ block: 'nearest' }); }
+  if (e.type === 'result') { const p = items[e.at] ?? line(null, 'lead'); put(p, e.text.replace(/^\S+ 번째\. /, ''), e.full?.replace(/^\S+ 번째\. /, '')); for (const x of items) x.classList.toggle('on', x === p && items.length > 1); anchor = p; }
   if (['say', 'answer', 'result'].includes(e.type)) { const a = $('acts'); a.hidden = !!app.pending; $('retry').hidden = !(trouble && lastAsk); $('unmask').hidden = !speaker.held.length; if (!speaker.reader || e.type !== 'result') bottom(); }
   if (e.type === 'more') { $('more').hidden = !e.rest; $('more').textContent = e.rest ? `다음 내용, ${e.rest}개 남음` : '다음 내용'; }
   if (e.type === 'focus') { if (e.at != null) focusOn(items[e.at], true); else if (e.again) focusOn(last, true); else if (lead) { last = lead; lead = fresh = null; focusOn(last); } }
@@ -99,13 +100,14 @@ app.on((e) => {
   if (e.type === 'announce') announce(e.text);
   if (e.type === 'ask') choose(e.choices);
   if (e.type === 'camera') { choose([]); if (e.on) { const c = $('choices'); c.hidden = false; c.replaceChildren(press('사진 찍기', () => platform.camera.open(true)), press('저장된 사진 고르기', () => platform.camera.open(false)), press('그만두기', () => app.stop())); $('acts').hidden = true; bottom(); } }
-  if (e.type === 'link') { const c = $('choices'); c.hidden = false; c.replaceChildren(press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
+  if (e.type === 'link') { linked = true; const c = $('choices'); c.hidden = false; c.replaceChildren(press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
   if (e.type === 'ready') status();
   if (e.type === 'settings') fill();
   if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; go('settings'); }
   board(e);
 });
 function choose(list) {
+  linked = false;
   const c = $('choices'), held = c.contains(document.activeElement); c.hidden = !list.length; c.replaceChildren(...list.map((t) => press(t, () => app.hear(t)))); if (list.length) { $('acts').hidden = true; bottom(); }
   if (held && speaker.reader) { const h = [...$('log').querySelectorAll('h2')].at(-1); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } // 답이 오면 초점이 그리로 간다
   if (held && !speaker.reader) $('talk').focus({ preventScroll: true }); // 누른 버튼이 사라져도 초점이 문서 처음으로 튀지 않게

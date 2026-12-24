@@ -22,16 +22,25 @@ export async function findCity(platform, name) {
 /** "양평 날씨 알려 줘"처럼 처음 듣는 곳 이름 */
 export async function namedCity(platform, text) {
   Object.assign(CITY, (await platform.store?.get('places')) ?? {}); const c = cityIn(text); if (c) return c;
-  const m = text.match(/^(?:오늘|내일|모레|지금)?\s?([가-힣]{2,4})(?:은|는|의)?\s+(?:오늘|내일|모레|지금)?\s?날씨/); return m && !/^(오늘|내일|모레|지금|이번|다음|주말|바깥|밖에|우리|여기|동네|날씨|아침|저녁|현재|요즘|전국|이곳|말로|서로)/.test(m[1]) ? findCity(platform, m[1]) : null;
+  const m = text.match(/^(?:오늘|내일|모레|지금)?\s?([가-힣]{2,4})(?:은|는|의)?\s+(?:오늘|내일|모레|지금)?\s?날씨/); return m && !/^(오늘|내일|모레|지금|이번|다음|주말|바깥|밖에|우리|여기|동네|날씨|아침|저녁|현재|요즘|전국|이곳|말로|서로|글피|사흘|나흘)|요일$/.test(m[1]) ? findCity(platform, m[1]) : null;
 }
 
+/** 며칠 뒤 날씨인지. 모르는 날이면 오늘 날씨로 답하지 않는다 */
+function dayOf(text, first) {
+  const n = text.match(/(\d{1,2}|하루|이틀|사흘|나흘|닷새|일주일|열흘)\s?일?\s?(뒤|후)/); if (n) return { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 일주일: 7, 열흘: 10 }[n[1]] ?? Number(n[1]);
+  if (/글피/.test(text)) return 3; if (/모레/.test(text)) return 2; if (/내일/.test(text)) return 1;
+  const w = text.match(/(이번\s?주|다음\s?주|담\s?주)?\s?([일월화수목금토])요일/) ?? (/주말/.test(text) ? [0, text.match(/다음\s?주|담\s?주/)?.[0], '토'] : null), at = (i) => (i + 6) % 7;
+  if (w) { const to = '일월화수목금토'.indexOf(w[2]); return /다음|담/.test(w[1] ?? '') ? at(to) - at(first) + 7 : (to - first + 7) % 7; }
+  return /다음\s?주|담\s?주|이번\s?주|일주일|다음\s?달|이번\s?달/.test(text) ? null : 0;
+}
 export async function weather(platform, city, text) {
   if (!CITY[city]) Object.assign(CITY, (await platform.store?.get('places')) ?? {});
   const [la, lo] = CITY[city] ?? CITY.서울;
-  const r = await platform.http({ url: `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=Asia%2FSeoul&forecast_days=3`, method: 'GET' });
+  const r = await platform.http({ url: `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=Asia%2FSeoul&forecast_days=11`, method: 'GET' });
   const j = JSON.parse(r.text), D = j.daily;
-  const i = /모레/.test(text) ? 2 : /내일/.test(text) ? 1 : 0;
-  const when = ['오늘', '내일', '모레'][i];
+  const base = D.time?.[0] ? new Date(`${D.time[0]}T00:00:00`) : new Date(), i = dayOf(text, base.getDay()), on = new Date(base); on.setDate(on.getDate() + (i ?? 0));
+  if (i == null || D.temperature_2m_max[i] == null) return { summary: '날씨는 열흘 뒤까지, 하루씩 알려 드릴 수 있어요. 토요일 날씨 알려 줘처럼 말씀해 주세요.' };
+  const when = ['오늘', '내일', '모레'][i] ?? `${on.getMonth() + 1}월 ${on.getDate()}일 ${'일월화수목금토'[on.getDay()]}요일`;
   const rain = D.precipitation_probability_max[i], snow = [71, 73, 75, 77, 85, 86].includes(D.weather_code[i]);
   const tip = rain >= 50 ? (snow ? '눈이 올 수 있으니 미끄럼 조심하세요.' : '우산을 챙기세요.') : D.temperature_2m_min[i] <= -5 ? '많이 추우니 따뜻하게 입으세요.' : D.temperature_2m_max[i] >= 33 ? '많이 더우니 물을 자주 드세요.' : '';
   const now = i === 0 ? `지금 ${city} 기온은 ${deg(j.current.temperature_2m)}, ${SKY(j.current.weather_code)}이에요.`.replace('비이에요', '비예요').replace('소나기이에요', '소나기예요').replace('개이에요', '개예요') : `${when} ${city} 날씨는 ${josa(SKY(D.weather_code[i]), '이에요/예요')}.`;

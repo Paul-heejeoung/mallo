@@ -77,7 +77,7 @@ function live(pf, reading) {
       letters: `카카오톡과 문자는 ${NO}`, news: `뉴스는 ${NO}`, open_app: `다른 앱 열기는 ${NO}`, calendar: `달력은 ${NO}`, notifications: `온 메시지 읽기는 ${NO}`, read_screen: `다른 앱 화면 읽기는 ${NO}`, press: `대신 누르기는 ${NO}`,
       connect_service: `다른 서비스 연결은 ${NO}`, update: '설치하지 않고 쓰는 말로는 항상 최신 버전이에요.', screen: '여기서는 다른 화면을 볼 수 없어요. 화면을 캡처한 뒤에 사진 설명해 줘라고 하시고, 그 사진을 골라 주세요.',
     },
-    store: { get: async (k) => (k === 'welcomed' ? true : load(k)), set: async (k, v) => { if (k === 'voice' && v && v !== 'auto') L.setItem(P + 'how', JSON.stringify(v)); try { v == null ? L.removeItem(P + k) : L.setItem(P + k, JSON.stringify(v)); } catch { /* 저장을 막아 둔 브라우저 */ } } },
+    store: { get: async (k) => (k === 'welcomed' ? true : load(k)), set: async (k, v) => { try { if (k === 'voice' && v && v !== 'auto') L.setItem(P + 'how', JSON.stringify(v)); v == null ? L.removeItem(P + k) : L.setItem(P + k, JSON.stringify(v)); } catch { /* 저장을 막아 둔 브라우저 */ } } },
     secret: { get: async (k) => (k === 'ai.key' ? key : null), set: async (k, v) => { if (k === 'ai.key') key = v; } }, // 화면을 닫으면 사라진다
     async http(r) {
       const c = new AbortController(), t = setTimeout(() => c.abort(), r.timeout ?? 20000);
@@ -91,8 +91,9 @@ function live(pf, reading) {
     openUrl: async (u) => { window.open(u, '_blank', 'noopener'); },
     callback: location.origin + location.pathname,
     link: true, // 새 창은 사람이 누른 순간에만 열린다
-    leave(url, keep) { sessionStorage.setItem(P + 'login', JSON.stringify(keep)); location.assign(url); },
-    ready: async () => ({ back, shared: shared ? await take().catch(() => ({})) : back ? await kept.take().catch(() => null) : null }),
+    canLeave() { try { sessionStorage.setItem(P + 't', '1'); sessionStorage.removeItem(P + 't'); return true; } catch { return false; } },
+    leave(url, keep) { this.left = true; sessionStorage.setItem(P + 'login', JSON.stringify(keep)); location.assign(url); },
+    ready: async () => (back ? null : await kept.drop().catch(() => {}), { back, shared: shared ? await take().catch(() => ({})) : back ? await kept.take().catch(() => null) : null }),
     shared: kept,
     /** 사진 한 장. 누르셔야 카메라나 앨범이 열린다. 그만두시면 null */
     camera: {
