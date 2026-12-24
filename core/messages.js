@@ -14,6 +14,7 @@ function words(s) {
   s = tidy(s);
   if (/더라고$/.test(s)) return s;
   const m = s.match(/^(.*?)["'”’]?\s*(이라고|라고|다고|자고|냐고)$/s); if (!m) return null;
+  if (m[2] === '라고' && !/[요어아해줘와봐네지야게까니다마래려워돼예죠0-9A-Za-z"'”’\s]$|[가-힣]자$|(취|장|업|주)소$|의$/.test(m[1])) return s; // "전화하라고", "와 달라고"를 "전화하"로 잘라 내지 않는다
   return tidy(m[2].endsWith('라고') ? m[1] : m[1] + m[2][0]) || null;
 }
 
@@ -29,18 +30,25 @@ export function parse(text) {
   const inv = text.trim().match(/^(.{1,20}?)\s?(?:한테|에게|께)\s?(?:이\s?앱(?:\s?(?:주소|링크))?|말로\s?앱(?:\s?(?:주소|링크))?|말로를|말로\s?(?:주소|링크))\s?(?:을|를)?\s?(?:좀\s?)?(?:알려|소개|추천|보내|공유)\s?(?:해\s?)?(?:줘|줘요|주세요|줄래|줄래요)[.!?]*$/);
   if (inv) return { do: 'send', who: tidy(inv[1]), text: INVITE, app: null };
   if (/톡백|코레일\s?톡|카카오\s?(맵|택시|뱅크|페이|티)|지워|지우|삭제|차단|글자|크게|작게|어떻게|방법|설정/.test(text) && !/라고|다고|자고|냐고/.test(text)) return null;
-  const t = text.trim().replace(/[.!?~]+$/, '').replace(/^(음|저기|말로야|그럼|그러면|이제)\s+/, '');
-  let m = t.match(new RegExp(`^(?:(${APP})(?:으로|로|에서)?\\s+)?(.{1,20}?)\\s?${TO}\\s+(?:(${APP})(?:으로|로|을|를)?\\s+)?(.+(?:라고|다고|자고|냐고))\\s*(?:(${APP})(?:으로|로|을|를)?\\s*)?(?:${SEND}|(?:물어봐|말해|얘기해|해)\\s?(?:줘|줘요|주세요|줄래)(?:요)?)$`, 's'));
-  if (m) { const w = words(m[4]); if (w && !/^(뭐|뭐라|무엇)$/.test(w)) return { do: 'send', who: tidy(m[2]), text: w, app: kind(m[1] ?? m[3] ?? m[5]) }; }
+  const t = text.trim().replace(/[.!?~]+$/, '').replace(/^(음|저기|말로야|그럼|그러면|이제)\s+/, '').replace(/^(카카오톡|카톡|문자|메시지)\s?말고\s?/, '');
+  let m = t.match(new RegExp(`^(?:(${APP})(?:으로|로|에서)?\\s+)?(.{1,20}?)\\s?${TO}\\s+(?:(${APP})(?:으로|로|을|를)?\\s+)?(.+(?:라고|다고|자고|냐고))\\s*(?:(${APP})(?:으로|로|을|를)?\\s*)?(?:${SEND}|(?:물어봐|말해|얘기해|알려|해)\\s?(?:줘|줘요|주세요|줄래)(?:요)?|물어봐(?:라)?|올려\\s?(?:줘|주세요))$`, 's'));
+  if (m && /(고|에|서)\s|내일|모레|오늘|\d\s?시/.test(m[2])) return null; // 받는 사람 앞에 다른 부탁이 붙었다
+  if (m) { let w = words(m[4]); if (m[3] && !new RegExp(`${m[3]}\\s?(으로|로)\\s`).test(t) && /^(읽|봤|보냈|받|왔|확인|못|안|잘)/.test(w ?? '')) w = `${m[3]} ${w}`; if (w && !/^(뭐|뭐라|무엇)$/.test(w)) return { do: 'send', who: tidy(m[2]), text: w, app: kind(m[1] ?? m[3] ?? m[5]) }; }
   m = t.match(new RegExp(`^(?:(${APP})(?:으로|로|에서)?\\s+)?(.{1,20}?)\\s?${TO}\\s+(?:(${APP})(?:으로|로|을|를)?\\s*)?(?:좀\\s*)?${SEND}$`));
-  if (m && (m[1] || m[3] || /답장|답해|톡|문자|메시지/.test(t))) return { do: 'send', who: tidy(m[2]), text: null, app: kind(m[1] ?? m[3] ?? (t.match(/카톡|톡|문자/) ?? [])[0]) };
+  if (m && !/(라고|다고|자고|냐고)\s/.test(m[2]) && (m[1] || m[3] || /답장|답해|톡|문자|메시지/.test(t))) return { do: 'send', who: tidy(m[2]), text: null, app: kind(m[1] ?? m[3] ?? (t.match(/카톡|톡|문자/) ?? [])[0]) };
+  m = t.match(new RegExp(`^(.+(?:라고|다고|자고|냐고))\\s+(\\S{1,12}?(?:\\s?\\S{1,6})?)\\s?${TO}\\s+(?:(${APP})(?:으로|로|을|를)?\\s*)?(?:좀\\s*)?${SEND}$`, 's')); // "도착했다고 딸한테 카톡 보내 줘"
+  if (m && words(m[1]) && !/^(뭐|뭐라|무엇)$/.test(words(m[1])) && !new RegExp(TO).test(m[1])) return { do: 'send', who: tidy(m[2]), text: words(m[1]), app: kind(m[3]) };
+  m = t.match(/^(\S{2,12})에\s+(.+(?:라고|다고|자고|냐고))\s*(?:답장|답)(?:을|를)?\s*(?:좀\s*)?(?:해|보내)\s?(?:줘|줘요|주세요|줄래)?$/s);
+  if (m && words(m[2]) && !/(시|뒤|후|밤|낮|침|녁|중|번|전|집|말|주|날|일)$/.test(m[1])) return { do: 'send', who: tidy(m[1]), text: words(m[2]), app: null };
   m = t.match(/^(.+(?:라고|다고|자고|냐고))\s*(?:답장|답)(?:을|를)?\s*(?:좀\s*)?(?:해|보내)\s?(?:줘|줘요|주세요|줄래)?$/s);
+  if (m && /(^|\s)(뭐|무엇이)라고$/.test(m[1])) return null;
   if (m && words(m[1])) return { do: 'reply', text: words(m[1]) };
   if (/^(?:(?:카카오톡|카톡|문자|메시지)(?:에|으로|로)?\s+)?(답장|답)(을|를)?\s*(좀\s*)?(하고\s?싶어|할래|할게|해|보내)\s?(줘|줘요|주세요|줄래)?(요)?$/.test(t)) return { do: 'reply', text: null };
   if (new RegExp(`^(${APP})(?:을|를)?\\s*(?:좀\\s*|하나\\s*)*(보내|보낼|쓸|쓰고)\\s?(줘|줘요|주세요|줄래|줄래요|래|래요|게|게요|고\\s?싶어|고\\s?싶어요|싶어|싶어요)?$`).test(t)) return { do: 'send', who: null, text: null, app: kind(t) };
   m = t.match(/^(.{1,12}?)(?:한테서|에게서|한테|에게)\s?(?:뭐|뭐가|연락|새로|혹시)?\s?(?:온\s?(?:거|것|게)?\s?)?(?:좀\s?)?(?:왔어|왔니|왔나|왔는지|있어|있나|있니)(?:요)?$/);
   if (m && !/^(나|내|누구|저)$/.test(m[1].trim())) return { do: 'read', who: tidy(m[1]), app: null };
-  if (/인증\s?번호/.test(t) && /(읽|뭐|왔|알려|불러|찾)/.test(t)) return { do: 'read', who: null, app: null, find: 'code' };
+  if (/읽지\s?(마|말)|그만|안\s?읽어|읽어\s?주지\s?(마|말)|는\s?(법|방법)|(도|면)\s?(안\s?)?(돼|되나|되지|될까)|어떡|왜\s|요금|비밀\s?번호/.test(t)) return null;
+  if (/인증\s?번호/.test(t) && /(읽|뭐|왔|알려|불러|찾)/.test(t) && !/달라|달래/.test(t)) return { do: 'read', who: null, app: null, find: 'code' };
   const app = t.match(new RegExp(APP));
   if (app && /(읽|왔|온\s?(거|것|게)|확인|있어|있나|있니|뭐래|안\s?본|안\s?읽은|들려|알려)/.test(t) && !/(보내|오면|올\s?때|열어|켜)/.test(t)) {
     const w = t.match(/^(.{1,20}?)\s?(?:한테서|에게서|한테|에게|께|이|가)\s?(?:온|보낸|왔)/);
@@ -61,7 +69,8 @@ const bare = (s) => norm(s).replace(/(님|씨)$/, '');
 export function match(list, who, name = (x) => x.who) {
   const w = bare(who); if (!w) return [];
   const same = list.filter((x) => bare(name(x)) === w);
-  return same.length ? same : w.length < 2 ? [] : list.filter((x) => bare(name(x)).includes(w));
+  if (same.length) return same; if (w.length < 2) return [];
+  const has = list.filter((x) => bare(name(x)).includes(w)); return has.length || !/..방$/.test(w) ? has : list.filter((x) => bare(name(x)).includes(w.replace(/(단톡|톡)?방$/, ''))); // "가족방"은 "우리 가족"을 찾는다
 }
 export const appName = (t) => (t.kind === 'kakao' ? '카카오톡' : t.kind === 'sms' ? '문자' : t.app);
 
@@ -125,4 +134,15 @@ export async function kakaoSend(dev, who, text, { check = () => {}, press = () =
   if (!pressed) return { ok: false, why: 'screen' };
   const head = norm(text).slice(0, 20);
   return { ok: s.items.some((e) => e.role !== '입력칸' && norm(e.label).includes(head)) ? true : null };
+}
+/** 번호를 알려 달라거나 링크를 누르라는 연락은 사기일 때가 많다. AI가 없어도 바로 막아 드린다 */
+export function trap(text) {
+  const t = text.trim(); if (parse(t)?.do === 'send') return null;
+  if (/(비밀\s?번호|비번|인증\s?번호|카드\s?번호|주민\s?(등록\s?)?번호|보안\s?카드|오티피|OTP)/i.test(t) && /달라|달래|(알려|불러|말해|보내|가르쳐)\s?(줘도|주면|드려도|도)|면\s?안\s?(돼|되)|도\s?(돼|되|괜찮)/.test(t)) return '아니요, 누구에게도 알려 주지 마세요. 은행과 경찰, 카카오톡은 비밀번호나 인증번호를 물어보지 않아요. 가족이 달라고 해도 그 가족에게 직접 전화해서 확인하세요. 이미 알려 주셨으면 바로 112에 전화하세요.';
+  if (/(문자|카톡|카카오톡|메시지|링크|주소)/.test(t) && /사기|피싱|스미싱|(진짜|가짜|정말)\s?(야|인가|일까|이야|인지|맞|예요|인가요)|눌러도|누르면\s?안|눌러\s?봐도|열어도\s?(돼|되)/.test(t) && !/읽어\s?(줘|주세요|봐)[.!?]?$/.test(t)) return '잘 모르는 번호로 온 문자의 링크는 누르지 마세요. 택배, 벌금, 부고처럼 급해 보여도 사기일 때가 많아요. 진짜인지는 그 회사나 보낸 분께 직접 전화해서 확인하세요. 내용이 궁금하시면 문자 읽어 줘라고 말씀하세요.';
+  return null;
+}
+/** 이미 보낸 것을 되돌려 달라는 말 */
+export function undo(text) {
+  return /^(방금|아까|좀\s?전에|잘못)?\s?(엄마|아빠|[가-힣]{1,8}(한테|에게))?\s?(내가\s?)?(보낸|잘못\s?보낸)\s?(거|것|카톡|카카오톡|톡|문자|메시지)\s?(을|를|좀)?\s?(다시\s?)?(취소|지워|삭제|회수|되돌려)\s?(해\s?)?(줘|주세요|줄래|돼|되나)?[.!?]?$|^(카톡|카카오톡|문자|메시지)\s?(보낸\s?거\s?|보내기\s?)?(취소|회수)\s?해?\s?(줘|주세요)?[.!?]?$/.test(text.trim()) ? '이미 보낸 메시지는 제가 되돌리지 못해요. 카카오톡은 보낸 지 오래되지 않았으면 직접 지우실 수 있어요. 대화방에서 그 메시지를 길게 누르고 삭제를 고른 다음, 모든 대화 상대에게서 삭제를 고르세요. 문자는 되돌릴 수 없어요.' : null;
 }

@@ -63,7 +63,10 @@ export async function news(platform) {
 const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
 
 export function time(now) { const d = new Date(now); return `지금은 ${josa(clock(d.getHours(), d.getMinutes()), '이에요/예요')}.`; }
-export function date(now) { const d = new Date(now); return `오늘은 ${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일이에요.`; }
+export function date(now, text = '') {
+  const off = /그저께|그제/.test(text) ? -2 : /어제/.test(text) ? -1 : /글피/.test(text) ? 3 : /모레/.test(text) ? 2 : /내일/.test(text) ? 1 : 0, d = new Date(now); d.setDate(d.getDate() + off);
+  return `${{ '-2': '그저께는', '-1': '어제는', 0: '오늘은', 1: '내일은', 2: '모레는', 3: '글피는' }[off]} ${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일이${off < 0 ? '었어요' : '에요'}.`;
+}
 
 export async function calendar(platform, text, now) {
   const d = new Date(now); if (/내일/.test(text)) d.setDate(d.getDate() + 1); if (/모레/.test(text)) d.setDate(d.getDate() + 2);

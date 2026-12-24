@@ -5,7 +5,7 @@ const VOICE = /^(말로\s?)?((네|너의|다른|새|남자|여자)\s?)*(목소�
 /** 'faster' | 'slower' | 'rate' | 'voice' | null */
 export function wants(text) {
   const t = text.trim();
-  if (VOICE.test(t) || /^다른\s?(목소리|음성)(로|으로)/.test(t)) return 'voice';
+  if (VOICE.test(t) || /^(말로\s?)?(다른|남자|여자)\s?(목소리|음성)(로|으로)/.test(t)) return 'voice';
   if (!SPEED.test(t)) return null;
   const rest = t.replace(SPEED, '');
   if (/너무\s?(빠르|빨라|빨리)|느리게|천천히|늦|낮|줄|내려/.test(rest)) return 'slower';

@@ -3,10 +3,10 @@ import { wait } from './speaker.js';
 
 const PAPER = '약\\s?봉투|약\\s?봉다리|약\\s?통|약\\s?봉지|약\\s?상자|처방전|우편물|편지|고지서|영수증|명함|종이|설명서|메뉴판|안내문|안내판|간판|포장지|유통\\s?기한|라벨|상자|봉투|책|전단지|서류|표지판';
 export function wants(t) {
-  if (/화면|카톡|카카오|문자|메시지|메일|뉴스|알림|추천|방법|읽을\s?만한|골라|어디서|어디\s?있|접기|앱|열어|주문/.test(t)) return false;
+  if (/화면|카톡|카카오|문자|메시지|메일|뉴스|알림|추천|방법|\s법|읽을\s?만한|골라|어디서|어디\s?있|접기|앱|열어|주문/.test(t)) return false;
   if (/고지서|청구서/.test(t) && /(언제|얼마)/.test(t)) return true;
   return /(카메라|사진\s?(을\s?)?찍)/.test(t) && /(읽|봐|알려)/.test(t) || new RegExp(`(${PAPER})`).test(t) && /(읽어|읽을|뭐라고|확인해\s?줘|봐\s?줘|봐\s?봐)/.test(t)
-    || /^(이거|이것|이게|이건|여기|앞에\s?(있는\s?)?(거|글자|글)?|글자|글씨)\s?(좀|에)?\s?(뭐라고\s?(써|적|쓰)|읽어|봐\s?줘)/.test(t) || /^찍어\s?서\s?(좀\s?)?(읽어|알려|봐)/.test(t);
+    || /^(이|요)\s?(약|종이|봉투|상자|캔|통)\s?(이|은|을)?\s?(뭔지|뭐라고\s?(써|적)\S*)\s?(좀\s?)?(읽|봐|알려)/.test(t) || /^(이거|이것|이게|이건|여기|앞에\s?(있는\s?)?(거|글자|글)?|글자|글씨)\s?(좀|에)?\s?(뭐라고\s?(써|적|쓰)|읽어|봐\s?줘)/.test(t) || /^찍어\s?서\s?(좀\s?)?(읽어|알려|봐)/.test(t);
 }
 
 const letters = (l) => l.reduce((n, x) => n + x.t.replace(/[^\p{L}\p{N}]/gu, '').length, 0);
@@ -90,7 +90,7 @@ const DATE = /(?<!\d)(?:(20\d{2}|\d{2})\s?(?:[.\-/]|년)\s?)(\d{1,2})\s?(?:[.\-/
 export function dates(s) {
   const out = []; for (const m of s.matchAll(DATE)) { const y = +(m[1] ?? m[4]), mo = +(m[2] ?? m[5]), da = +(m[3] ?? m[6]); const Y = y < 100 ? 2000 + y : y; const d = new Date(Y, mo - 1, da); if (Y >= 2020 && Y <= 2045 && mo >= 1 && d.getMonth() === mo - 1 && d.getDate() === da) out.push({ d, at: m.index }); } return out;
 }
-export const wantsDate = (t) => /(유통|소비)\s?기한|(먹어도|상했|지났)/.test(t) && /(읽|알려|봐|확인|언제|며칠|지났|돼|되|찾)/.test(t);
+export const wantsDate = (t) => !/지난|지났는데|넘었는데|어떻게|방법|\s법/.test(t) && (/(유통|소비)\s?기한|날짜\s?(가|는)?\s?지났/.test(t) && /(읽|알려|봐|확인|언제|며칠|지났|돼|되|찾)/.test(t) || /^(이거|이것|이게|이건|요거)\s?(지금\s?)?(먹어도\s?(돼|되)|상했)/.test(t.trim()));
 const say = (d) => `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
 export function expiry(lines, now) {
   const s = lines.join(' '), l = dates(s); if (!l.length) return null;

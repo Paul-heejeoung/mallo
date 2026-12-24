@@ -236,3 +236,35 @@ test('기차 시간이나 문 여는 가게를 물으시는 말은 알림으로 
   const p = fake(), m = await boot(p); m.autoListen = false; const got = []; m.ai = { chat: async (msgs) => { got.push(1); return { tool_calls: [{ id: 'c1', function: { name: 'finish', arguments: '{"summary":"아침 6시에 있어요.","private":false}' } }] }; } };
   await m.hear('내일 아침 서울에서 부산 가는 KTX 시간 알려 줘'); assert.equal(got.length, 1, p.all()); assert.doesNotMatch(p.all(), /때맞춰/);
 });
+
+test('배운 말은 그대로 알아듣고, 낱말만 같은 다른 부탁은 가로채지 않는다', async () => {
+  const { fits } = await import('../core/fits.js'), { DATA, expand } = await import('../tools/helper-data.mjs'), { understand } = await import('../core/helper.js');
+  for (const k in DATA) if (k !== 'task') for (const s of DATA[k].flatMap(expand)) assert.ok(fits(k, s), `${k}: ${s}`);
+  const other = { time: ['진료 시간 알려 줘', '막차 시간이 몇 시야', '지금 파리 몇 시야'], alone: ['혼자 기차 탈 수 있어', '혼자 가도 돼', '혼자 가기 무서워'], company: ['지하철이 안 와', '버스 있어'], stop: ['기차표 취소해 줘', '예매한 거 취소해 줘'], cost: ['택시비 얼마야', '표값 얼마야'], who: ['이 약 이름이 뭐야', '이거 뭐야'], safe: ['여기 안전해', '기차표 안전해'], next: ['다음 기차', '다음 약속'], help: ['약을 두 번 먹었는데 어떻게 해', '키오스크 어떻게 써'], stuck: ['여기가 어딘지 모르겠어'], press: ['장콜 불러 줘'], battery: ['보청기 배터리 얼마나 남았어'], progress: ['밥 다 됐어'], vibration: ['진동 꺼 줘'], louder: ['벨소리 키워 줘', '한쪽 귀가 안 들려'], privacy_hours: ['예약 시간 바꿔 줘'], read_screen: ['지금 어디야', '화면이 안 켜져'], news: ['기차에서 뉴스 읽어 줘'] };
+  for (const [k, l] of Object.entries(other)) for (const s of l) assert.ok(!fits(k, s), `${k}: ${s}`);
+  // 혼자라는 말에 가려 둔 것이 열리지 않는다
+  const p = fake(), m = await boot(p); m.autoListen = false; const h = m.hear('혼자 기차 탈 수 있어'); await until(() => m.pending || !m.busy); assert.doesNotMatch(p.all(), /개인정보도 읽어/); assert.ok(!m.gate.trust); await m.stop(); await h;
+  for (const [t, re] of [['내일 무슨 요일이야', /내일은 .*토요일/], ['여보세요', /안녕하세요/]]) { const q = fake(), n = await boot(q, { now: () => new Date(2026, 11, 25, 14).getTime() }); n.autoListen = false; await n.hear(t); assert.match(q.all(), re, t); }
+  assert.equal(understand('다음').intent, 'next');
+});
+test('비밀번호를 알려 달라는 연락에는 AI 없이도 말리고, 급한 말은 바로 알아듣는다', async () => {
+  const { trap, undo, parse } = await import('../core/messages.js');
+  for (const t of ['인증번호 알려 달라는데 알려 줘도 돼', '은행이라면서 비밀번호 물어보는데 알려 줘도 돼', '인증번호 불러 주면 안 되지']) assert.match(trap(t) ?? '', /알려 주지 마세요/, t);
+  for (const t of ['이 문자 사기야', '택배 문자 왔는데 눌러도 되나']) assert.match(trap(t) ?? '', /누르지 마세요/, t);
+  for (const t of ['인증번호 읽어 줘', '문자 읽어 줘', '딸한테 비밀번호 알려 달라고 보내 줘', '엄마한테 문자 보내 줘']) assert.equal(trap(t), null, t);
+  assert.match(undo('방금 보낸 카톡 취소해 줘'), /되돌리지 못해요/); assert.equal(undo('기차표 취소해 줘'), null);
+  for (const t of ['119 불러', '빨리 구급차 불러', '사람이 쓰러졌어', '불났어']) { const p = fake(), m = await boot(p); m.autoListen = false; await m.hear(t); assert.match(p.all(), /1 1 9/, t); }
+  for (const [t, w] of [['딸한테 전화하라고 보내 줘', '전화하라고'], ['딸한테 약 먹으라고 보내 줘', '약 먹으라고'], ['도착했다고 딸한테 카톡 보내 줘', '도착했다'], ['딸한테 카톡 읽었다고 보내 줘', '카톡 읽었다'], ['딸한테 약속 취소라고 보내 줘', '약속 취소'], ['딸한테 지금 회의라고 보내 줘', '지금 회의']]) { const r = parse(t); assert.equal(r?.who, '딸', t); assert.equal(r.text, w, t); }
+  for (const t of ['카톡 읽지 마', '카톡 탈퇴하는 법 알려 줘', '문자 요금 얼마인지 알려 줘']) assert.equal(parse(t), null, t);
+});
+test('기억과 알림: 말끝을 자르지 않고, 두 가지 부탁을 하나도 빠뜨리지 않는다', async () => {
+  const at = new Date(2026, 11, 25, 14).getTime();
+  assert.equal(memory.wants('약 먹는 거 잊지 마').text, '약 먹는 것'); assert.equal(memory.wants('내 생일 기억해'), null); assert.equal(memory.wants('열쇠 기억한 거 지워 줘').do, 'drop'); assert.equal(memory.wants('이 카톡 기억해 줘').do, 'what');
+  assert.ok(memory.secret('현관 번호는 일이삼사 별표')); assert.ok(memory.secret('순자 전화번호는 공일공 일이삼사')); assert.ok(!memory.secret('기차는 창가 자리'));
+  assert.equal(memory.dated('내일 병원 간다', at), '12월 26일 병원 간다');
+  assert.deepEqual(alarms.split('내일 여덟 시에 약 먹으라고 알려 주고 아홉 시에 병원 가라고 알려 줘', at), ['내일 여덟 시에 약 먹으라고 알려 줘', '내일 아홉 시에 병원 가라고 알려 줘']);
+  const list = [], p = fake({ kind: 'android', alarms: { list: async () => ({ list }), add: async (a) => { list.push(a); return { exact: true }; } }, http: async () => ({ status: 200, text: '<rss><item><title>소식 하나</title></item></rss>' }) }), m = await boot(p, { now: () => at }); m.autoListen = false;
+  const h = m.hear('내일 여덟 시에 깨워 주고 뉴스 틀어 줘'); await until(() => m.pending); await m.hear('네'); await h; await until(() => /소식 하나/.test(p.all())); assert.equal(list.length, 1);
+  for (const t of ['말일 열 시에 관리비 내라고 알려 줘', '음력 삼월 오일 열 시에 제사라고 알려 줘']) assert.equal(alarms.parse(t, at)?.do, 'tell', t);
+  assert.equal(alarms.parse('딸한테 아홉 시에 연락하라고 해 줘', at), null);
+});
