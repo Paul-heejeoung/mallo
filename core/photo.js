@@ -5,6 +5,7 @@ export function wants(t) {
   t = t.trim();
   if (/^(아까|방금|조금\s?전)\s?(본\s?|그\s?)?(사진|그림|모습|것|거)/.test(t) && !NOT.test(t)) return 'more';
   if (NOT.test(t)) return null;
+  if (/^(이\s?|그\s?)?사진\s?(을|를)?\s?(좀|한번)?\s?봐\s?(줘|줄래|주세요)[.!?]?$/.test(t)) return 'photo';
   if (/(사진|카메라로?)\s?(을\s?)?(찍어\s?(서|줘)?\s?)?/.test(t) && /(카메라|찍)/.test(t) && /(설명|무엇|뭐가|뭔지|무슨|어떻게\s?생)/.test(t)) return 'scene';
   if (/^(내\s?)?(눈\s?앞|앞|주변|주위|여기)(에|에는|을|를)?\s?(지금\s?)?(뭐|무엇|뭔|누가|누구|설명)/.test(t) && !/(맛집|식당|카페|가게|병원|약국)/.test(t)) return 'scene';
   if (/(이거|이것|이게|이\s?옷|옷|양말|신발|이건)\s?(은|이|는)?\s?(무슨|어떤|색)\s?(색|무늬|옷|깔)?/.test(t) && /(색|무늬|어떤\s?옷)/.test(t)) return 'scene';

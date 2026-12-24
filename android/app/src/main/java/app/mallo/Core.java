@@ -214,7 +214,11 @@ final class Core {
         if (name.startsWith("see.")) { eyes.call(name.substring(4), a, re); return; }
         switch (name) {
             case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } re.ok(alarmWhenReady == null ? null : new JSONObject(alarmWhenReady)); alarmWhenReady = null; break;
-            case "alarm.set": { JSONArray l = a.getJSONArray(0); Runnable go = () -> { try { boolean ex = Alarm.set(app, l); re.ok(new JSONObject().put("exact", ex).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())); } catch (Exception e) { re.fail(String.valueOf(e.getMessage())); } }; if (Build.VERSION.SDK_INT >= 33 && l.length() > 0) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
+            case "alarm.list": Alarm.sync(app, false); re.ok(new JSONObject().put("list", Alarm.list(app)).put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())); break;
+            case "alarm.add": { JSONObject o = a.getJSONObject(0); Runnable go = () -> { try { Alarm.add(app, o); re.ok(new JSONObject().put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())); } catch (Exception e) { re.fail(String.valueOf(e.getMessage())); } }; if (Build.VERSION.SDK_INT >= 33) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
+            case "alarm.loud": Alarm.loud(app, a.getBoolean(0)); re.ok(null); break;
+            case "alarm.drop": Alarm.drop(app, a.getJSONArray(0)); re.ok(null); break;
+            case "alarm.grant": if (Build.VERSION.SDK_INT >= 31) start(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + app.getPackageName()))); re.ok(null); break;
             case "state": { String s = a.getString(0); working = !s.equals("idle"); buttons(); WorkService.state(this, s); re.ok(null); break; }
             case "reader.hush": reader.hush(); re.ok(null); break;
             case "reader.quiet": reader.quiet(a.optLong(0), re); break;

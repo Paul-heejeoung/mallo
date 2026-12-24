@@ -8,8 +8,26 @@ const deg = (n) => { const r = Math.round(n); return r < 0 ? `영하 ${-r}도` :
 
 export const cityIn = (t) => Object.keys(CITY).sort((a, b) => b.length - a.length).find((c) => t.includes(c)) ?? null;
 
+/** 목록에 없는 시군은 날씨 회사의 지명 찾기에 이름만 물어본다 */
+export async function findCity(platform, name) {
+  const n = name.replace(/[.!?~]/g, '').replace(/\s?(이에요|예요|이요|요|이야|야|이여|여|입니다|에\s?살아(요)?)$/, '').trim(); if (!/^[가-힣]{2,6}$/.test(n)) return null;
+  for (const q of [n, `${n}군`, `${n}시`]) {
+    try {
+      const j = JSON.parse((await platform.http({ url: `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=ko&countryCode=KR`, method: 'GET' })).text), r = j.results?.find((x) => x.country_code === 'KR' && x.name.startsWith(n));
+      if (r) { CITY[n] = [Math.round(r.latitude * 100) / 100, Math.round(r.longitude * 100) / 100]; await platform.store?.set('places', { ...(await platform.store.get('places')), [n]: CITY[n] }); return n; }
+    } catch (e) { platform.log?.(String(e)); return null; }
+  }
+  return null;
+}
+/** "양평 날씨 알려 줘"처럼 처음 듣는 곳 이름 */
+export async function namedCity(platform, text) {
+  Object.assign(CITY, (await platform.store?.get('places')) ?? {}); const c = cityIn(text); if (c) return c;
+  const m = text.match(/^(?:오늘|내일|모레|지금)?\s?([가-힣]{2,4})(?:은|는|의)?\s+(?:오늘|내일|모레|지금)?\s?날씨/); return m && !/^(오늘|내일|모레|지금|이번|다음|주말|바깥|밖에|우리|여기|동네|날씨|아침|저녁|현재|요즘|전국|이곳|말로|서로)/.test(m[1]) ? findCity(platform, m[1]) : null;
+}
+
 export async function weather(platform, city, text) {
-  const [la, lo] = CITY[city];
+  if (!CITY[city]) Object.assign(CITY, (await platform.store?.get('places')) ?? {});
+  const [la, lo] = CITY[city] ?? CITY.서울;
   const r = await platform.http({ url: `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=Asia%2FSeoul&forecast_days=3`, method: 'GET' });
   const j = JSON.parse(r.text), D = j.daily;
   const i = /모레/.test(text) ? 2 : /내일/.test(text) ? 1 : 0;

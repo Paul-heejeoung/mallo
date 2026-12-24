@@ -23,7 +23,11 @@ export function told(s) {
   return (m && words(m[1])) || tidy(s);
 }
 /** 메시지에 대한 부탁이면 무엇을 할지, 아니면 null */
+/** 남에게 말로를 알려 줄 때 보내는 글. 설치가 막힌 휴대폰과 아이폰에서도 되는 체험판을 보낸다 */
+export const INVITE = '화면을 안 봐도 쓰는 무료 AI 비서 말로예요. 설치 없이 해 볼 수 있어요. https://paul-heejeoung.github.io/mallo/try/';
 export function parse(text) {
+  const inv = text.trim().match(/^(.{1,20}?)\s?(?:한테|에게|께)\s?(?:이\s?앱(?:\s?(?:주소|링크))?|말로\s?앱(?:\s?(?:주소|링크))?|말로를|말로\s?(?:주소|링크))\s?(?:을|를)?\s?(?:좀\s?)?(?:알려|소개|추천|보내|공유)\s?(?:해\s?)?(?:줘|줘요|주세요|줄래|줄래요)[.!?]*$/);
+  if (inv) return { do: 'send', who: tidy(inv[1]), text: INVITE, app: null };
   if (/톡백|코레일\s?톡|카카오\s?(맵|택시|뱅크|페이|티)|지워|지우|삭제|차단|글자|크게|작게|어떻게|방법|설정/.test(text) && !/라고|다고|자고|냐고/.test(text)) return null;
   const t = text.trim().replace(/[.!?~]+$/, '').replace(/^(음|저기|말로야|그럼|그러면|이제)\s+/, '');
   let m = t.match(new RegExp(`^(?:(${APP})(?:으로|로|에서)?\\s+)?(.{1,20}?)\\s?${TO}\\s+(?:(${APP})(?:으로|로|을|를)?\\s+)?(.+(?:라고|다고|자고|냐고))\\s*(?:(${APP})(?:으로|로|을|를)?\\s*)?(?:${SEND}|(?:물어봐|말해|얘기해|해)\\s?(?:줘|줘요|주세요|줄래)(?:요)?)$`, 's'));
@@ -91,7 +95,9 @@ const shown = (l) => (l ?? '').split(/[,\n]/)[0].trim();
  * 이름이 정확히 하나로 정해지지 않으면 아무에게도 보내지 않는다.
  * @returns {Promise<{ok:boolean|null, why?:string, near?:string[]}>} ok가 null이면 보냈는지 알 수 없음
  */
-export async function kakaoSend(phone, who, text) {
+export async function kakaoSend(dev, who, text, { check = () => {}, press = () => {} } = {}) {
+  // 그만이라고 하시면 다음 손짓부터 하지 않는다
+  const phone = { share: (...a) => { check(); return dev.share(...a); }, tap: (...a) => { check(); return dev.tap(...a); }, type: (...a) => { check(); return dev.type(...a); }, look: () => { check(); return dev.look(); } };
   let s = await phone.share('com.kakao.talk', text);
   if (!s) return { ok: false, why: 'noapp' };
   if (s.self) return { ok: false, why: 'screen' };
@@ -114,7 +120,7 @@ export async function kakaoSend(phone, who, text) {
   for (let i = 0; i < 2; i++) {
     const go = s.items.find((e) => e.tap && !e.disabled && /^(확인|전송|보내기|공유하기|공유)(\s|,|\(|\d|$)/.test((e.label ?? '').replace(MAYBE, ''))); if (!go || pressed && !/공유|고르기|선택/.test(s.items.map((e) => e.label).join(' '))) break;
     if (!norm(s.items.map((e) => `${e.label} ${e.value ?? ''}`).join(' ')).includes(bare(who))) return { ok: false, why: 'screen' };
-    s = await phone.tap(go.id); pressed = true;
+    check(); press(); s = await dev.tap(go.id); pressed = true;
   }
   if (!pressed) return { ok: false, why: 'screen' };
   const head = norm(text).slice(0, 20);

@@ -118,3 +118,8 @@ section:not(.hero)>p,section:not(.hero)>ul:not([class]),section:not(.hero)>ol{ma
 @media print{.view,#pan,header nav,footer,.noprint,.skip{display:none}}
 @media (min-width:30rem){.nb{display:inline-block}}
 .cta{margin:.2rem .4rem .4rem 0}.cta.two{background:transparent;color:inherit;box-shadow:inset 0 0 0 3px currentColor}:root[data-theme=dark] .cta.two,:root[data-theme=yellow] .cta.two{background:transparent;color:inherit}@media (prefers-color-scheme:dark){:root:not([data-theme]) .cta.two{background:transparent;color:inherit}}
+
+/* 묻고 답하는 목록 */
+main dl { margin: 0 0 1.5rem; }
+main dt { font-weight: 700; margin-top: 1.1rem; }
+main dd { margin: .2rem 0 0; }

@@ -4,6 +4,7 @@
     <string name="working">말로가 일하고 있어요</string>
     <string name="stop">멈추기</string>
     <string name="remind">때맞춰 알려 드리기</string>
-    <string name="remind_shut">말로 알림이 왔어요</string>
+    <string name="remind_shut">말로 알림이 왔어요. 두 번 탭하고 잠금을 풀면 읽어 드려요.</string>
+    <string name="remind_late">늦게 알려 드려요. %1$s 알림이에요. %2$s</string>
     <string name="web_back">다 했어요, 말로로 돌아가기</string>
 </resources>

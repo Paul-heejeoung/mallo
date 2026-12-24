@@ -40,7 +40,11 @@ for (const t of [...has(platform.messages, ['카카오톡 읽어 줘']), '오늘
 // ── 대화. 말로의 답은 한 덩어리(turn)에 모으고, 화면 낭독기를 쓰시면 새 답의 첫 글로 초점을 옮긴다
 let turn = null, lead = null, fresh = null, items = [], secret = [], trouble = false, lastAsk = '', waiting = false;
 const QUIET = /^(다음|이전|다시|처음부터|그만|천천히|빨리|가린 것 읽어 줘)$/;
-const bottom = () => { if (view === 'chat') scrollTo(0, document.documentElement.scrollHeight); };
+/** 새 글이 화면보다 길면, 끝이 아니라 새 답의 첫 글이 맨 위에 오게 한다. 글자를 크게 키우신 분이 앞말을 놓치지 않게 */
+const bottom = () => {
+  if (view !== 'chat') return; const end = document.documentElement.scrollHeight - innerHeight, first = items[0] ?? turn?.firstElementChild;
+  scrollTo(0, first?.isConnected ? Math.min(end, Math.max(0, first.getBoundingClientRect().top + scrollY - 12)) : end);
+};
 function line(text, cls) { const p = el('p', text, cls); p.tabIndex = -1; turn ??= (() => { const d = el('div', null, 'turn'); $('log').append(d); return d; })(); turn.append(p); lead ??= p; return p; }
 function mine(text) { const h = el('h2'); h.append(el('span', '나: ', 'sr'), text); $('log').append(h); turn = fresh = null; items = []; while ($('log').children.length > 80) $('log').firstChild.remove(); bottom(); }
 /** 가릴 수 있는 글 */
@@ -62,16 +66,22 @@ let last = null; // 마지막 답의 첫 글
 window.__malloFront = () => { if (waiting && speaker.reader) setTimeout(() => focusOn(last, true), 700); };
 
 const STATE = { listening: '듣고 있어요', waiting: '대답을 기다려요', working: '일하고 있어요' };
+let sounding = false, quiet = 0, onNow = false; // 말로 목소리가 나는 동안에는 언제나 멈추기 버튼이 있다
+function showNow() {
+  const on = onNow || sounding; if (!on && $('now').contains(document.activeElement)) $('talk').focus({ preventScroll: true });
+  if (!onNow && sounding) $('state').textContent = '말하고 있어요'; const was = $('now').hidden; $('now').hidden = !on; if (on && was) bottom();
+}
 const announce = (t) => { const a = $('announce'); a.textContent = ''; setTimeout(() => { a.textContent = t; setTimeout(() => { if (a.textContent === t) a.textContent = ''; }, 4000); }, 60); };
 app.on((e) => {
   if (e.type === 'user' && !(QUIET.test(e.text.trim()))) { mine(e.text); $('hints').replaceChildren(); $('acts').hidden = true; if (!app.pending) { trouble = false; lastAsk = e.text; } }
   if (e.type === 'user') { lead = null; $('retry').hidden = true; }
   if (e.type === 'state') {
-    root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; const on = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
-    if (!on && $('now').contains(document.activeElement)) $('talk').focus({ preventScroll: true }); $('now').hidden = !on; if (on) bottom();
+    root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; onNow = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
+    showNow();
     if (e.state === 'idle' && !app.pending) { choose([]); status(); }
   }
   if (e.type === 'trouble') trouble = true;
+  if (e.type === 'voice') { clearTimeout(quiet); if (e.on) { sounding = true; showNow(); } else quiet = setTimeout(() => { sounding = false; showNow(); }, 500); }
   if (e.type === 'say') {
     // 잇달아 나온 글은 화면 낭독기가 한 번에 읽도록 한 문단으로 잇는다
     if (speaker.reader && fresh?.isConnected) fresh.append(`\n${e.text}`); else { fresh = line(e.text, turn ? '' : 'lead'); if (app.pending) fresh.className = 'lead'; }
@@ -89,6 +99,7 @@ app.on((e) => {
   if (e.type === 'announce') announce(e.text);
   if (e.type === 'ask') choose(e.choices);
   if (e.type === 'camera') { choose([]); if (e.on) { const c = $('choices'); c.hidden = false; c.replaceChildren(press('사진 찍기', () => platform.camera.open(true)), press('저장된 사진 고르기', () => platform.camera.open(false)), press('그만두기', () => app.stop())); $('acts').hidden = true; bottom(); } }
+  if (e.type === 'link') { const c = $('choices'); c.hidden = false; c.replaceChildren(press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
   if (e.type === 'ready') status();
   if (e.type === 'settings') fill();
   if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; go('settings'); }
@@ -175,5 +186,12 @@ $('s-about').onchange = (e) => app.setAbout(e.target.value);
 
 await look();
 const ring = platform.ready?.(); await platform.gate?.();
-await Promise.race([app.start().then(async () => { const a = await ring; if (a) await (platform.lite ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
+/** 화면 낭독기로 듣기를 잘못 누르시면 아무 소리도 나지 않는다. 되돌리는 버튼을 맨 앞에 둔다 */
+function oops() {
+  const b = press('소리가 안 나면 누르세요. 말로 목소리로 듣기', async () => { b.remove(); $('talk').focus({ preventScroll: true }); await app.setVoice('mallo'); speaker.say('네, 이제 제 목소리로 읽을게요. 말하기 버튼을 누르고 말씀하세요.'); });
+  b.id = 'oops'; $('log').before(b); const off = app.on((e) => { if (e.type === 'settings' && !speaker.reader) { b.remove(); off(); } });
+}
+addEventListener('mallo-mute', () => { const p = el('p', '이 브라우저에서는 말로 목소리가 나오지 않아요. 크롬이나 사파리에서 열거나, 설정에서 “화면 낭독기로 읽기”를 고르세요.', 'mute'); p.setAttribute('role', 'alert'); $('log').before(p); });
+if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); if (speaker.reader) oops(); } }); });
+await Promise.race([app.start({ quiet: !!(platform.lite && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();

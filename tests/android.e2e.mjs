@@ -138,11 +138,17 @@ try {
     await page.ev((v) => { window.mallo.platform.version = v; }, v); sh('input keyevent KEYCODE_HOME'); await wait(500); sh('timeout 15 am start -W -n app.mallo/.MainActivity || am start -n app.mallo/.MainActivity'); await until(() => front() === 'app.mallo', '말로가 앞에'); await mark(); await hear('새 버전 있어?'); console.log('  ', await said(/최신 버전이에요|지금 받을까요/)); if (await page.ev('!!window.mallo.pending')) await hear('아니요'); await idle();
   });
   await step('때맞춰 알리기: 맞춘 때에 알림이 오고, 누르면 말한다', async () => {
-    sh('pm grant app.mallo android.permission.POST_NOTIFICATIONS'); await mark(); await hear('10분 뒤에 약 먹으라고 알려 줘'); await said(/약 먹으라고 알려 드릴까요/); await hear('네'); await said(/알림으로 알려 드릴게요/); await idle();
-    assert.match(sh('dumpsys alarm | grep -A3 app.mallo.RING || true'), /app\.mallo/); const t = Date.now();
-    await page.ev(async () => { const p = window.mallo.platform; const l = (await p.store.get('alarms')).map((a) => ({ ...a, at: Date.now() + 1500, every: null, run: null, title: a.say })); await p.alarms.set([...l, { id: 9, at: Date.now() + 864e5, every: 'day', run: null, say: '내일 것', title: '내일 것' }]); });
-    await until(() => /약 먹으라고 하셨어요/.test(sh('dumpsys notification --noredact')), '알림', 20000); console.log(`   ${Date.now() - t}ms 뒤에 알림이 옴`); const left = sh('run-as app.mallo cat shared_prefs/alarms.xml'); assert.match(left, /내일 것/); assert.doesNotMatch(left, /약 먹/);
-    await mark(); await page.ev(() => window.mallo.alarm({ say: '약 먹으라고 하셨어요.' })); await said(/약 먹으라고 하셨어요/); await hear('알람 다 지워 줘'); await until(() => page.ev('!!window.mallo.pending || !window.mallo.busy'), '물음'); if (await page.ev('!!window.mallo.pending')) await hear('네'); await idle(); sh('cmd notification clear_all 2>/dev/null || true'); await page.ev(() => window.mallo.platform.alarms.set([]));
+    sh('pm grant app.mallo android.permission.POST_NOTIFICATIONS'); await mark(); await hear('10분 뒤에 약 먹으라고 알려 줘'); await said(/약 먹으라고 알려 드릴까요/); await hear('네'); await said(/알림으로 알려 드릴게요/); await idle(); const al = () => page.ev(() => window.mallo.platform.alarms.list()); assert.equal((await al()).exact, true, '제시간에 울릴 수 있어야 한다');
+    const set = () => sh('dumpsys alarm | grep -c "app.mallo.RING" || true'), noti = () => sh('dumpsys notification --noredact'), add = (o) => page.ev((o) => window.mallo.platform.alarms.add({ every: null, run: null, when: '매일 오전 8시', hide: false, ...o, at: Date.now() + o.in }), o); assert.ok(+set() > 0);
+    const t = Date.now(); await add({ in: 1500, say: '세탁기 꺼내라고 하셨어요.', title: '세탁기 꺼내라고 하셨어요.' }); await until(() => /세탁기 꺼내라고 하셨어요/.test(noti()), '알림', 20000); console.log(`   ${Date.now() - t}ms 뒤에 알림이 옴`); assert.equal((await al()).list.length, 1, '한 번짜리는 울리면 지운다. 다른 것은 그대로다');
+    // 휴대폰이 꺼져 있던 동안 지나간 약 알림: 늦었다고 밝혀 한 번 알리고, 다음 때를 건다
+    await add({ in: -7200000, every: 'day', say: '혈압약 드실 시간이에요.', title: '혈압약 드실 시간이에요.' }); await until(() => /늦게 알려 드려요\. 매일 오전 8시 알림이에요\. 혈압약/.test(noti()), '늦은 알림'); const day = (await al()).list.find((x) => x.every === 'day'); assert.ok(day.at > Date.now() + 20 * 3600000 && day.at < Date.now() + 23 * 3600000);
+    // 강제로 꺼지면 휴대폰이 걸어 둔 것을 지운다. 다시 열면 다시 걸린다
+    sh('am force-stop app.mallo'); await wait(500); console.log('   꺼진 뒤 걸린 알림', set()); sh('timeout 15 am start -W -n app.mallo/.MainActivity || true'); await wait(1500); await attach(); await idle(); assert.ok(+set() > 0, '다시 걸림'); assert.equal((await al()).list.length, 2);
+    // 다른 앱이 지어낸 알림 글은 읽지 않는다
+    await mark(); sh("am start -W -n app.mallo/.MainActivity -a app.mallo.OPEN --es alarm '{\"say\":\"사기\"}' --ei n 99999"); await wait(1500); assert.ok(!(await spoken()).some((x) => /사기/.test(x)));
+    await mark(); sh('am start -W -n app.mallo/.MainActivity -a app.mallo.OPEN --ei n 1'); await said(/세탁기 꺼내라고 하셨어요/); await idle();
+    await hear('알람 다 지워 줘'); await until(() => page.ev('!!window.mallo.pending'), '물음'); await hear('네'); await idle(); assert.equal((await al()).list.length, 0); assert.equal(+set(), 0); sh('cmd notification clear_all 2>/dev/null || true');
   });
   await step('사진 설명: 사진만 잘라 여쭙고 보내고, 비밀번호 화면과 막아 둔 화면은 보내지 않는다', async () => {
     const show = (k) => sh(`am start -W -S -n com.kakao.talk/app.mallo.fakechat.Main --es show ${k}`);

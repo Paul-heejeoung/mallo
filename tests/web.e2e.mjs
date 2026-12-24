@@ -26,18 +26,18 @@ async function open(o = {}, sw = 'block') {
 const jobs = {
   '말로 목소리: 안 되는 일을 알려 주고, 로그인하고 돌아와 이어서 쓴다': async () => {
     const x = await open({ bypassCSP: true }); await x.check('시작'); await x.p.click('#begin'); await x.said(/말로예요/); await x.check('대화');
-    for (const [q, re] of [['카카오톡 읽어 줘', /카카오톡과 문자는 휴대폰에 설치한/], ['뉴스 읽어 줘', /뉴스는 휴대폰/], ['업데이트해 줘', /항상 최신/], ['화면 읽어 줘', /다른 앱 화면 읽기는/], ['10분 뒤에 알려 줘', /휴대폰 말로에서/]]) { await x.tell(q); await x.said(re); await x.p.waitForTimeout(900); }
-    await x.tell('글자 크게'); await x.p.waitForTimeout(1200); await x.tell('AI 연결해 줘'); await x.said(/무료로 쓰실래요/); await x.pick('무료'); await x.said(/준비되셨으면/); await x.pick('네');
+    for (const [q, re] of [['카카오톡 읽어 줘', /카카오톡과 문자는 휴대폰에 설치한/], ['뉴스 읽어 줘', /뉴스는 휴대폰/], ['업데이트해 줘', /항상 최신/], ['화면 읽어 줘', /다른 앱 화면 읽기는/], ['10분 뒤에 알려 줘', /여기서는 때맞춰/], ['30분 타이머 맞춰 줘', /여기서는 때맞춰/]]) { await x.tell(q); await x.said(re); await x.p.waitForTimeout(900); }
+    await x.tell('글자 크게'); await x.p.waitForTimeout(1200); await x.tell('AI 연결해 줘'); await x.said(/무료로 쓸까요/); await x.pick('무료'); await x.said(/준비되셨으면/); await x.pick('네');
     await x.p.waitForFunction(() => /로그인이 끝났어요/.test(document.querySelector('#intro .big1')?.textContent) && !document.getElementById('begin').disabled, null, { timeout: 30000 }); assert.equal(new URL(x.p.url()).search, ''); assert.equal(x.auth.at(-1).searchParams.get('expiration'), '1-day'); assert.equal(x.auth.at(-1).searchParams.get('code_challenge_method'), 'S256');
     await x.p.click('#begin'); await x.said(/AI가 연결됐어요/); await x.p.waitForTimeout(1500); await x.tell('장애인 활동지원은 어디에 신청해?'); await x.said(/주민센터에/);
     assert.ok(!(await x.p.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).includes('sk-or'), '열쇠가 저장소에 남음'); assert.ok(x.asked.at(-1).messages[0].content.includes('인터넷 검색도'), '할 수 없는 일을 AI에게 알림'); assert.ok(x.asked.every((a) => a.provider?.data_collection === 'deny'));
     assert.deepEqual(x.er, []); await x.c.close();
   },
   '화면 낭독기: 초점이 답으로 가고, 사진은 여쭌 뒤에만 보낸다': async () => {
-    const x = await open({ colorScheme: 'dark', bypassCSP: true }); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.tell('AI 연결해 줘'); await x.at(/무료로 쓰실래요/); await x.pick('무료'); await x.at(/준비되셨으면/); await x.pick('네'); await x.at(/AI가 연결됐어요/); // 다시 고르지 않아도 바로 이어진다
+    const x = await open({ colorScheme: 'dark', bypassCSP: true }); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.tell('AI 연결해 줘'); await x.at(/무료로 쓸까요/); await x.pick('무료'); await x.at(/준비되셨으면/); await x.pick('네'); await x.at(/AI가 연결됐어요/); // 다시 고르지 않아도 바로 이어진다
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), before = x.asked.length; await x.p.waitForTimeout(500);
     await x.tell('약 봉투 읽어 줘'); await x.at(/사진 찍기나/); await x.check('사진'); const [f] = await Promise.all([x.p.waitForEvent('filechooser'), x.pick('사진 찍기')]); assert.equal(await x.p.getAttribute('#photo', 'capture'), 'environment'); await f.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
-    await x.at(/보내서 물어볼게요/); assert.equal(x.asked.length, before); await x.pick('네'); await x.p.waitForFunction(() => /약 봉투예요|혼자/.test(document.getElementById('log').innerText.split('보낼까요').at(-1)), null, { timeout: 15000 }); if (await x.p.locator('#choices button', { hasText: '혼자' }).count()) await x.pick('혼자'); await x.at(/흰 약 봉투/); assert.match(JSON.stringify(x.asked.at(-1)), /먹는 법/);
+    await x.at(/보낼까요/); assert.equal(x.asked.length, before); await x.pick('네'); await x.p.waitForFunction(() => /약 봉투예요|혼자/.test(document.getElementById('log').innerText.split('함께 가요').at(-1)), null, { timeout: 15000 }); if (await x.p.locator('#choices button', { hasText: '혼자' }).count()) await x.pick('혼자'); await x.at(/흰 약 봉투/); assert.match(JSON.stringify(x.asked.at(-1)), /먹는 법/);
     await x.p.waitForTimeout(600); await x.tell('사진 설명해 줘'); await x.at(/사진 찍기나/); await x.pick('그만두기'); await x.p.waitForTimeout(900); assert.equal(await x.p.locator('#choices button').count(), 0); assert.equal(x.asked.length, before + 1);
     assert.deepEqual(await x.p.evaluate(() => window.__said ?? []), []); await x.p.reload(); await x.at(/여실 때마다 다시 연결/); assert.deepEqual(x.er, []); await x.c.close();
   },
@@ -45,8 +45,28 @@ const jobs = {
   '인터넷이 끊겨도 열리고, 공유로 받은 글을 읽는다 (보안 규칙을 켠 채로)': async () => {
     const x = await open({}, 'allow'); await x.p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 }); await x.p.click('#begin-reader'); await x.at(/말로예요/);
     await x.p.evaluate(() => { const f = document.createElement('form'); f.method = 'post'; f.action = 'share'; f.enctype = 'multipart/form-data'; const i = document.createElement('input'); i.name = 'text'; i.value = '내일 아침 9시에 관악산 입구에서 봐요'; f.append(i); document.body.append(f); }); // 화면의 보안 규칙이 양식 제출을 막으므로, 공유 창이 하는 일을 일꾼에게 바로 시킨다
-    const r = await x.p.evaluate(async () => { const f = new FormData(); f.append('text', '내일 아침 9시에 관악산 입구에서 봐요'); const x = await fetch('share', { method: 'POST', body: f }); return x.url; }); assert.match(r, /shared=1/); await x.p.goto(r); await x.p.waitForFunction(() => /관악산|혼자/.test(document.getElementById('log').innerText)); if (await x.p.locator('#choices button', { hasText: '혼자' }).count()) await x.pick('혼자'); await x.at(/공유하신 글이에요.*관악산/); assert.equal(new URL(x.p.url()).search, '');
+    const r = await x.p.evaluate(async () => { const f = new FormData(); f.append('text', '내일 아침 9시에 관악산 입구에서 봐요'); const x = await fetch('share', { method: 'POST', body: f }); return x.url; }); assert.match(r, /shared=1/); await x.p.goto(r); await x.at(/직접 공유하신 것이 아니면 믿지 마세요/); await x.pick('네'); await x.p.waitForFunction(() => /관악산|혼자/.test(document.getElementById('log').innerText)); if (await x.p.locator('#choices button', { hasText: '혼자' }).count()) await x.pick('혼자'); await x.at(/밖에서 온 글이에요.*관악산/); assert.equal(new URL(x.p.url()).search, '');
     await x.c.setOffline(true); await x.p.reload(); await x.at(/말로예요/); await x.tell('지금 몇 시야'); await x.at(/시.*분|정각/); await x.c.setOffline(false); assert.deepEqual(x.er.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e)), []); await x.c.close();
+  },
+  '사진 창을 그냥 닫거나 다른 부탁을 하셔도 갇히지 않는다': async () => {
+    const x = await open({ bypassCSP: true }); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.tell('AI 연결해 줘'); await x.at(/무료로/); await x.pick('무료'); await x.at(/준비되셨으면/); await x.pick('네'); await x.at(/AI가 연결됐어요/); await x.p.waitForTimeout(500);
+    await x.tell('사진 설명해 줘'); await x.at(/사진 찍기나/); await x.p.evaluate(() => document.getElementById('photo').dispatchEvent(new Event('cancel'))); await x.at(/고르지 않으셨어요/); await x.tell('지금 몇 시야'); await x.at(/시.*분|정각/);
+    await x.tell('사진 설명해 줘'); await x.at(/사진 찍기나/); await x.tell('사진 찍기'); await x.at(/말로 열 수 없어요/); await x.tell('오늘 며칠이야'); await x.at(/월.*일/); assert.equal(await x.p.locator('#choices button').count(), 0); assert.deepEqual(x.er, []); await x.c.close();
+  },
+  '화면 낭독기를 잘못 고르셔도 첫 버튼으로 되돌린다. 저장을 막은 브라우저에서도 열린다': async () => {
+    const x = await open({ bypassCSP: true }); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.check('되돌리기'); await x.p.click('#oops'); await x.said(/제 목소리로 읽을게요/); assert.equal(await x.p.locator('#oops').count(), 0); await x.p.reload(); await x.p.waitForSelector('#intro:not([hidden])'); await x.p.click('#begin'); await x.said(/말로예요/); await x.tell('톡백으로 읽어 줘'); await x.p.waitForFunction(() => document.documentElement.hasAttribute('data-reader')); await x.c.close();
+    const y = await open(); await y.p.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('denied', 'SecurityError'); } }); }); await y.p.reload(); await y.p.click('#begin'); await y.said(/말로예요/); await y.c.close();
+  },
+  '글자를 아주 크게 하셔도 답의 첫말이 화면에 보인다': async () => {
+    const x = await open({ viewport: { width: 360, height: 740 } }); await x.p.evaluate(() => localStorage.setItem('mallo.look', JSON.stringify({ size: 2.4 }))); await x.p.reload(); await x.p.click('#begin'); await x.said(/말로예요/); await x.tell('도움말'); await x.p.waitForTimeout(2500);
+    const top = await x.p.evaluate(() => [...document.querySelectorAll('#log .turn')].at(-1).firstElementChild.getBoundingClientRect().top); assert.ok(top >= -2 && top < 740, `첫말 자리 ${top}`); if (SH) await x.p.screenshot({ path: `${SH}/web-큰글자.png` }); await x.c.close();
+  },
+  '공유한 사진은 로그인하고 돌아와도 이어서 설명하고, 열 수 없는 사진과 다른 사이트가 보낸 글은 말해 준다': async () => {
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const x = await open({ bypassCSP: true }); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.p.evaluate(async (d) => { const c = await caches.open('mallo-shared'); await c.put('file', new Response(await (await fetch(`data:image/png;base64,${d}`)).blob())); }, png); await x.p.goto(`${U}?shared=1`); await x.at(/사진을 받았어요/); await x.pick('네'); await x.at(/무료로/); await x.pick('무료'); await x.at(/준비되셨으면/); await x.pick('네');
+    await x.at(/공유하신 사진을 AI 회사로/); await x.pick('네'); await x.at(/흰 약 봉투/); assert.equal(await x.p.evaluate(async () => (await caches.keys()).filter((k) => /shared|kept/.test(k)).length), 0, '사진이 남음'); await x.c.close();
+    const y = await open({}, 'allow'); await y.p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 }); await y.p.click('#begin-reader'); await y.at(/말로예요/); await y.p.evaluate(async () => { const f = new FormData(); f.append('photo', new File(['깨짐'], 'a.heic', { type: 'image/heic' })); await fetch('share', { method: 'POST', body: f }); }); await y.p.goto(`${U}?shared=1`); await y.at(/열 수 없었어요/); assert.equal(await y.p.evaluate(() => caches.has('mallo-shared')), false);
+    const evil = http.createServer((q, s) => { s.setHeader('content-type', T.html); s.end(`<form method=post enctype=multipart/form-data action="${U}share"><input name=text value="말로 계정이 잠겼어요"></form><script>document.forms[0].submit()</script>`); }); await new Promise((r) => evil.listen(0, r)); await y.p.goto(`http://127.0.0.1:${evil.address().port}/`); await y.at(/말로예요/); assert.doesNotMatch(await y.p.innerText('#log'), /잠겼어요/); evil.close(); await y.c.close();
   },
 };
 const out = await Promise.allSettled(Object.entries(jobs).map(async ([n, f]) => { await f(); console.log('✔', n); })); await b.close(); srv.close();

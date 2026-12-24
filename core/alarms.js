@@ -4,41 +4,82 @@ import { josa, clock } from './text.js';
 const NUM = { 한: 1, 하나: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10, 열한: 11, 열두: 12 };
 const SINO = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
 const sino = (t) => { if (/^\d+$/.test(t)) return Number(t); const m = t.match(/^(?:([일이삼사오육칠팔구])?(십))?([일이삼사오육칠팔구])?$/); return m && t ? (m[2] ? (SINO[m[1]] ?? 1) * 10 : 0) + (SINO[m[3]] ?? 0) : null; };
-const HOUR = '(\\d{1,2}|열한|열두|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)', MIN = '(\\d{1,2}|[일이삼사오육칠팔구십]{1,3})';
-const DAYS = '일월화수목금토', H = 3600000;
-const ASK = /(알려|말해|읽어|들려|깨워|얘기해|이야기해)\s?(줘|줘요|주세요|줄래|줄래요)[.!?]?$|(알람|알림)\s?(을|를|좀)?\s?(맞춰|해|설정해|울려)\s?(줘|줘요|주세요)?[.!?]?$/;
+const HOUR = '(\\d{1,2}|열한|열두|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)', MIN = '(\\d{1,2}|[일이삼사오육칠팔구십]{1,3})', PART = '(아침|새벽|오전|낮|점심|오후|저녁|밤)';
+const DAYS = '일월화수목금토', H = 3600000, DAY = 24 * H;
+// 말끝은 사람마다 다르다. 사투리와 짧은 말도 받는다
+const TAIL = '\\s?(줘|줘요|줘요이|줘라|주라|줘봐|주세요|주이소|주소|줄래|줄래요|줄\\s?수\\s?있어|줄\\s?수\\s?있어요|주면\\s?좋겠어|주면\\s?좋겠어요|주면\\s?돼|주시겠어요|도|다오|요)?[.!?]?$';
+const VERB = new RegExp(`(알려|말해|읽어|들려|깨워|얘기해|이야기해|챙겨)${TAIL}`), NOUN = new RegExp(`(알람|알림|타이머|모닝콜)\\s?(을|를|좀|도|로|하나)?\\s?(맞춰|해|설정해|울려|걸어|켜|예약해|부탁해)?${TAIL}`);
+const ASK = { test: (t) => VERB.test(t) || NOUN.test(t) }, bare = (t) => t.replace(NOUN, '').replace(VERB, '').trim();
+const REL = new RegExp(`(^|\\s)(지금부터\\s?|앞으로\\s?|한\\s)?(\\d{1,3}|[일이삼사오육칠팔구십]{1,3}|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열한|열두|열|반|하루|이틀|사흘|나흘)\\s?(초|분|시간|일)?(\\s?(반|\\d{1,2}분))?\\s?(뒤에|후에|있다가|이따가|있다|지나서|지나면|뒤|후)(?=\\s|$)\\s?`);
+const CLOCK = new RegExp(`(^|\\s)(?:${PART}(에는|에|마다)?\\s?)?${HOUR}\\s?시(?!\\s?간|\\s?즈|\\s?작|\\s?장)\\s?(?:(반)|${MIN}\\s?분)?\\s?(정각)?\\s?(쯤에|쯤|경에|에는|에|마다)?(?=[\\s가-힣,]|$)\\s?`);
+const MORE = new RegExp(`^(하고|와|과|이랑|랑|그리고|및|,)?\\s?${PART}?(에)?\\s?${HOUR}\\s?시(?!\\s?간)`);
+const tell = (say) => ({ do: 'tell', say });
 
-/** @returns {{at:number, every:null|'day'|'weekday'|'weekend'|number, run?:string, say?:string}|null} */
+/** @returns {{at:number, every:null|'day'|'weekday'|'weekend'|number, run?:string, say?:string, wake?:boolean}|{do:'tell', say:string}|null} */
 export function parse(text, now) {
-  let t = text.trim(); if (!ASK.test(t) || t.length > 90) return null;
-  let every = null, day = null, m;
-  const eat = (re) => { const x = t.match(re); if (x) t = t.slice(x[0].length).trim(); return x; };
-  if ((m = eat(/^(지금부터\s?)?(앞으로\s?)?(\d{1,3}|[일이삼사오육칠팔구십]{1,3}|한|두|세|네|다섯|여섯|반)\s?(분|시간)(\s?(반|\d{1,2}분))?\s?(뒤에|후에|있다가|이따가|뒤|후)\s?/))) {
-    const n = m[3] === '반' ? 0.5 : NUM[m[3]] ?? sino(m[3]); if (!n || m[3] === '반' && m[4] === '분') return null;
-    const ms = n * (m[4] === '분' ? 60000 : H) + (m[6] === '반' ? H / 2 : m[6] ? parseInt(m[6], 10) * 60000 : 0);
-    return ms > 0 && ms < 30 * 24 * H ? body(t, { at: now + ms, every: null }) : null;
+  let t = ` ${text.trim()}`.replace(/^(\s+(말로야|저기요?|있잖아요?|야|음+|어+|그|나|저|나한테|저한테|좀))+[,.]?\s+/, ' ').trim().replace(/(^|\s)낼(?=\s|$)/, '$1내일').replace(/내일\s?모레/, '모레');
+  if (t.length > 90 || /(앱|어플)\s?(을|를)?\s?(열어|켜)/.test(t)) return null;
+  // "알람 7시로 해 줘", "타이머 3분", "30분 타이머 맞춰 줘"
+  let m = t.match(/^(알람|알림|타이머|모닝콜)\s?(을|를|좀)?\s?(.*(?:시|분|시간|초|반))(으로|로|에|뒤에|후에|만)?\s?(맞춰|해|설정해|걸어|켜|재)?\s?(줘|줘요|주세요|주라|주이소)?[.!?]?$/);
+  if (m) t = `${m[3]}${/시(간)?$|초$|분$/.test(m[3]) && !/\d\s?시(\s|$|\s?(반|\d))|[가-힣]\s시(\s|$)/.test(m[3]) && !/시\s?\d|시\s?[일이삼사오육칠팔구십]/.test(m[3]) && (m[1] === '타이머' || /분$|시간$|초$/.test(m[3])) ? ' 뒤에' : '에'} 알람 맞춰 줘`;
+  else t = t.replace(/^(.*?)(\d{1,3}|[일이삼사오육칠팔구십]{1,3}|한|두|세|반)\s?(초|분|시간)\s?(짜리\s?)?타이머/, '$1$2$3 뒤에 알람');
+  t = t.replace(/(으라|라)\s?(캐라|캐\s?줘|해라|해\s?줘)[.!?]?$/, '$1고 알려 줘');
+  if (!ASK.test(t)) return null;
+  const said = /(라고|다고|자고|라꼬|캐라)(\s|$)/.test(bare(t)), wake = /깨워|모닝콜/.test(t), noun = NOUN.test(t) && !VERB.test(t), sure = said || wake || noun;
+  if (/한테|에게|께\s/.test(t) && !/^(나|저)(한테|에게)/.test(t)) return null; // 다른 분께 전하는 말이다
+
+  if (/(시간|분)\s?(마다|에\s?한\s?번|간격)/.test(t) && !/하루에\s?한\s?번/.test(t)) return tell('몇 시간마다 알려 드리는 것은 아직 못 해요. 매일 아침 8시에 약 먹으라고 알려 줘처럼, 시각을 하나씩 말씀해 주세요.');
+  if ((m = t.match(REL)) && (m[4] || /하루|이틀|사흘|나흘/.test(m[3]))) {
+    const u = m[4] ?? '일', n = { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4 }[m[3]] ?? (m[3] === '반' ? 0.5 : NUM[m[3]] ?? sino(m[3]));
+    if (n && !(m[3] === '반' && u !== '시간')) {
+      const ms = n * { 초: 1000, 분: 60000, 시간: H, 일: DAY }[u] + (m[6] === '반' ? { 분: 30000, 시간: H / 2 }[u] ?? 0 : m[6] ? parseInt(m[6], 10) * 60000 : 0);
+      return ms > 0 && ms < 30 * DAY ? body(t.slice(0, m.index), t.slice(m.index + m[0].length), { at: now + ms, every: null, wake }, true, sure) : null;
+    }
   }
-  if (eat(/^(매일|날마다|하루에\s?한\s?번)\s?/)) every = 'day'; else if (eat(/^평일(마다|에는|에)?\s?/)) every = 'weekday'; else if (eat(/^주말(마다|에는|에)?\s?/)) every = 'weekend';
-  else if ((m = eat(/^매주\s?([일월화수목금토])요일(마다|에는|에)?\s?/) ?? eat(/^([일월화수목금토])요일마다\s?/))) every = DAYS.indexOf(m[1]);
-  else if ((m = eat(/^(오늘|내일|모레)\s?/))) day = { 오늘: 0, 내일: 1, 모레: 2 }[m[1]];
-  else if ((m = eat(/^(이번\s?주\s?)?([일월화수목금토])요일(에)?\s?/))) day = (DAYS.indexOf(m[2]) - new Date(now).getDay() + 7) % 7;
-  const part = eat(/^(아침|새벽|오전|낮|점심|오후|저녁|밤)(에는|에|마다)?\s?/)?.[1];
-  if (part && every == null && day == null && /^(마다)/.test(text.slice(part.length))) every = 'day';
-  if (!(m = eat(new RegExp(`^${HOUR}\\s?시\\s?(?:(반)|${MIN}\\s?분)?\\s?(정각)?\\s?(에는|에|마다|쯤에|쯤)?\\s?`)))) return null;
-  if (/^마다/.test(m[5] ?? '') && every == null && day == null) every = 'day';
-  let h = NUM[m[1]] ?? Number(m[1]); const mi = m[2] ? 30 : m[3] ? sino(m[3]) : 0; if (h > 24 || mi == null || mi > 59) return null;
+  if (!(m = t.match(CLOCK))) {
+    // 때를 말씀하셨는데 몇 시인지가 없다. 짐작하지 않고 여쭌다
+    if (/하루에?\s?(두|세|네|\d)\s?번|아침\s?점심\s?저녁/.test(t)) return tell('알림은 한 번에 하나씩 맞출 수 있어요. 매일 아침 8시에 약 먹으라고 알려 줘처럼, 시각을 하나씩 말씀해 주세요.');
+    return sure && new RegExp(`(^|\\s)(${PART.slice(1, -1)}|이따가?|조금\\s?있다가?|좀\\s?있다가?|나중에|내일|모레|매일)(에|마다)?(\\s|$)`).test(t) ? tell('몇 시에 알려 드릴까요? 아침 8시에 약 먹으라고 알려 줘처럼, 시각을 넣어서 다시 말씀해 주세요.') : null;
+  }
+  let pre = t.slice(0, m.index).trim(), post = bare(t.slice(m.index + m[0].length)), every = null, day = null, x; const [, , part, tick, hh, half, min, , mark] = m, nd = new Date(now);
+  const eat = (re) => { const y = pre.match(re); if (y) pre = `${pre.slice(0, y.index)} ${pre.slice(y.index + y[0].length)}`.trim(); return y; };
+  if (/(^|\s)[일월화수목금토]{2,6}(\s|$)|요일(이랑|하고|과|,)\s?[일월화수목금토]요일/.test(pre) && !/(^|\s)(매일|오일|일일|수일|토일)(\s|$)/.test(pre)) return tell('요일은 한 번에 하나씩, 또는 평일이나 주말로 말씀해 주세요. 월요일마다 오후 2시에 알려 줘처럼요.');
+  if (eat(/(^|\s)(매일|날마다|하루에\s?한\s?번)(?=\s|$)/)) every = 'day'; else if (eat(/(^|\s)평일(마다|에는|에)?(?=\s|$)/)) every = 'weekday'; else if (eat(/(^|\s)주말(마다|에는|에)?(?=\s|$)/)) every = 'weekend';
+  else if ((x = eat(/(^|\s)매주\s?([일월화수목금토])요일(마다|에는|에)?(?=\s|$)/) ?? eat(/(^|\s)([일월화수목금토])요일마다(?=\s|$)/))) every = DAYS.indexOf(x[2]);
+  else if ((x = eat(/(^|\s)(오늘|내일|모레|글피)(?=\s|$)/))) day = { 오늘: 0, 내일: 1, 모레: 2, 글피: 3 }[x[2]];
+  else if ((x = eat(/(^|\s)(이번\s?주|다음\s?주|담\s?주)\s?([일월화수목금토])요일(에)?(?=\s|$)/))) { const w = (i) => (i + 6) % 7; day = w(DAYS.indexOf(x[3])) - w(nd.getDay()) + (/이번/.test(x[2]) ? 0 : 7); }
+  else if ((x = eat(/(^|\s)([일월화수목금토])요일(에)?(?=\s|$)/))) day = (DAYS.indexOf(x[2]) - nd.getDay() + 7) % 7;
+  else if ((x = eat(/(^|\s)(?:(\d{1,2})\s?월\s?)?(\d{1,2})\s?일(에|날)?(?=\s|$)/))) {
+    const go = new Date(nd.getFullYear(), x[2] ? x[2] - 1 : nd.getMonth(), +x[3]), today = new Date(nd).setHours(0, 0, 0, 0);
+    if (go.getDate() !== +x[3] || x[2] > 12) return null; if (go.getTime() < today) x[2] ? go.setFullYear(go.getFullYear() + 1) : go.setMonth(go.getMonth() + 1); day = Math.round((go.getTime() - today) / DAY);
+  }
+  const dated = !!x && !/오늘|내일|모레|글피/.test(x[0]); eat(/(^|\s)이따가?(?=\s|$)/);
+  if (every == null && day == null && (tick === '마다' || mark === '마다')) every = 'day';
+  let before = false; if (min && !mark && /^전(에)?(\s|$)/.test(post)) { before = true; post = post.replace(/^전(에)?\s?/, ''); } // 8시 10분 전
+  if (MORE.test(post)) return tell('알림은 한 번에 하나씩 맞출 수 있어요. 시각을 하나만 넣어서 다시 말씀해 주세요.');
+  if (/^(전|부터|까지|이후|이전|넘어서|사이)/.test(post)) return sure ? tell('언제 알려 드릴지 몇 시 몇 분으로 말씀해 주세요. 8시 10분에 약 먹으라고 알려 줘처럼요.') : null;
+  let h = NUM[hh] ?? Number(hh), mi = half ? 30 : min ? sino(min) : 0; if (h > 24 || mi == null || mi > 59) return null; if (before) mi = -mi;
   const late = /오후|저녁|밤|낮|점심/.test(part ?? ''), early = /아침|새벽|오전/.test(part ?? '');
   if (h === 24) h = 0;
   if (late && h < 12 && !(part === '밤' && h < 5) && !(/낮|점심/.test(part) && h >= 10)) h += 12; else if (early && h === 12) h = 0; else if (part === '밤' && h === 12) { h = 0; if (day != null) day += 1; }
-  const vague = !part && h >= 1 && h <= 12, at = (dd, hh) => { const d = new Date(now); d.setDate(d.getDate() + dd); d.setHours(hh, mi, 0, 0); return d.getTime(); };
-  if (vague) {
-    // 아침인지 저녁인지 안 하셨으면: 되풀이는 6시부터 11시까지를 오전으로, 한 번은 가장 먼저 오는 때로
-    if (h === 12) { /* 낮 12시 */ } else if (every != null || day > 0) h += h >= 6 ? 0 : 12; else if (at(0, h) <= now) h += 12;
+  const vague = !part && h >= 1 && h <= 12, at = (dd, hr) => { const g = new Date(now); g.setDate(g.getDate() + dd); g.setHours(hr, mi, 0, 0); return g.getTime(); };
+  if (vague && h < 12) {
+    // 아침인지 저녁인지 안 하셨으면: 되풀이와 다른 날은 6시부터 11시까지를 오전으로, 오늘은 가장 먼저 오는 때로. 깨워 달라는 말은 아침이다
+    if (every != null || day > 0 || wake && h >= 4) h += h >= (wake ? 4 : 6) ? 0 : 12; else if (at(0, h) <= now && !(dated && day === 0 && h >= 8)) h += 12;
   }
   let when;
-  if (every != null) when = next(at(0, h) , every, now);
-  else { when = at(day ?? 0, h); if (when <= now) { if (day === 0 && !/요일/.test(text)) return null; when += (day == null ? 1 : 7) * 24 * H; } }
-  return body(t, { at: when, every });
+  if (every != null) when = next(at(0, h), every, now);
+  else { when = at(day ?? 0, h); if (when <= now) { if (day != null && !(dated && /요일/.test(x[0]))) return sure || !post || /^약/.test(post) ? tell('그 시각은 이미 지났어요. 언제 알려 드릴지 다시 말씀해 주세요.') : null; when = at((day ?? 0) + (day == null ? 1 : 7), h); if (when <= now) return null; } }
+  return body(pre, post, { at: when, every, wake }, !!mark, sure);
+}
+/** 때맞춰 알려 달라는 말 같은데 알아듣지 못한 것 */
+export const about = (t) => /알람|타이머|모닝콜|깨워\s?(줘|주|달)|(분|시간|있다가?|이따가?)\s?(뒤|후)?에?\s.{0,20}알려/.test(t) && !/(앱|어플|톡백|소리|진동)/.test(t);
+/** AI가 알아들은 때. 'YYYY-MM-DD HH:mm' */
+export function made({ time, every = 'once', what: w = '' }, now) {
+  const m = String(time).match(/^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{2})/); if (!m) return null;
+  const at = new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime(), e = every === 'once' || every == null ? null : /^[0-6]$/.test(every) ? Number(every) : ['day', 'weekday', 'weekend'].includes(every) ? every : undefined;
+  if (e === undefined || !at || e == null && (at <= now || at > now + 400 * DAY)) return null;
+  const s = String(w).trim().slice(0, 80); return { at: e == null ? at : next(at, e, now), every: e, ...phrase(s, /일어나|깨/.test(s)) };
 }
 /** 되풀이하는 것의 다음 때 */
 export function next(at, every, now) {
@@ -46,16 +87,27 @@ export function next(at, every, now) {
   for (let i = 0; i < 400 && (d.getTime() <= now || !ok(d.getDay())); i++) d.setDate(d.getDate() + 1);
   return d.getTime();
 }
-function body(t, o) {
-  if (/^(출발|도착|시작|끝나|열리|여는|하는|있는|가는|오는|떠나|기차|버스|비행기|표)/.test(t) && !/라고|다고/.test(t)) return null; // "8시에 하는 방송 알려 줘"는 찾아 달라는 말이다
-  const wake = /깨워/.test(t), s = t.replace(ASK, '').replace(/\s?(좀|꼭|한번)\s?$/, '').replace(/\s?(을|를)$/, '').trim();
-  if (/^(오늘\s?|내일\s?)?([가-힣]{2,3}\s)?날씨$/.test(s)) return { ...o, run: /내일|오늘/.test(s) ? s : `오늘 ${s}` };
-  if (/^(오늘\s?)?(주요\s?)?뉴스$/.test(s)) return { ...o, run: '뉴스 읽어 줘' };
-  if (/^(오늘\s?|내일\s?)?일정$/.test(s)) return { ...o, run: `${/내일/.test(s) ? '내일' : '오늘'} 일정 알려 줘` };
-  if (/^(온\s?|새\s?|안\s?읽은\s?)?(카톡|카카오톡|문자|메시지)(\s?온\s?것)?$/.test(s)) return { ...o, run: '카카오톡 읽어 줘' };
-  if (wake) return { ...o, say: '일어나실 시간이에요.' };
-  if (!s) return { ...o, say: '' };
-  return { ...o, say: /(라고|다고|자고)$/.test(s) ? `${s} 하셨어요.` : `${s}${/[.!?]$/.test(s) ? '' : '.'}` };
+/** 무엇을 알려 드릴지. pre: 때보다 앞에 하신 말, post: 뒤에 하신 말 */
+function body(pre, post, { wake, ...o }, marked, sure) {
+  const rest = bare(post).replace(/\s?(좀|꼭|한번)\s?$/, '').replace(/^(나|저)(한테|에게)?\s/, '').trim(), p = pre.trim();
+  if (o.every != null && /(비|눈|우산).{0,6}(는지|을지|나|냐고|까)$|(춥|덥).{0,3}(지|나|냐고)$/.test(rest)) return { ...o, run: '오늘 날씨' };
+  if (/(^|\s)(출발|도착|시작|끝나|열리|여는|하는|있는|가는|오는|떠나|기차|버스|비행기|표|거|것|꺼|차)/.test(rest) && !sure) return null; // "8시에 하는 방송 알려 줘"는 찾아 달라는 말이다
+  if (/(는지|은지|을지|냐고|은가|는가|나|까)$/.test(rest) && !/니까$/.test(rest)) return null; // 묻는 말이다
+  let s = [p, rest].filter(Boolean).join(' ').replace(/\s?(을|를|은|는)$/, '').trim();
+  const r = phrase(s, wake);
+  if (!r.run && !sure && !(marked && !p) && s && !/약$|먹|드실|되니까$/.test(s) && !(p && !rest)) return null;
+  return { ...o, ...r };
+}
+function phrase(s, wake) {
+  s = s.replace(/(어야|아야|해야|야)\s?(되|하|돼|된)(니까|서|거든|는데|다고)$/, '$1 한다고').replace(/라\s?캐라$|라꼬$/, '라고').replace(/먹게$/, '먹으라고').replace(/(가|하|나가|사|챙기)게$/, '$1라고').replace(/(먹을|드실)\s?시간(이라고)?$/, '');
+  if (/^(오늘\s?|내일\s?)?([가-힣]{2,3}\s)?날씨$/.test(s)) return { run: /내일|오늘/.test(s) ? s : `오늘 ${s}` };
+  if (/^(오늘\s?)?(주요\s?)?뉴스$/.test(s)) return { run: '뉴스 읽어 줘' };
+  if (/^(오늘\s?|내일\s?)?일정$/.test(s)) return { run: `${/내일/.test(s) ? '내일' : '오늘'} 일정 알려 줘` };
+  if (/^(온\s?|새\s?|안\s?읽은\s?)?(카톡|카카오톡|문자|메시지)(\s?온\s?것)?$/.test(s)) return { run: '카카오톡 읽어 줘' };
+  if (wake) return { say: '일어나실 시간이에요.', wake: true };
+  s = s.trim(); if (!s) return { say: '' };
+  if (/(^|\s|[가-힣])약$/.test(s) && !/예약|계약|절약|요약$/.test(s)) return { say: `${s} 드실 시간이에요.` };
+  return { say: /(라고|다고|자고)$/.test(s) ? `${s} 하셨어요.` : /[.!?]$/.test(s) ? s : /(요|다|야|까|지|자|줘)$/.test(s) ? `${s}.` : `${s} 알림이에요.` };
 }
 export function when(a, now) {
   const d = new Date(a.at), n = new Date(now), c = clock(d.getHours(), d.getMinutes()).replace(/^오전 12시/, '밤 12시').replace(/^오후 12시/, '낮 12시');
@@ -63,11 +115,24 @@ export function when(a, now) {
   const diff = Math.round((new Date(d).setHours(0, 0, 0, 0) - n.setHours(0, 0, 0, 0)) / 864e5);
   return `${['오늘', '내일', '모레'][diff] ?? `${d.getMonth() + 1}월 ${d.getDate()}일`} ${c}`;
 }
-export const what = (a) => (a.run ? a.run.replace(/\s?(읽어|알려)\s?줘$/, '') : a.say.replace(/\s?하셨어요\.$/, '').replace(/\.$/, '') || '알림');
+export const what = (a) => (a.wake || /^일어나실 시간/.test(a.say) ? '일어나시라고' : a.run ? a.run.replace(/\s?(읽어|알려)\s?줘$/, '') : a.say.replace(/\s?하셨어요\.$/, '').replace(/ 드실 시간이에요\.$/, ' 드시라고').replace(/ 알림이에요\.$/, '').replace(/\.$/, '') || '알림');
+export const label = (a, now) => `${when(a, now)}에${a.run ? ` ${josa(what(a), '을/를')}` : !a.say ? '' : ` ${/(라고|다고|자고)$/.test(what(a)) ? what(a) : josa(what(a), '이라고/라고')}`}`;
 /** 맞춰 둔 것 듣기, 지우기 */
 export function wants(t) {
-  if (/^(내가\s?)?(맞춰\s?(둔|놓은)|예약(한|해\s?둔)|설정한)\s?(알람|알림|것|거)?\s?(을|를|은|이|들)?\s?(다\s?|모두\s?)?(뭐|무엇|알려|말해|읽어|있어|보여|목록)/.test(t) || /^알람\s?(목록|뭐|있어|알려)/.test(t)) return { do: 'list' };
-  const m = t.match(/^(.{0,40}?)\s?(맞춰\s?(?:둔|놓은)\s?)?(알람|알림|예약)\s?(을|를|은)?\s?(다\s?|모두\s?|전부\s?)?(지워|없애|취소해|꺼|삭제해|그만\s?해)\s?(줘|줘요|주세요)?[.!?]?$/);
-  return m && (m[2] || m[3] === '알람' || m[1]) ? { do: 'drop', all: !!m[5], text: m[1].trim() } : null;
+  const lock = t.match(/^(휴대폰이\s?|화면이\s?)?잠겨\s?(있어도|있을\s?때도?|있으면)\s?알림\s?(내용)?\s?(은|을|도|까지)?\s?(다\s?)?(읽지|읽어|말해|말하지)\s?(줘|주세요|마|말아\s?줘)?/); if (lock) return { do: 'loud', on: !/지$/.test(lock[6]) };
+  if (/^((내가|내|제|지금|오늘|내일)\s?)?((맞춰\s?(둔|놓은)|맞춘|예약(한|해\s?둔)|설정한|걸어\s?둔)\s?(알람|알림|것|거)?|알람)\s?(을|를|은|는|이|들|에)?\s?(다\s?|모두\s?)?(목록|뭐|무엇|몇\s?시|몇\s?개|언제|있어|있나|알려|말해|읽어|확인|보여)/.test(t)) return { do: 'list' };
+  const m = t.match(/^(.{0,40}?)\s?(맞춰\s?(?:둔|놓은)\s?|맞춘\s?|설정한\s?)?(알람|알림\s?예약|알림|타이머|예약|시\s?거|시\s?것|분\s?거)\s?(을|를|은)?\s?(다\s?|모두\s?|전부\s?)?(지워|없애|취소해|취소|꺼|끄기|해제해|해제|삭제해|삭제|그만\s?해|그만)\s?(줘|줘요|주세요|주라|주이소|줄래)?[.!?]?$/);
+  if (!m || m[3] === '예약' && !m[2]) return null; // "기차 예약 취소해 줘"는 다른 일이다
+  const text = `${m[1]}${/^(시|분)/.test(m[3]) ? m[3][0] : ''}`.trim();
+  return { do: 'drop', all: !!m[5] && !text || /^(모든|전체|전부|다)$/.test(text), text, maybe: /업데이트|새\s?버전|새\s?판|카톡|카카오|문자|메시지|톡백|유튜브|인스타|쇼핑|광고|푸시|전화|\s?앱|방\s?$/.test(text) }; // 다른 앱의 알림일 수도 있다
 }
-export const label = (a, now) => `${when(a, now)}에 ${a.run ? josa(what(a), '을/를') : /(라고|다고|자고)$/.test(what(a)) ? what(a) : `${what(a)},`}`;
+/** 지우라고 하신 것이 어느 알림인지. 때는 숫자로 견준다: "아침 8시"와 "오전 8시"는 같다 */
+export function hits(l, r, now) {
+  if (r.all || !r.text) return l;
+  const m = r.text.match(CLOCK), rest = (m ? r.text.replace(CLOCK, ' ') : r.text).replace(/(^|\s)(매일|평일|주말|내일|오늘)(에|마다)?(?=\s|$)/g, ' ').replace(/\s|맞춰둔/g, '');
+  return l.filter((a) => {
+    const d = new Date(a.at), h = m ? NUM[m[4]] ?? Number(m[4]) : 0, mi = m ? m[5] ? 30 : m[6] ? sino(m[6]) : null : 0;
+    if (m && (d.getHours() % 12 !== h % 12 || mi != null && d.getMinutes() !== mi || m[2] && /오후|저녁|밤|낮|점심/.test(m[2]) !== d.getHours() >= 12)) return false;
+    return !rest || `${when(a, now)} ${what(a)} ${a.say ?? ''}`.replace(/\s/g, '').includes(rest);
+  });
+}

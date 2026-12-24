@@ -71,27 +71,27 @@ async function byLogin(c) {
   const { platform, say, ask } = c;
   const last = platform.leave && (await platform.store.get('ai'))?.tier;
   let tier = last && await ask(`지난번처럼 ${last === 'free' ? '무료' : '유료'} AI로 다시 연결할까요? 네, 아니요로 말씀해 주세요.`, { want: { yes: last, no: null, free_way: 'free', paid_way: 'normal' }, hint: '네, 아니요' });
-  tier ||= await ask('무료로 쓰실래요, 아니면 요금을 조금 내고 더 똑똑한 AI를 쓰실래요? 무료, 또는 유료라고 말씀해 주세요.', { want: { free_way: 'free', paid_way: 'normal', yes: 'free', no: 'quit' }, hint: '무료, 유료' });
+  tier ||= await ask('AI를 무료로 쓸까요, 유료로 쓸까요? 유료가 더 똑똑해요. 무료, 또는 유료라고 말씀해 주세요.', { want: { free_way: 'free', paid_way: 'normal', yes: 'free', no: 'quit' }, hint: '무료, 유료' });
   if (tier === 'quit') { await say('네, 연결하지 않을게요. 나중에 AI 연결해 줘라고 하시면 돼요.'); return null; }
-  if (platform.leave) await say(`오픈라우터에 로그인할게요. 여러 회사의 AI를 한 계정으로 쓰는 서비스예요. 영어 화면이 나오면 컨티뉴 위드 구글을, 마지막에 오소라이즈를 누르세요. 끝나면 이 화면으로 돌아와요. 연결은 말로를 닫으면 끊어지고, 길어도 하루면 끊어져요.${tier === 'normal' ? ' 쓸 수 있는 금액은 1달러까지로 정해 둘게요. 충전은 오픈라우터에서 직접 하셔야 해요.' : ''}`);
+  if (platform.leave) await say(`오픈라우터라는 곳에 로그인할게요. 영어 화면이에요. 컨티뉴 위드 구글을 누르고, 마지막에 오소라이즈를 누르세요. 끝나면 여기로 돌아와요.${tier === 'normal' ? ' 쓸 수 있는 금액은 모두 1달러까지로 적어 둘게요. 충전은 오픈라우터에서 직접 하셔야 해요.' : ''}`);
   else await say('오픈라우터에 로그인할게요. 여러 회사의 AI를 한 계정으로 쓸 수 있는 서비스예요.');
   if (!platform.leave) await say(platform.guide
     ? '영어 화면이 나오지만, 제가 한국어로 알려 드리고 눌러 드릴게요. 비밀번호만 직접 입력해 주세요.'
     : '영어 화면이 나와요. 컨티뉴 위드 구글 버튼을 누르고 구글 계정으로 로그인하세요. 마지막에 오소라이즈 버튼을 누르시면 끝나요.');
-  if (tier === 'normal' && !platform.leave) await say('한 달 사용 한도는 5달러로 정해 둘게요. 충전은 오픈라우터에서 직접 하셔야 해요.');
+  if (tier === 'normal' && !platform.leave) await say('이 연결로 쓸 수 있는 금액은 모두 5달러까지로 적어 둘게요. 로그인 화면에서 바꾸실 수 있어요. 충전은 오픈라우터에서 직접 하셔야 해요.');
   if (await ask('준비되셨으면 네라고 말씀해 주세요.', { want: { yes: 'go', login_way: 'go', no: 'quit' }, hint: '네, 아니요', strict: true }) === 'quit') return null;
 
   const verifier = random(48), state = random(16);
   if (platform.leave) { // 새 창을 띄우지 않고 이 화면에서 로그인하러 갔다 온다
     const q = new URLSearchParams({ callback_url: platform.callback, code_challenge: await challenge(verifier), code_challenge_method: 'S256', key_label: 'Mallo web', expiration: '1-day', state });
-    if (tier === 'normal') q.set('limit', '1');
+    q.set('limit', '1'); // 무료로 시작해도 붙인다. 나중에 유료로 바꾸시면 이 한도가 지켜 준다
     platform.leave(`https://openrouter.ai/auth?${q}`, { verifier, state, tier }); return null;
   }
   let back;
   try {
     back = await platform.oauth(async (redirect) => {
       const q = new URLSearchParams({ callback_url: redirect, code_challenge: await challenge(verifier), code_challenge_method: 'S256', key_label: 'Mallo', state });
-      if (tier === 'normal') q.set('limit', '5');
+      q.set('limit', '5');
       return `https://openrouter.ai/auth?${q}`;
     }, 'openrouter');
   } catch { back = null; }
@@ -109,7 +109,7 @@ export async function finishLogin(c, { code, verifier, tier }) {
   let key = null; try { key = JSON.parse(r.text).key; } catch { /* 아래에서 처리 */ }
   if (!key) { await say('로그인은 됐는데 연결하지 못했어요. 다시 시도하시려면 AI 연결해 줘라고 말씀해 주세요.'); return null; }
   const ai = new Ai({ platform, provider: 'openrouter', key, tier });
-  await saveAi(platform, { provider: 'openrouter', tier, key });
+  await saveAi(platform, { provider: 'openrouter', tier, key, capped: true });
   // 열쇠를 받은 것과 진짜 대답하는 것은 다르다. 한 번 말을 걸어 보고 되면 됐다고 한다.
   await say('로그인됐어요. AI가 잘 응답하는지 확인해 볼게요.');
   const hi = () => ai.chat([{ role: 'user', content: '네 라고만 답해' }]);
@@ -117,7 +117,7 @@ export async function finishLogin(c, { code, verifier, tier }) {
     try { await hi(); } catch (e) {
       if (e.code !== 'nofree') throw e;
       if (await ask('지금 쓸 수 있는 무료 AI는 대화 내용을 AI 학습에 쓸 수 있어요. 그래도 괜찮으세요? 네, 아니요로 말씀해 주세요.', { want: { yes: true, no: false }, hint: '네, 아니요' }) !== true) { await say('네, 그러면 무료로는 아직 쓸 수 없어요. 유료로 바꿔 줘라고 하시면 대화를 학습에 쓰지 않는 AI를 쓰실 수 있어요.'); return ai; }
-      ai.allowLearning = true; await saveAi(platform, { provider: 'openrouter', tier, allowLearning: true });
+      ai.allowLearning = true; await saveAi(platform, { provider: 'openrouter', tier, allowLearning: true, capped: true });
       await hi();
     }
   } catch (e) {
@@ -125,7 +125,7 @@ export async function finishLogin(c, { code, verifier, tier }) {
     await say(e.code === 'nofree' ? '연결은 됐는데, 오픈라우터 설정에서 무료 AI가 꺼져 있어요. 다음에 AI를 쓰실 때 설정을 여는 것부터 도와드릴게요.' : e.code === 'money' ? '연결은 됐는데, 오픈라우터에 충전된 금액이 없어요. 충전하시거나, 무료로 바꿔 줘라고 말씀해 주세요.' : `연결은 됐는데 아직 응답이 없어요. ${e.spoken ?? ''}`);
     return ai;
   }
-  await say(platform.lite ? '다 됐어요. AI가 연결됐어요. 약 봉투 읽어 줘나 사진 설명해 줘라고 하시거나, 궁금한 것을 물어보세요.' : '다 됐어요. AI가 연결됐어요. 이제 내일 부산 가는 기차 찾아 줘처럼 말씀해 보세요.', true);
+  await say(platform.lite ? '다 됐어요. AI가 연결됐어요. 약 봉투 읽어 줘나 사진 설명해 줘라고 하시거나, 궁금한 것을 물어보세요. 말로를 닫으면 연결이 끊어지고, 길어도 하루까지예요.' : '다 됐어요. AI가 연결됐어요. 이제 내일 부산 가는 기차 찾아 줘처럼 말씀해 보세요.', true);
   return ai;
 }
 

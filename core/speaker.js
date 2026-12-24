@@ -178,11 +178,13 @@ export class Speaker {
   }
 
   async #voice(text) {
-    const my = ++this.seq;
-    for (const part of chunks(text)) {
-      if (my !== this.seq) return 'stopped';
-      await this.platform.tts.speak(part, { rate: this.rate, volume: this.volume, voice: this.tone });
-    }
+    const my = ++this.seq; this.emit({ type: 'voice', on: true });
+    try {
+      for (const part of chunks(text)) {
+        if (my !== this.seq) return 'stopped';
+        await this.platform.tts.speak(part, { rate: this.rate, volume: this.volume, voice: this.tone });
+      }
+    } finally { if (my === this.seq) this.emit({ type: 'voice', on: false }); }
     return my === this.seq ? 'done' : 'stopped';
   }
 }

@@ -1,5 +1,5 @@
 // 큰일을 맡아 여러 단계를 거쳐 끝내는 일꾼.
-import { Vault } from './privacy.js';
+import { Vault, kindAfter } from './privacy.js';
 import { checkTap, checkType, checkSubmit, checkService } from './guard.js';
 import { josa } from './text.js';
 import { SECRET_APP } from './photo.js';
@@ -7,7 +7,6 @@ import { safe, same } from './recipes.js';
 
 const MAX_STEPS = 40, KEEP = 900000; // 멈춘 일은 15분까지 이어 할 수 있다
 const ABOUT = '예매, 주문, 보내기, 삭제처럼 되돌리기 어려운 버튼일 때만: 누르면 무엇이 되는지 화면에서 확인한 내용 한 문장. 예: 내일 아침 7시 10분 부산행 기차 한 장을 예매해요';
-const MOVES = /_(tap|type|scroll|back|open|point|search|see)$/;
 const fn = (name, description, properties = {}, required = []) => ({
   type: 'function',
   function: { name, description, parameters: { type: 'object', properties: { note: { type: 'string', description: '지금 하는 일을 사용자에게 들려줄 짧은 존댓말 한 문장. 예: 기차 시간표를 보고 있어요' }, ...properties }, required } },
@@ -51,6 +50,7 @@ export function toolsFor(platform, services) {
     fn('message_send', '카카오톡이나 문자로 답장하거나 보낸다. 사용자에게 자동으로 확인한다. 결과 문장을 돌려준다.', { who: S('받는 사람 이름. 카카오톡에 저장된 그대로'), text: S('보낼 말') }, ['who', 'text']),
   );
   if (platform.eyes) t.push(fn('camera_read', '사용자 앞의 종이, 약 봉투, 우편물의 글자를 카메라로 읽는다. 방금(10분 안) 읽은 것이 있으면 그것을 돌려준다.'));
+  if (platform.alarms) t.push(fn('alarm_set', '정한 때에 알림이 오게 맞춘다. 사용자에게 자동으로 확인한다. 약 먹을 때, 깨워 달라는 말, 타이머에 쓴다. 때가 여럿이면 하나씩 여러 번 부른다. 결과를 받기 전에는 맞췄다고 말하지 않는다.', { time: S('처음 울릴 때. YYYY-MM-DD HH:mm'), every: { type: 'string', enum: ['once', 'day', 'weekday', 'weekend', '0', '1', '2', '3', '4', '5', '6'], description: '되풀이. 숫자는 요일, 0은 일요일' }, what: S('무엇을 하실 때인지. 예: 약 먹으라고, 세탁기 꺼내라고') }, ['time', 'what']));
   if (platform.calendar) t.push(
     fn('calendar_list', '휴대폰 달력의 일정을 본다.', { from: S('시작 날짜 YYYY-MM-DD'), to: S('끝 날짜 YYYY-MM-DD') }, ['from', 'to']),
     fn('calendar_add', '일정을 넣는다. 사용자에게 자동으로 확인한다.', { title: S('제목'), start: S('YYYY-MM-DDTHH:MM'), end: S('YYYY-MM-DDTHH:MM') }, ['title', 'start']),
@@ -69,13 +69,14 @@ export function systemPrompt(platform, now, about) {
 - 도구를 써서 직접 끝까지 한다. 방법을 설명하지 않는다. 모든 도구에 note를 넣는다.
 - 물어보기 전에 먼저 찾아본다. 빠진 것이 결과를 크게 바꿀 때만 ask_user로 한 번에 하나를 묻는다.
 - ${platform.phone ? '앱에서 할 일(코레일톡, ThinQ, 카카오톡, 배달)은 phone 도구로, 단순히 찾는 일은 web 도구로 한다. 앱이 없으면 웹으로 한다.' : platform.lite ? '여기서는 인터넷 검색도, 기기 조작도 못 한다. 아는 것으로 답하고 글을 써 준다. 오늘의 시세, 시간표, 영업시간처럼 바뀌는 것은 확인하지 못했다고 말하고, 전화번호나 물어볼 곳을 아는 만큼만 알려 준다.' : '웹에서 한다. 휴대폰 앱에서만 되는 일이면 그렇다고 말한다.'}
-${platform.phone ? `- 화면에 이름이 없거나 글이 거의 없으면 phone_see로 찍어서 읽는다. 켜짐과 꺼짐처럼 색이나 그림으로만 보이는 것은 phone_picture로 본다. 자리 숫자는 왼쪽 위가 0,0이고 오른쪽 아래가 100,100이다. 가까이 있는 글자끼리 한 묶음이다.
+${platform.phone ? `- 화면에 이름이 없거나 글이 거의 없으면 phone_see로 찍어서 읽는다. 켜짐이나 꺼짐이 글자로 보이면 그림을 보지 말고, 그 기기 이름의 글자를 눌러 본 뒤 바뀐 글자로 확인한다. 색이나 그림으로만 보이는 것은 phone_picture로 본다. 자리 숫자는 왼쪽 위가 0,0이고 오른쪽 아래가 100,100이다. 가까이 있는 글자끼리 한 묶음이다.
 - 켜고 끄거나 온도를 바꾼 뒤에는 화면을 다시 보고, 정말 바뀐 상태를 확인해서 말한다. 확인하지 못했으면 못 했다고 말한다.
 - 본인 인증(PASS, 은행, 지문, 비밀번호, 인증번호)은 그 화면까지 데려가고, 무엇을 해야 하는지 버튼 이름과 순서로 알려 준 뒤 handoff로 넘긴다. 그 화면의 비밀번호와 번호를 대신 넣지 않는다. 끝났다고 하면 화면을 다시 읽고 이어서 한다.
-` : ''}- 빨리 끝낸다. 화면을 다시 읽지 않아도 되는 일은 한 번에 여러 도구를 차례로 부른다. 예: 칸 두 개에 쓰고 조회 누르기. 누르거나 쓰면 새 화면이 돌아오니 phone_look을 또 부르지 않는다.
+` : ''}- 빨리 끝낸다. 화면을 다시 읽지 않아도 되는 일은 한 번에 여러 도구를 차례로 부른다. 예: 칸 두 개에 쓰고 조회 누르기. finish는 앞 행동의 결과를 본 다음에 따로 부른다. 누르거나 쓰면 새 화면이 돌아오니 phone_look을 또 부르지 않는다.
 - 조건에 맞는 것이 둘 이상이고 값이나 시간이 다르면 마음대로 고르지 말고, 무엇이 다른지 붙여 ask_user의 choices로 묻는다. 알아서 하라고 하면 골라서 한다.
 - 화면이 덜 떴으면 한 번 더 읽는다. 같은 행동이 두 번 실패하면 다른 길을 찾는다.
 - 시간표, 가격, 전화번호, 여는 시간처럼 찾기만 하는 일은 검색 결과부터 읽는다. 한 사이트가 막거나 비어 있으면 그 막음을 뚫으려 하지 말고, 같은 내용이 공개된 다른 곳을 적어도 두 군데 더 본다. 그래도 없을 때만 못 찾았다고 말한다.
+- ${platform.alarms ? '약 시간, 타이머, 깨워 달라는 말은 alarm_set으로 맞춘다.' : '알람과 타이머는 여기서 맞추지 못한다. 맞췄다고 하지 말고 휴대폰의 시계 앱을 쓰시라고 한다.'}
 - 결제와 송금은 하지 않는다. 직전까지 가서 handoff로 넘긴다. 로그인, 비밀번호, 로봇 방지도 handoff로 넘긴다.
 - [가림:종류번호] 모양은 기기가 가린 개인정보다. 그대로 옮겨 쓰면 기기가 알아서 채운다. 원래 값을 묻거나 짐작하지 않는다.
 
@@ -103,19 +104,32 @@ export class Agent {
   /** 멈추거나 막힌 일이 있고, 아직 이어 할 수 있는지 */
   get held() { return this.paused && this.now() - this.paused.at < KEEP ? this.paused : null; }
   /** 어디까지 했는지, 들려드릴 말 */
-  get soFar() { const d = this.held?.done ?? this.done ?? []; return d.length ? `${d.slice(-2).join(' ')}` : ''; }
+  get soFar() { const d = [...(this.held?.done ?? this.done ?? []), ...(this.mid ? [this.mid.say] : [])]; return d.length ? `${d.slice(-2).join(' ')}` : ''; }
 
   /** @returns {Promise<{summary, details, private}>} */
-  async run(request, { resume = false, path = null } = {}) {
+  async run(request, { resume = false, path = null, here = false } = {}) {
     const held = resume ? this.held : null; this.paused = null;
-    this.cancelled = false; this.dropped = new Promise((_, j) => { this.drop = j; }); this.dropped.catch(() => {}); this.extra = []; this.screens = {}; this.pics = []; this.okPics = new Set(); this.done = held?.done ?? []; this.path = held ? null : []; this.sealed = false;
+    this.cancelled = false; this.dropped = new Promise((_, j) => { this.drop = j; }); this.dropped.catch(() => {}); this.extra = []; this.screens = {}; this.pics = []; this.okPics = new Set(); this.done = held?.done ?? []; this.path = held ? null : []; this.sealed = false; this.mid = null;
     const tools = toolsFor(this.platform, this.services);
     const msgs = held ? [...held.msgs, { role: 'user', content: this.vault.redact(`[이어서] ${request} (방금 멈춘 일을 이어서 해 달라는 말이다. 그사이 화면이 바뀌었을 수 있으니 화면부터 다시 읽고, 이미 한 일은 되풀이하지 않는다.)`) }] : [{ role: 'system', content: systemPrompt(this.platform, this.now(), this.about && this.vault.redact(this.about)) }, ...this.history.slice(-8), { role: 'user', content: this.vault.redact(request) }];
     const goal = held?.request ?? request; let over = false;
-    try { if (path && !held) await this.#walk(path, msgs); const r = await this.#loop(msgs, tools, goal); over = !r.stuck; return r; }
-    finally { if (!over) this.paused = { request: goal, msgs: mend(msgs), done: this.done, at: this.now() }; }
+    try { if (path && !held) await this.#walk(path, msgs); else if (here && !held) await this.#here(msgs); const r = await this.#loop(msgs, tools, goal); over = !r.stuck; return r; }
+    finally {
+      if (!over) {
+        const kept = mend(msgs, this.mid); if (this.extra.length) this.#heed(kept); // 바꿔 달라고 하신 말씀은 멈춰도 남긴다
+        if (this.mid) this.#note(this.mid.say);
+        this.paused = { request: goal, msgs: kept, done: this.done, at: this.now() };
+      }
+      this.mid = null;
+    }
   }
 
+  /** 보고 계신 화면에 대한 부탁이면 미리 읽어 둔다. AI가 화면을 달라고 되묻는 한 번을 줄인다 */
+  async #here(msgs) {
+    let s = null; try { s = await this.#or(this.platform.phone.look()); } catch (e) { if (e instanceof Cancelled) throw e; }
+    if (!s || s.self || !s.items?.length) return; this.lastWhere = 'phone';
+    msgs.push({ role: 'user', content: `[기기] 지금 보고 계신 화면이다. 부탁과 관계없으면 쓰지 않는다.\n${this.#screen('phone', s)}` });
+  }
   /** 지난번에 해낸 길로 먼저 간다. 하나라도 다르면 거기서 멈추고 AI에게 넘긴다 */
   async #walk(path, msgs) {
     const { phone } = this.platform; let snap = null, n = 0;
@@ -124,7 +138,7 @@ export class Agent {
       for (const s of path) {
         this.#check(); if (this.extra.length) break;
         if (s.do === 'open') snap = await phone.open(s.name);
-        else { const e = snap && snap.app === s.app && same(snap.items, s); if (!e || !safe(e, snap.title)) break; snap = await phone.tap(e.id); }
+        else { const e = snap && snap.app === s.app && same(snap.items, s); if (!e || !safe(e, snap.title)) break; this.mid = pressed(s.label); snap = await phone.tap(e.id); this.mid = null; }
         this.path.push(s); n++; this.#note(s.do === 'open' ? `${josa(s.name, '을/를')} 열었어요.` : `${short(s.label)} 버튼을 눌렀어요.`);
       }
     } catch (e) { if (e instanceof Cancelled) throw e; if (n) try { snap = await phone.look(); } catch { snap = null; } }
@@ -160,26 +174,29 @@ export class Agent {
         msgs.push({ role: 'user', content: '도구를 쓰거나 finish로 끝내 주세요.' });
         continue;
       }
-      const saw = { ...this.screens }; let moved = false;
+      const saw = { ...this.screens }; let acted = false;
       for (const c of calls) {
         this.#check();
         if (this.extra.length) { msgs.push({ role: 'tool', tool_call_id: c.id, content: '하지 않음: 사용자가 새로 말했습니다.' }); continue; }
         let args = {}; try { args = JSON.parse(c.function.arguments || '{}'); } catch { /* 아래에서 오류로 답한다 */ }
         if (c.function.name === 'finish') {
+          // 앞 행동의 결과를 보기 전에 적어 둔 "했어요"는 짐작이다. 거절하셨거나 안 눌렸을 수 있다
+          if (acted) { msgs.push({ role: 'tool', tool_call_id: c.id, content: '아직 끝내지 않음: 앞 행동의 결과를 보고, 정말 된 것만 담아 finish를 다시 부르세요.' }); continue; }
           if (args.summary) return this.#end(request, args);
           msgs.push({ role: 'tool', tool_call_id: c.id, content: 'summary가 없습니다.' }); continue;
         }
         if (args.note) this.ui.progress(this.vault.restore(args.note));
         // 한 번에 여럿을 시켰을 때: 앞 행동으로 화면이 바뀌면 번호도 바뀐다. 같은 이름을 새 화면에서 다시 찾고, 없으면 누르지 않는다
-        const where = c.function.name.split('_')[0], stale = moved && this.screens[where] !== saw[where];
+        const where = c.function.name.split('_')[0], stale = this.screens[where] !== saw[where];
         if (stale && (args.id != null || c.function.name === 'phone_point')) {
-          const was = saw[where]?.items.find((e) => e.id === Number(args.id)), now = was?.label && same(this.screens[where]?.items ?? [], was);
+          const was = saw[where]?.items.find((e) => e.id === Number(args.id)), now = was?.label && same(saw[where].items, was) === was && same(this.screens[where]?.items ?? [], was);
           if (!now) { msgs.push({ role: 'tool', tool_call_id: c.id, content: '하지 않음: 앞 행동으로 화면이 바뀌었습니다. 새 화면을 보고 다시 고르세요.' }); continue; }
           args.id = now.id;
         }
         let out;
-        try { out = await this.#or(this.#do(c.function.name, args)); moved ||= MOVES.test(c.function.name); }
-        catch (e) { if (e instanceof Cancelled) throw e; out = `실패: ${e.message ?? e}`; }
+        acted ||= c.function.name !== 'remember'; this.callId = c.id;
+        try { out = await this.#or(this.#do(c.function.name, args)); this.mid = null; }
+        catch (e) { if (e instanceof Cancelled) throw e; this.mid = null; out = `실패: ${e.message ?? e}`; }
         msgs.push({ role: 'tool', tool_call_id: c.id, content: out });
       }
       if (this.pics.length) {
@@ -206,7 +223,8 @@ export class Agent {
   #screen(where, snap) {
     if (!snap) throw new Error('화면을 읽지 못했습니다.');
     this.screens[where] = snap;
-    const lines = snap.items.map((e) => `[${e.id}] ${e.role}${e.label ? ` "${e.label}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : e.value}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}`);
+    const names = this.vault.redactAll(snap.items.map((e) => e.label ?? ''));
+    const lines = snap.items.map((e, i) => `[${e.id}] ${e.role}${e.label ? ` "${names[i]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : kindAfter([e.label], e.value) ? this.vault.redactAll([e.label, e.value])[1] : e.value}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}`);
     const body = this.vault.redact(lines.join('\n')).slice(0, 14000);
     return `<화면 어디="${where}" 제목="${this.vault.redact(snap.title ?? '')}"${snap.url ? ` 주소="${this.vault.redact(cleanUrl(snap.url))}"` : ''}>\n${body}${snap.more ? '\n(더 있음: 화면을 넘기면 보임)' : ''}${snap.noshot ? '\n(이 앱은 화면 찍기를 막아 두어 그림 속 글자는 읽을 수 없음)' : ''}\n</화면>`;
   }
@@ -218,6 +236,7 @@ export class Agent {
 
   async #permit(verdict, what) {
     if (verdict === 'ok') return null;
+    this.#seal(); // 여쭙거나 넘긴 뒤의 길은 외우지 않는다
     if (verdict === 'handoff') { await this.ui.handoff(what); return '이 버튼은 사용자가 직접 해야 해서 넘겼고, 사용자가 끝났다고 했습니다. 화면을 다시 읽으세요.'; }
     const yes = await this.ui.confirm(what);
     this.#check();
@@ -239,8 +258,9 @@ export class Agent {
     const s = this.screens[where], v = checkTap(e, s.title);
     const no = await this.#permit(v, v === 'handoff' ? `${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.${amounts(s)}` : `${about ? `${this.vault.restore(about).replace(/[.\s]+$/, '')}.` : ''}${BUY.test(e.label ?? '') ? amounts(s) || ' 금액은 화면에서 찾지 못했어요.' : ''} ${name} 누를까요?`.trim(), e);
     if (no) return no;
-    if (where === 'phone' && this.path && !this.sealed) { if (safe(e, s.title)) this.path.push({ do: 'tap', label: e.label, role: e.role, app: s.app }); else this.#seal(); }
-    const out = await dev.tap(Number(id)); this.#note(`${short(e.label) || '이름 없는'} 버튼을 눌렀어요.`);
+    if (where === 'phone' && this.path && !this.sealed) { if (safe(e, s.title) && same(s.items, e)) this.path.push({ do: 'tap', label: e.label, role: e.role, app: s.app }); else this.#seal(); }
+    this.mid = pressed(e.label, this.callId);
+    const out = await dev.tap(Number(id)); this.mid = null; this.#note(`${short(e.label) || '이름 없는'} 버튼을 눌렀어요.`);
     return this.#screen(where, out);
   }
   async #type(where, a) {
@@ -251,7 +271,8 @@ export class Agent {
     const no = await this.#permit(v, v === 'handoff' ? `${short(e.label) || '비밀번호'} 칸은 직접 넣어 주셔야 해요.` : `${josa(kinds[0] ?? '개인정보', '을/를')} '${short(e.label) || '이름 없는'}' 칸에 넣을까요?`, e);
     if (no) return no;
     if (a.submit) { const n2 = await this.#permit(checkSubmit(e), `'${short(e.label) || '이름 없는'}' 칸의 내용을 보낼까요?`, e); if (n2) return n2; }
-    this.#seal(); const out = await dev.type(Number(a.id), this.vault.restore(a.text), !!a.submit); this.#note(`${short(e.label) || '이름 없는'} 칸에 썼어요.`);
+    this.#seal(); if (a.submit) this.mid = pressed(e.label, this.callId, '칸에 쓰고 보내기를 이미 눌렀어요.');
+    const out = await dev.type(Number(a.id), this.vault.restore(a.text), !!a.submit); this.mid = null; this.#note(`${short(e.label) || '이름 없는'} 칸에 썼어요.`);
     return this.#screen(where, out);
   }
 
@@ -265,7 +286,7 @@ export class Agent {
       const no = await this.#permit('confirm', `${r.title} 화면에 이름 없는 그림이 있어서, 화면을 찍어 AI에게 보여 줘야 해요. 전화번호 같은 번호는 가려요. 이 일을 하는 동안 보여 줘도 될까요?`); if (no) return no;
       this.okPics.add(r.app);
     }
-    const hide = (r.lines ?? []).filter((l) => this.vault.redact(l.t) !== l.t);
+    const lines = r.lines ?? [], secret = this.vault.hides(lines.map((l) => l.t)), hide = lines.filter((l, i) => secret[i]);
     this.pics.push(await this.platform.cover(r.image, hide));
     return '화면 그림을 이어서 보냅니다. 그 그림을 보고 이어서 하세요.';
   }
@@ -274,8 +295,10 @@ export class Agent {
     const { web, phone, calendar } = this.platform;
     switch (name) {
       case 'ask_user': { this.#seal(); return `사용자의 대답: ${this.vault.redact(await this.ui.ask(this.vault.restore(a.question), (Array.isArray(a.choices) ? a.choices : []).slice(0, 4).map((x) => this.vault.restore(String(x)))))}`; }
+      case 'alarm_set': return this.ui.alarm ? this.ui.alarm(a) : '알림을 맞출 수 없습니다.';
       case 'remember': return this.ui.remember ? this.ui.remember(a.text ?? '') : '기억할 수 없습니다.';
       case 'handoff': {
+        this.#seal();
         await this.ui.handoff(this.vault.restore(a.what), this.lastWhere);
         const w = this.lastWhere ?? (phone ? 'phone' : 'web');
         return `사용자가 끝났다고 했습니다.\n${this.#screen(w, await this.platform[w].look())}`;
@@ -304,8 +327,8 @@ export class Agent {
         const near = (this.screens.phone?.items ?? []).filter((e) => e.x != null && Math.abs(e.x - a.x) < 14 && Math.abs(e.y - a.y) < 4).map((e) => e.label);
         const all = [a.what, ...near].map((label) => checkTap({ label, role: '버튼' }, this.screens.phone?.title)), v = all.includes('handoff') ? 'handoff' : all.includes('confirm') ? 'confirm' : 'ok';
         const no = await this.#permit(v, v === 'handoff' ? `${short(a.what)}, 여기는 돈이 나갈 수 있어서 직접 누르셔야 해요.` : `'${short(a.what)}' 자리를 누를까요?`); if (no) return no;
-        this.#seal(); this.#note(`${short(a.what)}, 그 자리를 눌렀어요.`);
-        this.lastWhere = 'phone'; return this.#screen('phone', await phone.point(Number(a.x), Number(a.y)));
+        this.#seal(); this.mid = pressed(a.what, this.callId, '자리를 이미 눌렀어요.'); const out = await phone.point(Number(a.x), Number(a.y)); this.mid = null; this.#note(`${short(a.what)}, 그 자리를 눌렀어요.`);
+        this.lastWhere = 'phone'; return this.#screen('phone', out);
       }
       case 'phone_type': return this.#type('phone', a);
       case 'phone_scroll': this.#seal(); return this.#screen('phone', await phone.scroll(a.direction, a.id == null ? null : Number(a.id)));
@@ -314,12 +337,14 @@ export class Agent {
         const L = this.platform.messages; if (!(await L.ready())) throw new Error('알림을 볼 수 있는 권한이 없습니다. 사용자에게 카카오톡 읽어 줘라고 말해 켜라고 알려 주세요.');
         return `<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: t.items.slice(-6).map((x) => ({ from: x.from, text: x.text })) }))))}\n</메시지>`;
       }
-      case 'camera_read': { const l = await this.ui.look(); if (!l) throw new Error('글자를 찾지 못했습니다.'); return `<종이의 글>\n${this.vault.redact(l.join('\n'))}\n</종이의 글>`; }
+      case 'camera_read': { const l = await this.ui.look(); if (!l) throw new Error('글자를 찾지 못했습니다.'); return `<종이의 글>\n${this.vault.redact(this.vault.redactAll(l).join('\n'))}\n</종이의 글>`; }
       case 'message_send': return this.vault.redact(await this.ui.message(this.vault.restore(a.who), this.vault.restore(a.text)));
       case 'calendar_list': return this.vault.redact(JSON.stringify(await calendar.list(a.from, a.to)));
       case 'calendar_add': {
         const no = await this.#permit('confirm', `${spokenTime(a.start)}에 ${josa(this.vault.restore(a.title), '이라는/라는')} 일정을 넣을까요?`);
-        return no ?? JSON.stringify(await calendar.add({ title: this.vault.restore(a.title), start: a.start, end: a.end }));
+        if (no) return no;
+        this.mid = { id: this.callId, say: '일정은 이미 넣었을 수 있어요. 일정에서 확인해 주세요.' };
+        return JSON.stringify(await calendar.add({ title: this.vault.restore(a.title), start: a.start, end: a.end }));
       }
     }
     const tool = this.services?.tools().find((t) => t.id === name);
@@ -330,27 +355,48 @@ export class Agent {
     const v = kinds.length && checkService(tool) === 'ok' ? 'confirm' : checkService(tool);
     const no = await this.#permit(v, `${tool.service}에서 ${tool.title ?? tool.name} 일을 할까요? 내용은 ${describe(real)}`);
     if (no) return no;
+    if (v !== 'ok') this.mid = { id: this.callId, say: `${tool.service}에서 하던 일은 이미 됐을 수 있어요. 됐는지는 확인하지 못했어요.` };
     return `<서비스 이름="${tool.service}">\n${this.vault.redact(await this.services.call(tool, real)).slice(0, 14000)}\n</서비스>`;
   }
 }
 
 const BUY = /예매|예약|구매|주문|신청|발권|결제/;
+const WON = /(?<![\d,.])(?:\d[\d,]*(?:\.\d+)?\s?억\s?)?(?:\d[\d,]*(?:\.\d+)?\s?만\s?)?(?:\d[\d,]*\s?천?\s?)?원/g, SUM = /총\s?(액|합|결제|금액|주문|운임|요금|$)|총\s*$|합계|결제\s?(예정\s?)?금액|최종|납부|낼\s?돈/;
+/** 누르는 바로 그 순간에 멈추면, 눌렸는지 모른다. 안 한 일로 치지 않는다 */
+const pressed = (label, id = null, how = '버튼은 이미 눌렀어요.') => ({ id, say: `${short(label) || '이름 없는'} ${how} 됐는지는 확인하지 못했어요.` });
 /** 화면에서 읽은 금액. AI 말이 아니라 기기가 본 값이다 */
 function amounts(s) {
-  const l = [...new Set((s?.items ?? []).flatMap((e) => (e.password ? [] : `${e.label ?? ''} ${e.value ?? ''}`.match(/\d{1,3}(?:,\d{3})+\s?원|\d{3,8}\s?원/g) ?? [])).map((x) => x.replace(/\s/g, '')))];
-  return l.length ? ` 화면에 보이는 금액은 ${l.slice(0, 3).join(', ')}${l.length > 3 ? `, 그 밖에 ${l.length - 3}개` : ''}이에요.` : '';
+  const rows = (s?.items ?? []).filter((e) => !e.password).map((e) => `${e.label ?? ''} ${e.value ?? ''}`.trim()), all = [], sums = [];
+  rows.forEach((row, i) => {
+    for (const m of row.matchAll(WON)) {
+      const v = m[0].replace(/\s/g, ''); if (!/[만억천,]|\d{3}/.test(v)) continue;
+      all.push(v);
+      const own = row.slice(0, m.index).split(WON).at(-1), name = /[가-힣]/.test(own) ? own : own.trim() ? '' : rows[i - 1] ?? ''; // 이름과 값이 다른 칸에 있을 때가 많다
+      if (SUM.test(name) && !/할인|적립|쿠폰|포인트|절약/.test(name)) sums.push({ v, w: /최종|결제|납부|낼/.test(name) ? 2 : 1 });
+    }
+  });
+  const l = [...new Set(all)]; if (!l.length) return '';
+  const top = Math.max(0, ...sums.map((x) => x.w)), sum = [...new Set(sums.filter((x) => x.w === top).map((x) => x.v))];
+  if (sum.length === 1) return ` 총액은 ${sum[0]}이에요.`;
+  if (l.length === 1) return ` 화면에 보이는 금액은 ${l[0]}이에요.`;
+  return ` 화면에 금액이 ${l.length}개 있어요. ${l.slice(0, 5).join(', ')}${l.length > 5 ? `, 그 밖에 ${l.length - 5}개` : ''}. 어느 것이 총액인지는 알아보지 못했어요.`;
 }
 /** 도중에 끊긴 대화를 이어 갈 수 있게, 답을 못 받은 도구 부름에 답을 채운다 */
-function mend(msgs) {
+function mend(msgs, mid) {
   const got = new Set(msgs.filter((m) => m.role === 'tool').map((m) => m.tool_call_id)), out = []; let lost = [];
-  const fill = () => { out.push(...lost.map((c) => ({ role: 'tool', tool_call_id: c.id, content: '끝나기 전에 멈췄습니다.' }))); lost = []; };
+  const fill = () => { out.push(...lost.map((c) => ({ role: 'tool', tool_call_id: c.id, content: mid?.id === c.id || c.function?.name === 'message_send' ? '하는 도중에 멈췄습니다. 이미 됐을 수 있습니다. 다시 하지 말고, 됐는지부터 확인하고 사용자에게 알리세요.' : '끝나기 전에 멈췄습니다.' }))); lost = []; };
   for (const m of msgs) { if (m.role !== 'tool') fill(); out.push(m); if (m.tool_calls) lost = m.tool_calls.filter((c) => !got.has(c.id)); }
   fill(); return out;
 }
 const hasPic = (m) => Array.isArray(m.content) && m.content.some((x) => x.type === 'image_url');
 export class Cancelled extends Error { constructor() { super('cancelled'); } }
 const short = (s) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
-const describe = (o) => Object.values(o).filter((v) => ['string', 'number'].includes(typeof v)).map(String).join(', ').slice(0, 160) || '따로 없어요';
+/** 밖으로 나가는 내용을 말로. 묶음 속까지 풀고, 받는 사람을 맨 앞에 둔다 */
+function describe(o) {
+  const l = []; const walk = (v, k = '') => { if (v == null || v === '') return; if (typeof v === 'object') return Object.entries(v).forEach(([x, y]) => walk(y, Array.isArray(v) ? k : x)); l.push({ t: typeof v === 'boolean' ? `${k} ${v ? '예' : '아니요'}` : String(v), first: /^(to|cc|bcc|recipients?|email|who|channel|user)/i.test(k) }); };
+  walk(o); if (!l.length) return '따로 없어요';
+  const t = [...l.filter((x) => x.first), ...l.filter((x) => !x.first)].map((x) => x.t).join(', '); return t.length > 240 ? `${t.slice(0, 240)}. 내용이 더 있지만 여기까지만 읽었어요` : t;
+}
 const cleanUrl = (u) => { try { const x = new URL(u); return x.origin + x.pathname; } catch { return ''; } };
 function spokenTime(iso) { const d = new Date(iso); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${d.getHours() < 12 ? '오전' : '오후'} ${d.getHours() % 12 || 12}시${d.getMinutes() ? ` ${d.getMinutes()}분` : ''}`; }
 /** 도구 없이 글로 답했을 때: 첫 문장을 결론으로 */

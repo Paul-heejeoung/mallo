@@ -128,3 +128,5 @@ summary::after{content:"";flex:none;width:.6rem;height:.6rem;margin-right:.3rem;
   select{appearance:auto;background-image:none;padding-right:.5rem}
   :root[data-state=listening] #talk{border:6px double Highlight}
 }
+
+#oops{display:block;width:100%;margin:0 0 1rem}.mute{margin:0 0 1rem;padding:.9rem 1rem;border:2px solid currentColor;border-radius:14px;font-weight:700}
