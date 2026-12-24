@@ -39,7 +39,7 @@ li{margin:.45rem 0}
 .big strong{display:block;font-size:1.35rem;text-decoration:underline;text-decoration-thickness:.1em;text-underline-offset:.2em}.big:hover strong{text-decoration-thickness:.2em}.big span{font-weight:600}
 .chat{list-style:none;padding:0;margin:1.2rem 0 1.6rem;display:grid;gap:.7rem}.chat li{margin:0;padding:.7rem 1rem;border-left:.45rem solid var(--go);background:var(--soft);font-size:1.2rem;font-weight:600}.chat li.me{border-color:var(--edge)}.chat b{display:block;font-size:.95rem}.chat li.on{outline:.25rem solid var(--focus)}
 #play{width:auto;min-width:min(100%,16rem);min-height:4rem;font-size:1.3rem;background:var(--go);color:var(--go-ink);border-color:var(--go-ink)}
-.signals{list-style:none;padding:0}.signals li{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1rem;margin:0;padding:.7rem 0;border-top:2px solid var(--edge)}.signals strong{flex:0 1 auto;font-size:1.15rem}.signals span{flex:0 1 auto}.signals button{flex:0 0 auto;width:auto}
+.signals{list-style:none;padding:0}.signals li{display:flex;flex-wrap:wrap;align-items:center;gap:.2rem 1rem;margin:0;padding:.7rem 0;border-top:2px solid var(--edge)}.signals strong{flex:0 1 auto;font-size:1.15rem}.signals span{flex:0 1 auto}.signals button{flex:0 1 auto;width:min(100%,17rem);text-align:left;white-space:normal;overflow-wrap:anywhere}
 table{border-collapse:collapse;width:100%}caption{text-align:left;font-weight:700;padding-bottom:.4rem}th,td{text-align:left;padding:.55rem .6rem .55rem 0;border-bottom:2px solid var(--edge);vertical-align:top}
 pre{background:var(--soft);border:2px solid var(--edge);border-radius:.35rem;padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .files dt{font-weight:800;margin-top:1rem}.files dd{margin:0}.files code{font-size:.9rem}
@@ -57,3 +57,4 @@ footer{margin-top:4rem;border-top:.5rem solid var(--go);padding-top:1rem}footer 
 #pan button{min-height:3.2rem;padding:.2rem;background:var(--go);color:var(--go-ink)}#pan [data-to=up]{grid-column:2}#pan [data-to=left]{grid-column:1;grid-row:2}#pan [data-to=off]{grid-row:2}#pan [data-to=right]{grid-row:2}#pan [data-to=down]{grid-column:2;grid-row:3}
 @media (prefers-reduced-motion:no-preference){:root{scroll-behavior:smooth}}
 @media print{.view,#pan,header nav{display:none}}
+@media (min-width:30rem){.nb{display:inline-block}}

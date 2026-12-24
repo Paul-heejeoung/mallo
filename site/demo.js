@@ -3,7 +3,7 @@ import { tone, VIBES } from './signals.js';
 const $ = (id) => document.getElementById(id), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const voices = () => new Promise((r) => { if (!window.speechSynthesis) return r([]); const v = speechSynthesis.getVoices(); if (v.length) return r(v); speechSynthesis.onvoiceschanged = () => r(speechSynthesis.getVoices()); setTimeout(() => r(speechSynthesis.getVoices()), 2000); });
 const buzz = (n) => { try { navigator.vibrate?.(VIBES[n].slice(1)); } catch { /* 진동이 없는 기기 */ } tone(n); };
-for (const li of $('signals').children) { const b = document.createElement('button'); b.type = 'button'; b.textContent = '들어 보기'; b.setAttribute('aria-label', `${li.querySelector('strong').textContent}, 신호 들어 보기`); b.onclick = () => buzz(li.dataset.sig); li.prepend(b); }
+for (const li of $('signals').children) { const b = document.createElement('button'), s = li.querySelector('strong'); b.type = 'button'; b.textContent = `${s.textContent}, 들어 보기`; b.onclick = () => buzz(li.dataset.sig); s.replaceWith(b); }
 const ko = (await voices()).filter((v) => /^ko/i.test(v.lang));
 if (ko.length) {
   const voice = ko.find((v) => /natural|premium|enhanced|yuna|유나|heami|google/i.test(v.name)) ?? ko[0], play = $('play'); let run = 0; $('play-wrap').hidden = false;
