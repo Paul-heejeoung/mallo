@@ -19,8 +19,8 @@ export function desktop() {
       async speak(text, { rate = 1, volume = 1, voice: id = '' } = {}) {
         n.trace?.('speak', text);
         if (n.testing) return;
-        let off = false; cancel = () => { off = true; };
-        const voice = await speech.choose(id); if (off) return;
+        let off = false;
+        const voice = await Promise.race([speech.choose(id), new Promise((r) => { cancel = () => { off = true; r(); }; })]); if (off) return;
         await new Promise((done) => {
           const u = new SpeechSynthesisUtterance(text); if (voice) u.voice = voice; u.lang = 'ko-KR'; u.rate = rate; u.volume = volume;
           const guard = setTimeout(end, 4000 + text.length * 400 / rate);

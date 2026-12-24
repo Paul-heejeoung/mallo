@@ -84,7 +84,7 @@ try {
   sh('am force-stop com.android.settings'); // 지난 시험이 내려 둔 자리에서 시작하지 않게
   await step('접근성을 켜면 설정 앱을 열고, 읽고, 눌러 준다', async () => {
     assert.equal(await page.ev('window.mallo.platform.phone.ready()'), false);
-    sh(`settings put secure enabled_accessibility_services ${SERVICE}`); sh('settings put secure accessibility_enabled 1');
+    sh('settings delete secure enabled_accessibility_services'); await wait(500); sh(`settings put secure enabled_accessibility_services ${SERVICE}`); sh('settings put secure accessibility_enabled 1');
     await until(() => page.ev('window.mallo.platform.phone.ready()'), '접근성 켜짐');
     await mark(); await hear('휴대폰 설정 열어 줘'); await said(/열었어요/); await until(() => front() === 'com.android.settings', '설정이 앞에'); await idle(); await wait(1500);
     await mark(); await hear('화면 읽어 줘'); const s = await said(/설정|Settings/); console.log('  ', s.slice(0, 120)); shot('3-settings'); await idle();
@@ -135,7 +135,14 @@ try {
   await step('업데이트: 진짜 목록을 보고 새 버전을 알아채고, 받는 곳을 연다', async () => {
     const v = await page.ev('window.mallo.platform.version'); assert.match(v, /^\d+\.\d+\.\d+$/);
     await page.ev(() => { window.mallo.platform.version = '0.1.0'; }); await mark(); await hear('업데이트해 줘'); console.log('  ', await said(/새 버전 .*지금 받을까요/)); await hear('네'); await said(/지우지 마세요/); await until(() => front() !== 'app.mallo', '인터넷 창'); console.log('   열린 앱', front()); await idle();
-    await page.ev((v) => { window.mallo.platform.version = v; }, v); sh('am start -W -n app.mallo/.MainActivity'); await mark(); await hear('새 버전 있어?'); console.log('  ', await said(/가장 새 버전이에요|지금 받을까요/)); if (await page.ev('!!window.mallo.pending')) await hear('아니요'); await idle();
+    await page.ev((v) => { window.mallo.platform.version = v; }, v); sh('input keyevent KEYCODE_HOME'); await wait(500); sh('timeout 15 am start -W -n app.mallo/.MainActivity || am start -n app.mallo/.MainActivity'); await until(() => front() === 'app.mallo', '말로가 앞에'); await mark(); await hear('새 버전 있어?'); console.log('  ', await said(/최신 버전이에요|지금 받을까요/)); if (await page.ev('!!window.mallo.pending')) await hear('아니요'); await idle();
+  });
+  await step('때맞춰 알리기: 맞춘 때에 알림이 오고, 누르면 말한다', async () => {
+    sh('pm grant app.mallo android.permission.POST_NOTIFICATIONS'); await mark(); await hear('10분 뒤에 약 먹으라고 알려 줘'); await said(/약 먹으라고 알려 드릴까요/); await hear('네'); await said(/알림으로 알려 드릴게요/); await idle();
+    assert.match(sh('dumpsys alarm | grep -A3 app.mallo.RING || true'), /app\.mallo/); const t = Date.now();
+    await page.ev(async () => { const p = window.mallo.platform; const l = (await p.store.get('alarms')).map((a) => ({ ...a, at: Date.now() + 1500, every: null, run: null, title: a.say })); await p.alarms.set([...l, { id: 9, at: Date.now() + 864e5, every: 'day', run: null, say: '내일 것', title: '내일 것' }]); });
+    await until(() => /약 먹으라고 하셨어요/.test(sh('dumpsys notification --noredact')), '알림', 20000); console.log(`   ${Date.now() - t}ms 뒤에 알림이 옴`); const left = sh('run-as app.mallo cat shared_prefs/alarms.xml'); assert.match(left, /내일 것/); assert.doesNotMatch(left, /약 먹/);
+    await mark(); await page.ev(() => window.mallo.alarm({ say: '약 먹으라고 하셨어요.' })); await said(/약 먹으라고 하셨어요/); await hear('알람 다 지워 줘'); await until(() => page.ev('!!window.mallo.pending || !window.mallo.busy'), '물음'); if (await page.ev('!!window.mallo.pending')) await hear('네'); await idle(); sh('cmd notification clear_all 2>/dev/null || true'); await page.ev(() => window.mallo.platform.alarms.set([]));
   });
   await step('사진 설명: 사진만 잘라 여쭙고 보내고, 비밀번호 화면과 막아 둔 화면은 보내지 않는다', async () => {
     const show = (k) => sh(`am start -W -S -n com.kakao.talk/app.mallo.fakechat.Main --es show ${k}`);

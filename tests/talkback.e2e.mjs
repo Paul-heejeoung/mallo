@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'; import assert from 'node:asse
 const A = `${process.env.HOME}/Library/Android/sdk/platform-tools/adb`, adb = (...a) => execFileSync(A, ['-s', process.env.ANDROID_SERIAL ?? 'emulator-5580', ...a], { encoding: 'utf8', maxBuffer: 1e8 });
 const sh = (c) => adb('shell', c).trim(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, m, ms = 15000) => { const t = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`안 됨: ${m}\n${focus().slice(-6).join('\n')}`); await wait(200); } };
+for (const x of ['app/build/outputs/apk/full/debug/app-full-debug.apk', 'fakechat/build/outputs/apk/debug/fakechat-debug.apk']) adb('install', '-r', new URL('../android/' + x, import.meta.url).pathname); // 늘 방금 만든 것으로 시험한다
 const log = (tag) => adb('logcat', '-d', '-v', 'raw', '-s', tag).split('\n');
 const focus = () => log('mallo:D').filter((l) => l.startsWith('focus ')), on = (re) => until(() => focus().slice(from).some((l) => re.test(l)), `톡백 초점: ${re}`);
 let from = 0; const mark = () => { from = focus().length; };

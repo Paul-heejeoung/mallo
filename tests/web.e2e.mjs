@@ -1,0 +1,53 @@
+// 설치 없이 쓰는 말로를 진짜 브라우저로 끝까지 써 본다. 오픈라우터는 흉내 낸 것이다(진짜 로그인은 하지 않는다)
+import { chromium } from 'playwright'; import fs from 'node:fs'; import path from 'node:path'; import http from 'node:http'; import assert from 'node:assert/strict';
+const T = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', png: 'image/png', webmanifest: 'application/manifest+json' };
+const srv = http.createServer((q, s) => { const f = path.join('build/site', new URL(q.url, 'http://x').pathname.replace(/\/$/, '/index.html')); if (!fs.existsSync(f)) { s.statusCode = 404; return s.end(); } s.setHeader('content-type', T[f.split('.').pop()] ?? 'text/plain'); s.end(fs.readFileSync(f)); });
+await new Promise((r) => srv.listen(0, r)); const U = `http://localhost:${srv.address().port}/web/`, b = await chromium.launch({ channel: 'chrome' }), axe = fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8'), SH = process.env.SHOTS, KEY = 'sk-or-v1-fakefakefakefakefakefake';
+
+async function open(o = {}, sw = 'block') {
+  const asked = [], auth = [];
+  const c = await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: sw, ...o }); // 흉내 낸 오픈라우터는 서비스 일꾼이 없을 때만 끼어들 수 있다
+  await c.route('https://openrouter.ai/**', async (r) => {
+    const u = new URL(r.request().url()), J = (x) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json', body: JSON.stringify(x) });
+    if (r.request().method() === 'OPTIONS') return J({});
+    if (u.pathname === '/auth') { auth.push(u); if (o.deny) return r.fulfill({ status: 302, headers: { location: u.searchParams.get('callback_url') } }); return r.fulfill({ status: 302, headers: { location: `${u.searchParams.get('callback_url')}?code=abc123&state=${u.searchParams.get('state')}` } }); }
+    if (u.pathname.endsWith('/auth/keys')) { const x = r.request().postDataJSON(); assert.equal(x.code, 'abc123'); assert.ok(x.code_verifier.length > 40); return J({ key: KEY }); }
+    if (u.pathname.endsWith('/chat/completions')) { const x = r.request().postDataJSON(); asked.push(x); const last = x.messages.at(-1).content; if (/네 라고만/.test(last)) return J({ choices: [{ message: { content: '네' } }] }); if (Array.isArray(last)) return J({ choices: [{ message: { content: '흰 약 봉투예요. 아침과 저녁에 한 알씩 드시라고 적혀 있어요.' } }] }); return J({ choices: [{ message: { content: null, tool_calls: [{ id: '1', type: 'function', function: { name: 'finish', arguments: JSON.stringify({ summary: '주민센터에 신청하시면 돼요.', details: [], private: false }) } }] } }] }); }
+    return J({ data: {} });
+  });
+  await c.route('https://api.open-meteo.com/**', (r) => r.continue());
+  const p = await c.newPage(), er = []; p.on('pageerror', (e) => er.push(String(e))); p.on('console', (m) => m.type() === 'error' && er.push(m.text())); await p.addInitScript(() => { speechSynthesis.getVoices = () => []; }); await p.goto(U);
+  const said = (re) => p.waitForFunction((s) => (window.__said ?? []).some((t) => new RegExp(s).test(t)), re.source, { timeout: 30000 }).catch(async () => { throw new Error(`"${re.source}" 없음. 한 말: ${JSON.stringify(await p.evaluate(() => window.__said))} ${er}`); });
+  const at = (re) => p.waitForFunction((s) => new RegExp(s).test(document.activeElement.textContent) && document.activeElement.closest('#log'), re.source, { timeout: 30000 }).catch(async () => { throw new Error(`초점 "${re.source}" 없음: ${await p.innerText('#log')} ${er}`); });
+  const tell = async (t) => { await p.fill('#text', t); await p.click('#write button'); }, pick = (t) => p.locator('#choices button', { hasText: t }).first().click();
+  const check = async (n) => { await p.evaluate(axe); const v = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] })).violations.map((x) => `${x.id} ${x.nodes[0].target}`)); assert.deepEqual(v, [], n); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${n} 넘침`); if (SH) await p.screenshot({ path: `${SH}/web-${n}.png`, fullPage: true }); };
+  return { asked, auth, c, p, er, said, at, tell, pick, check };
+}
+const jobs = {
+  '말로 목소리: 안 되는 일을 알려 주고, 로그인하고 돌아와 이어서 쓴다': async () => {
+    const x = await open({ bypassCSP: true }); await x.check('시작'); await x.p.click('#begin'); await x.said(/말로예요/); await x.check('대화');
+    for (const [q, re] of [['카카오톡 읽어 줘', /카카오톡과 문자는 휴대폰에 설치한/], ['뉴스 읽어 줘', /뉴스는 휴대폰/], ['업데이트해 줘', /항상 최신/], ['화면 읽어 줘', /다른 앱 화면 읽기는/], ['10분 뒤에 알려 줘', /휴대폰 말로에서/]]) { await x.tell(q); await x.said(re); await x.p.waitForTimeout(900); }
+    await x.tell('글자 크게'); await x.p.waitForTimeout(1200); await x.tell('AI 연결해 줘'); await x.said(/무료로 쓰실래요/); await x.pick('무료'); await x.said(/준비되셨으면/); await x.pick('네');
+    await x.p.waitForFunction(() => /로그인이 끝났어요/.test(document.querySelector('#intro .big1')?.textContent) && !document.getElementById('begin').disabled, null, { timeout: 30000 }); assert.equal(new URL(x.p.url()).search, ''); assert.equal(x.auth.at(-1).searchParams.get('expiration'), '1-day'); assert.equal(x.auth.at(-1).searchParams.get('code_challenge_method'), 'S256');
+    await x.p.click('#begin'); await x.said(/AI가 연결됐어요/); await x.p.waitForTimeout(1500); await x.tell('장애인 활동지원은 어디에 신청해?'); await x.said(/주민센터에/);
+    assert.ok(!(await x.p.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).includes('sk-or'), '열쇠가 저장소에 남음'); assert.ok(x.asked.at(-1).messages[0].content.includes('인터넷 검색도'), '할 수 없는 일을 AI에게 알림'); assert.ok(x.asked.every((a) => a.provider?.data_collection === 'deny'));
+    assert.deepEqual(x.er, []); await x.c.close();
+  },
+  '화면 낭독기: 초점이 답으로 가고, 사진은 여쭌 뒤에만 보낸다': async () => {
+    const x = await open({ colorScheme: 'dark', bypassCSP: true }); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.tell('AI 연결해 줘'); await x.at(/무료로 쓰실래요/); await x.pick('무료'); await x.at(/준비되셨으면/); await x.pick('네'); await x.at(/AI가 연결됐어요/); // 다시 고르지 않아도 바로 이어진다
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), before = x.asked.length; await x.p.waitForTimeout(500);
+    await x.tell('약 봉투 읽어 줘'); await x.at(/사진 찍기나/); await x.check('사진'); const [f] = await Promise.all([x.p.waitForEvent('filechooser'), x.pick('사진 찍기')]); assert.equal(await x.p.getAttribute('#photo', 'capture'), 'environment'); await f.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: png });
+    await x.at(/보내서 물어볼게요/); assert.equal(x.asked.length, before); await x.pick('네'); await x.p.waitForFunction(() => /약 봉투예요|혼자/.test(document.getElementById('log').innerText.split('보낼까요').at(-1)), null, { timeout: 15000 }); if (await x.p.locator('#choices button', { hasText: '혼자' }).count()) await x.pick('혼자'); await x.at(/흰 약 봉투/); assert.match(JSON.stringify(x.asked.at(-1)), /먹는 법/);
+    await x.p.waitForTimeout(600); await x.tell('사진 설명해 줘'); await x.at(/사진 찍기나/); await x.pick('그만두기'); await x.p.waitForTimeout(900); assert.equal(await x.p.locator('#choices button').count(), 0); assert.equal(x.asked.length, before + 1);
+    assert.deepEqual(await x.p.evaluate(() => window.__said ?? []), []); await x.p.reload(); await x.at(/여실 때마다 다시 연결/); assert.deepEqual(x.er, []); await x.c.close();
+  },
+  '그만둔 로그인: 괜찮다고 하고 처음 자리로 돌아온다': async () => { const x = await open({ deny: true, viewport: { width: 320, height: 640 }, bypassCSP: true }); await x.check('좁은 시작'); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.tell('AI 연결해 줘'); await x.at(/무료로/); await x.pick('유료'); await x.at(/준비되셨으면/); assert.match(await x.p.innerText('#log'), /1달러까지/); await x.pick('네'); await x.at(/로그인이 끝나지 않았어요/); assert.equal(x.auth.at(-1).searchParams.get('limit'), '1'); await x.c.close(); },
+  '인터넷이 끊겨도 열리고, 공유로 받은 글을 읽는다 (보안 규칙을 켠 채로)': async () => {
+    const x = await open({}, 'allow'); await x.p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 }); await x.p.click('#begin-reader'); await x.at(/말로예요/);
+    await x.p.evaluate(() => { const f = document.createElement('form'); f.method = 'post'; f.action = 'share'; f.enctype = 'multipart/form-data'; const i = document.createElement('input'); i.name = 'text'; i.value = '내일 아침 9시에 관악산 입구에서 봐요'; f.append(i); document.body.append(f); }); // 화면의 보안 규칙이 양식 제출을 막으므로, 공유 창이 하는 일을 일꾼에게 바로 시킨다
+    const r = await x.p.evaluate(async () => { const f = new FormData(); f.append('text', '내일 아침 9시에 관악산 입구에서 봐요'); const x = await fetch('share', { method: 'POST', body: f }); return x.url; }); assert.match(r, /shared=1/); await x.p.goto(r); await x.p.waitForFunction(() => /관악산|혼자/.test(document.getElementById('log').innerText)); if (await x.p.locator('#choices button', { hasText: '혼자' }).count()) await x.pick('혼자'); await x.at(/공유하신 글이에요.*관악산/); assert.equal(new URL(x.p.url()).search, '');
+    await x.c.setOffline(true); await x.p.reload(); await x.at(/말로예요/); await x.tell('지금 몇 시야'); await x.at(/시.*분|정각/); await x.c.setOffline(false); assert.deepEqual(x.er.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e)), []); await x.c.close();
+  },
+};
+const out = await Promise.allSettled(Object.entries(jobs).map(async ([n, f]) => { await f(); console.log('✔', n); })); await b.close(); srv.close();
+for (const [i, r] of out.entries()) if (r.status === 'rejected') { console.log('✖', Object.keys(jobs)[i], '\n  ', String(r.reason.message ?? r.reason).slice(0, 900)); process.exitCode = 1; } if (!process.exitCode) console.log('웹 버전 통과');

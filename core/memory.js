@@ -1,0 +1,18 @@
+// 말로 기억시키기. 설정의 "말로가 알아 두면 좋은 것"과 같은 곳에 한 줄에 하나씩 적는다.
+import { Vault } from './privacy.js';
+const end = '(요)?[.!?]?$';
+export const lines = (t) => (t ?? '').split('\n').map((s) => s.trim()).filter(Boolean);
+/** @returns {{do:'list'|'clear'|'add'|'drop', text?:string}|null} */
+export function wants(t) {
+  t = t.trim();
+  if (new RegExp(`^(나에\\s?대해\\s?|내가\\s?말한\\s?거\\s?|뭘?\\s?)?(기억(한|하는|해\\s?둔|하고\\s?있는)\\s?(것|거|게)?|기억)\\s?(을|를|들)?\\s?(좀\\s?)?(다\\s?|모두\\s?|전부\\s?)?(알려\\s?줘|말해\\s?줘|읽어\\s?줘|뭐야|뭐\\s?있어|뭐가\\s?있어|들려\\s?줘)${end}`).test(t) || new RegExp(`^(나에\\s?대해\\s?)?(뭘|무엇을|뭐)\\s?기억(해|하고\\s?있어)${end}`).test(t)) return { do: 'list' };
+  if (new RegExp(`^(기억(한|하는|해\\s?둔|하고\\s?있는)\\s?(것|거)?|기억)\\s?(을|를|들)?\\s?(다\\s?|모두\\s?|전부\\s?)?(지워|잊어|없애|삭제해)\\s?(줘|버려)?${end}`).test(t)) return { do: 'clear' };
+  let m = t.match(new RegExp(`^(.{2,120}?)\\s?기억(은|을)?\\s?(지워|잊어|없애|삭제해)\\s?(줘|버려)?${end}`)); if (m) return { do: 'drop', text: m[1].replace(/(은|는|이라는|라는|에\s?대한)$/, '').trim() };
+  m = t.match(new RegExp(`^(.{2,160}?)[,.]?\\s?(이라고|라고|다고|는\\s?거|는\\s?것을?|을|를|이거|이걸)?\\s?(꼭\\s?|잘\\s?)?기억해\\s?(줘|둬|두어|놔|줄래|주세요|두세요)?${end}`));
+  if (m && !/^(이거|그거|방금|지금|이걸|그걸|저거)$/.test(m[1])) return { do: 'add', text: tidy(m[1], m[2]) };
+  m = t.match(/^기억해\s?(줘|둬|주세요)?[,.:]?\s+(.{2,160})$/); if (m) return { do: 'add', text: m[2].trim() };
+  return null;
+}
+const tidy = (s, tail) => (/^다고/.test(tail ?? '') ? `${s}다` : s).replace(/^(앞으로|내가|나는|난|나)\s/, (x) => (x.startsWith('앞') ? '늘 ' : '')).trim();
+/** 번호나 주소처럼 새면 안 되는 것은 적어 두지 않는다 */
+export const secret = (t) => new Vault().redact(t) !== t || /비밀\s?번호|비번|인증\s?번호|주민|계좌|카드\s?번호/.test(t);

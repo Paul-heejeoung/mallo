@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
 
     private void handle(Intent i) {
         String a = i == null ? null : i.getAction();
+        if (Alarm.OPEN.equals(a)) { String o = i.getStringExtra("alarm"); i.setAction(Intent.ACTION_MAIN); if (o != null) App.core().alarm(o); return; }
         if (Intent.ACTION_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)) App.core().listenNow();
     }
 

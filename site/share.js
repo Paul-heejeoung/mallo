@@ -1,3 +1,5 @@
+// 체험판에서는 첫 답장을 마치신 뒤에 한 번만 보인다. 초점은 옮기지 않는다
+addEventListener('mallo-replied', () => { const t = document.getElementById('tell'); if (t && !t.dataset.done) { t.dataset.done = 1; t.hidden = false; } });
 // 알려 주기: 휴대폰은 보내기 창을 열고, 없으면 주소를 복사한다. 누른 사람이 직접 고른 곳에만 간다
 for (const b of document.querySelectorAll('.tellbtn')) b.onclick = async () => {
   const url = b.dataset.url, say = b.parentElement.querySelector('[role=status]');

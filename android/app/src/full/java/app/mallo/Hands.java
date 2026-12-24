@@ -52,10 +52,18 @@ public class Hands extends AccessibilityService {
     @Override public void onDestroy() { self = null; super.onDestroy(); }
 
     /** 0.5초 동안 조용해질 때까지, 길어도 5초 */
-    private void settle(long atLeast) {
+    private void settle(long atLeast) { settle(atLeast, 500, 5000); }
+    /** 누르거나 쓴 뒤: 잠깐만 조용해도 보고, 광고처럼 계속 움직이는 화면을 오래 기다리지 않는다 */
+    private void settle(long atLeast, long quiet, long most) {
         long t0 = SystemClock.uptimeMillis();
         SystemClock.sleep(atLeast);
-        while (SystemClock.uptimeMillis() - last < 500 && SystemClock.uptimeMillis() - t0 < 5000) SystemClock.sleep(80);
+        while (SystemClock.uptimeMillis() - last < quiet && SystemClock.uptimeMillis() - t0 < most) SystemClock.sleep(50);
+    }
+    /** 행동한 뒤의 화면. 아직 덜 떴으면(거의 비었으면) 조금 더 기다린다 */
+    private Object after() throws Exception {
+        settle(250, 350, 2200);
+        AccessibilityNodeInfo r = root(); JSONObject o = r == null ? null : read(r);
+        return o != null && o.getJSONArray("items").length() > 3 ? o : look();
     }
 
     private AccessibilityNodeInfo root() {
@@ -163,8 +171,7 @@ public class Hands extends AccessibilityService {
         AccessibilityNodeInfo c = n; for (int i = 0; c != null && !c.isClickable() && i < 6; i++) c = c.getParent();
         touched();
         if (c == null || !c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { Rect r = new Rect(); n.getBoundsInScreen(r); if (r.isEmpty()) throw new Exception("누르지 못했습니다."); press(r.centerX(), r.centerY()); }
-        settle(350);
-        return look();
+        return after();
     }
     synchronized Object type(int id, String text, boolean enter) throws Exception {
         AccessibilityNodeInfo n = get(id);
@@ -177,8 +184,7 @@ public class Hands extends AccessibilityService {
             throw new Exception("쓰지 못했습니다.");
         }
         if (enter && android.os.Build.VERSION.SDK_INT >= 30) n.performAction(AccessibilityAction.ACTION_IME_ENTER.getId());
-        touched(); settle(300);
-        return look();
+        touched(); return after();
     }
     synchronized Object scroll(String dir, int id) throws Exception {
         AccessibilityNodeInfo n = null; boolean side = dir.equals("left") || dir.equals("right");
@@ -192,8 +198,7 @@ public class Hands extends AccessibilityService {
             int x = r.centerX(), y = r.centerY(), w = r.width() * 3 / 10, h = r.height() * 3 / 10;
             switch (dir) { case "down" -> stroke(x, y + h, x, y - h, 350); case "up" -> stroke(x, y - h, x, y + h, 350); case "right" -> stroke(x + w, y, x - w, y, 350); default -> stroke(x - w, y, x + w, y, 350); }
         }
-        touched(); settle(400);
-        return look();
+        touched(); return after();
     }
     /** 화면에 보이는 사진 하나, 없으면 화면 전체. 저장하지 않고 두뇌에 넘긴다. 보낼지는 두뇌가 사람에게 묻는다. */
     synchronized Object photo(boolean whole) throws Exception {
@@ -280,7 +285,7 @@ public class Hands extends AccessibilityService {
             SystemClock.sleep(500);
         } finally { aside(false); }
     }
-    synchronized Object back() throws Exception { performGlobalAction(GLOBAL_ACTION_BACK); touched(); settle(400); return look(); }
+    synchronized Object back() throws Exception { performGlobalAction(GLOBAL_ACTION_BACK); touched(); return after(); }
 
     private void stroke(int x1, int y1, int x2, int y2, long ms) {
         Path p = new Path(); p.moveTo(x1, y1); if (x1 != x2 || y1 != y2) p.lineTo(x2, y2);

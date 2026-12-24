@@ -8,7 +8,7 @@ const platform = window.MalloAndroid ? android() : window.malloNative ? desktop(
 const app = new Mallo(platform);
 window.mallo = app; // 안드로이드 껍데기와 시험이 부른다
 const root = document.documentElement, speaker = app.speaker;
-const has = (x, l) => (x ? l : []), trial = platform.trial;
+const has = (x, l) => (x ? l : []), trial = platform.trial, lite = platform.lite;
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const press = (text, fn) => { const b = el('button', text); b.type = 'button'; b.onclick = fn; return b; };
 
@@ -26,14 +26,15 @@ window.__malloBack = () => (view === 'chat' ? false : (go('chat'), true));
 window.__malloWrite = () => { go('chat', false); setTimeout(() => $('text').focus(), 500); };
 
 const THINGS = [
-  ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(!platform.messages && !trial, [['카카오 연결해 줘', '카카오 연결']])]],
+  ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(!platform.messages && !trial && !lite, [['카카오 연결해 줘', '카카오 연결']])]],
   ['다른 앱 대신 쓰기', has(platform.phone, [['화면 읽어 줘', '지금 화면 읽기'], ['씽큐에서 에어컨이 켜져 있는지 봐 줘', '에어컨 켜져 있는지 보기'], ['스마트싱스에서 집에 켜져 있는 것을 알려 줘', '집에 켜져 있는 것 보기'], ['패스 앱 인증하는 것 도와줘', '패스 인증 도움받기']])],
   ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
-  ['생활', [['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial, [['뉴스 읽어 줘', '뉴스']]), ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']])]],
-  ['말로', [['목소리 바꿔 줘', '목소리 바꾸기'], ['말 빠르기 바꿔 줘', '말 빠르기 바꾸기'], ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['AI 연결해 줘', 'AI 연결'], ['업데이트해 줘', '새 버전 확인']]), ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기']]],
+  ['눈 대신 보기', has(platform.camera, [['약 봉투 읽어 줘', '종이 찍어서 읽기'], ['사진 설명해 줘', '사진 설명 듣기']])],
+  ['생활', [['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial && !lite, [['뉴스 읽어 줘', '뉴스']]), ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']])]],
+  ['말로', [['기억한 것 알려 줘', '기억한 것 듣기'], ['목소리 바꿔 줘', '목소리 바꾸기'], ['말 빠르기 바꿔 줘', '말 빠르기 바꾸기'], ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['AI 연결해 줘', 'AI 연결'], ...has(!lite, [['업데이트해 줘', '새 버전 확인']])]), ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기']]],
 ];
 for (const [name, list] of THINGS) if (list.length) { const d = el('div'); d.append(...list.map(([say, t]) => press(t, () => { go('chat', false); app.hear(say); }))); $('easy').append(el('h2', name), d); }
-for (const t of [...has(platform.messages, ['카카오톡 읽어 줘']), '오늘 날씨 알려 줘', ...has(platform.eyes, ['카메라로 읽어 줘'])]) $('hints').append(press(t, () => app.hear(t)));
+for (const t of [...has(platform.messages, ['카카오톡 읽어 줘']), '오늘 날씨 알려 줘', ...has(platform.eyes, ['카메라로 읽어 줘']), ...has(platform.camera, ['사진 설명해 줘'])]) $('hints').append(press(t, () => app.hear(t)));
 { const b = press('목소리 바꿔 줘', () => app.hear('목소리 바꿔 줘')); b.className = 'own'; $('hints').append(b); }
 
 // ── 대화. 말로의 답은 한 덩어리(turn)에 모으고, 화면 낭독기를 쓰시면 새 답의 첫 글로 초점을 옮긴다
@@ -87,6 +88,7 @@ app.on((e) => {
   if (e.type === 'remask') remask();
   if (e.type === 'announce') announce(e.text);
   if (e.type === 'ask') choose(e.choices);
+  if (e.type === 'camera') { choose([]); if (e.on) { const c = $('choices'); c.hidden = false; c.replaceChildren(press('사진 찍기', () => platform.camera.open(true)), press('저장된 사진 고르기', () => platform.camera.open(false)), press('그만두기', () => app.stop())); $('acts').hidden = true; bottom(); } }
   if (e.type === 'ready') status();
   if (e.type === 'settings') fill();
   if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; go('settings'); }
@@ -169,9 +171,9 @@ $('s-listen').onchange = async (e) => { app.autoListen = e.target.value === 'on'
 $('s-hours').onchange = (e) => app.gate.setHours(+e.target.value);
 $('s-habit').onchange = (e) => app.gate.setUseHabits(e.target.value === 'on');
 for (const k of ['size', 'width', 'theme']) $(`s-${k}`).onchange = async (e) => { await store.set('look', { ...((await store.get('look')) ?? {}), [k]: k === 'size' ? +e.target.value : e.target.value }); look(); };
-$('s-about').onchange = async (e) => { app.about = e.target.value; await store.set('about', app.about); if (app.worker) app.worker.about = app.about; };
+$('s-about').onchange = (e) => app.setAbout(e.target.value);
 
 await look();
-platform.ready?.(); await platform.gate?.();
-await Promise.race([app.start(), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
+const ring = platform.ready?.(); await platform.gate?.();
+await Promise.race([app.start().then(async () => { const a = await ring; if (a) await (platform.lite ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();

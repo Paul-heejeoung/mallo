@@ -31,12 +31,12 @@ export async function connectAi(c) {
     if (await ask('이 컴퓨터에 클로드가 설치되어 있어요. 클로드로 바로 연결할까요? 네, 아니요로 말씀해 주세요.', { want: { yes: true, no: false }, hint: '네, 아니요' })) {
       await say('연결을 확인하고 있어요. 잠깐만 기다려 주세요.');
       const ai = new Ai({ platform, provider: 'local', tier: 'normal' });
-      try { await ai.verify(); await saveAi(platform, { provider: 'local', tier: 'normal' }); await say('클로드와 연결됐어요. 이제 내일 부산 가는 기차 찾아 줘처럼 말씀해 보세요.'); return ai; }
+      try { await ai.verify(); await saveAi(platform, { provider: 'local', tier: 'normal' }); await say('클로드와 연결됐어요. 이제 내일 부산 가는 기차 찾아 줘처럼 말씀해 보세요.', true); return ai; }
       catch (e) { platform.log?.(String(e.detail ?? e)); await say('클로드가 응답하지 않아요. 클로드에 로그인되어 있는지 확인해 주세요. 다른 방법으로 연결해 볼게요.'); }
     }
   }
   await say('AI를 연결할게요. 궁금한 점이 있으면 언제든 모르겠어요라고 말씀하세요.');
-  const way = await ask('AI를 처음 연결하시나요, 아니면 복사해 둔 API 키가 있으신가요? 처음이에요, 또는 API 키 있어요라고 말씀해 주세요.', {
+  const way = platform.leave ? 'login' : await ask('AI를 처음 연결하시나요, 아니면 복사해 둔 API 키가 있으신가요? 처음이에요, 또는 API 키 있어요라고 말씀해 주세요.', {
     want: { login_way: 'login', no: 'login', have_key: 'key', yes: 'key', connect: 'login' }, hint: '처음이에요, API 키 있어요',
   });
   return way === 'key' ? byKey(c) : byLogin(c);
@@ -55,7 +55,7 @@ async function byKey(c) {
         await ai.verify();
         await saveAi(platform, { provider, tier: 'normal', key });
         await platform.clipboard.clear?.();
-        await say(`${name}와 연결됐어요. 이제 바로 쓰실 수 있어요. 복사해 두신 API 키는 안전하게 지웠어요.`);
+        await say(`${name}와 연결됐어요. 이제 바로 쓰실 수 있어요. 복사해 두신 API 키는 안전하게 지웠어요.`, true);
         return ai;
       } catch (e) {
         await say(e.code === 'net' ? e.spoken : '이 API 키로는 연결되지 않아요. 키가 일부만 복사됐거나 삭제된 것일 수 있어요.');
@@ -69,16 +69,24 @@ async function byKey(c) {
 
 async function byLogin(c) {
   const { platform, say, ask } = c;
-  const tier = await ask('무료로 쓰실래요, 아니면 요금을 조금 내고 더 똑똑한 AI를 쓰실래요? 무료, 또는 유료라고 말씀해 주세요.', { want: { free_way: 'free', paid_way: 'normal', yes: 'free', no: 'quit' }, hint: '무료, 유료' });
+  const last = platform.leave && (await platform.store.get('ai'))?.tier;
+  let tier = last && await ask(`지난번처럼 ${last === 'free' ? '무료' : '유료'} AI로 다시 연결할까요? 네, 아니요로 말씀해 주세요.`, { want: { yes: last, no: null, free_way: 'free', paid_way: 'normal' }, hint: '네, 아니요' });
+  tier ||= await ask('무료로 쓰실래요, 아니면 요금을 조금 내고 더 똑똑한 AI를 쓰실래요? 무료, 또는 유료라고 말씀해 주세요.', { want: { free_way: 'free', paid_way: 'normal', yes: 'free', no: 'quit' }, hint: '무료, 유료' });
   if (tier === 'quit') { await say('네, 연결하지 않을게요. 나중에 AI 연결해 줘라고 하시면 돼요.'); return null; }
-  await say('오픈라우터에 로그인할게요. 여러 회사의 AI를 한 계정으로 쓸 수 있는 서비스예요.');
-  await say(platform.guide
+  if (platform.leave) await say(`오픈라우터에 로그인할게요. 여러 회사의 AI를 한 계정으로 쓰는 서비스예요. 영어 화면이 나오면 컨티뉴 위드 구글을, 마지막에 오소라이즈를 누르세요. 끝나면 이 화면으로 돌아와요. 연결은 말로를 닫으면 끊어지고, 길어도 하루면 끊어져요.${tier === 'normal' ? ' 쓸 수 있는 금액은 1달러까지로 정해 둘게요. 충전은 오픈라우터에서 직접 하셔야 해요.' : ''}`);
+  else await say('오픈라우터에 로그인할게요. 여러 회사의 AI를 한 계정으로 쓸 수 있는 서비스예요.');
+  if (!platform.leave) await say(platform.guide
     ? '영어 화면이 나오지만, 제가 한국어로 알려 드리고 눌러 드릴게요. 비밀번호만 직접 입력해 주세요.'
     : '영어 화면이 나와요. 컨티뉴 위드 구글 버튼을 누르고 구글 계정으로 로그인하세요. 마지막에 오소라이즈 버튼을 누르시면 끝나요.');
-  if (tier === 'normal') await say('한 달 사용 한도는 5달러로 정해 둘게요. 충전은 오픈라우터에서 직접 하셔야 해요.');
+  if (tier === 'normal' && !platform.leave) await say('한 달 사용 한도는 5달러로 정해 둘게요. 충전은 오픈라우터에서 직접 하셔야 해요.');
   if (await ask('준비되셨으면 네라고 말씀해 주세요.', { want: { yes: 'go', login_way: 'go', no: 'quit' }, hint: '네, 아니요', strict: true }) === 'quit') return null;
 
   const verifier = random(48), state = random(16);
+  if (platform.leave) { // 새 창을 띄우지 않고 이 화면에서 로그인하러 갔다 온다
+    const q = new URLSearchParams({ callback_url: platform.callback, code_challenge: await challenge(verifier), code_challenge_method: 'S256', key_label: 'Mallo web', expiration: '1-day', state });
+    if (tier === 'normal') q.set('limit', '1');
+    platform.leave(`https://openrouter.ai/auth?${q}`, { verifier, state, tier }); return null;
+  }
   let back;
   try {
     back = await platform.oauth(async (redirect) => {
@@ -91,7 +99,13 @@ async function byLogin(c) {
     await say('로그인이 끝나지 않았어요. 괜찮아요, 언제든 AI 연결해 줘라고 말씀하시면 다시 해 드릴게요.');
     return null;
   }
-  const r = await platform.http({ url: 'https://openrouter.ai/api/v1/auth/keys', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: back.code, code_verifier: verifier, code_challenge_method: 'S256' }) });
+  return finishLogin(c, { code: back.code, verifier, tier });
+}
+
+/** 로그인하고 받은 확인 번호를 API 키로 바꾸고, 한 번 말을 걸어 본다 */
+export async function finishLogin(c, { code, verifier, tier }) {
+  const { platform, say, ask } = c;
+  const r = await platform.http({ url: 'https://openrouter.ai/api/v1/auth/keys', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: 'S256' }) });
   let key = null; try { key = JSON.parse(r.text).key; } catch { /* 아래에서 처리 */ }
   if (!key) { await say('로그인은 됐는데 연결하지 못했어요. 다시 시도하시려면 AI 연결해 줘라고 말씀해 주세요.'); return null; }
   const ai = new Ai({ platform, provider: 'openrouter', key, tier });
@@ -111,7 +125,7 @@ async function byLogin(c) {
     await say(e.code === 'nofree' ? '연결은 됐는데, 오픈라우터 설정에서 무료 AI가 꺼져 있어요. 다음에 AI를 쓰실 때 설정을 여는 것부터 도와드릴게요.' : e.code === 'money' ? '연결은 됐는데, 오픈라우터에 충전된 금액이 없어요. 충전하시거나, 무료로 바꿔 줘라고 말씀해 주세요.' : `연결은 됐는데 아직 응답이 없어요. ${e.spoken ?? ''}`);
     return ai;
   }
-  await say('다 됐어요. AI가 연결됐어요. 이제 내일 부산 가는 기차 찾아 줘처럼 말씀해 보세요.');
+  await say(platform.lite ? '다 됐어요. AI가 연결됐어요. 약 봉투 읽어 줘나 사진 설명해 줘라고 하시거나, 궁금한 것을 물어보세요.' : '다 됐어요. AI가 연결됐어요. 이제 내일 부산 가는 기차 찾아 줘처럼 말씀해 보세요.', true);
   return ai;
 }
 

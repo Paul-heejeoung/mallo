@@ -4,6 +4,7 @@ import { tone, VIBES } from './signals.js';
 // 설치하지 않고 써 보는 체험판. 두뇌는 앱과 같고, 메시지만 지어낸 것이다. 진짜 카카오톡과 문자에는 닿지 않는다.
 const ONLY = '휴대폰에 설치한 말로에서 할 수 있어요.';
 export function web() {
+  const real = document.documentElement.dataset.edition === 'web'; // 'web'이면 설치 없이 진짜로 쓰는 말로, 아니면 체험판
   const Rec = window.SpeechRecognition ?? window.webkitSpeechRecognition, mem = new Map(), ago = (m) => Date.now() - m * 60000;
   let read = false, cancel = null, rec = null;
   const talks = [
@@ -11,8 +12,8 @@ export function web() {
     { id: '2', kind: 'sms', who: '행복은행', group: false, fresh: true, canReply: false, items: [{ from: '행복은행', text: '국민연금 612,000원이 입금되었습니다. 잔액 1,840,500원', time: ago(42) }] },
     { id: '3', kind: 'kakao', who: '산악회', group: true, fresh: true, canReply: true, items: [{ from: '영수', text: '토요일 아침 9시에 관악산 입구에서 봐요', time: ago(65) }] },
   ];
-  return {
-    kind: 'web', signal: (n) => { try { navigator.vibrate?.(VIBES[n]?.slice(1) ?? []); } catch { /* 진동이 없는 기기 */ } tone(n); },
+  const pf = {
+    kind: 'web', signal: (n) => { try { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(VIBES[n]?.slice(1) ?? []); } catch { /* 진동이 없는 기기 */ } tone(n); },
     trial: {
       hello: '말로 체험판이에요. 연습용 메시지가 세 개 와 있어요. 카카오톡 읽어 줘라고 말하거나 써 보세요.',
       sent: ' 체험판이라 진짜로 나가지는 않았어요.', friend: '체험판에서는 연습용 메시지를 보낸 엄마와 산악회에게만 답장해 보실 수 있어요.',
@@ -26,7 +27,7 @@ export function web() {
     tts: {
       voices: speech.list,
       async speak(text, { rate = 1, volume = 1, voice: id = '' } = {}) {
-        (window.__said ??= []).push(text); let off = false; cancel = () => { off = true; }; const voice = await speech.choose(id); if (off) return; if (!voice) return new Promise((r) => { const t = setTimeout(r, 400 + text.length * 60); cancel = () => { clearTimeout(t); r(); }; });
+        (window.__said ??= []).push(text); let off = false; const voice = await Promise.race([speech.choose(id), new Promise((r) => { cancel = () => { off = true; r(); }; })]); if (off) return; if (!voice) return new Promise((r) => { const t = setTimeout(r, 400 + text.length * 60); cancel = () => { clearTimeout(t); r(); }; });
         await new Promise((done) => {
           const u = new SpeechSynthesisUtterance(text); u.voice = voice; u.lang = 'ko-KR'; u.rate = rate; u.volume = volume;
           const guard = setTimeout(end, 4000 + text.length * 400 / rate); function end() { clearTimeout(guard); cancel = null; done(); }
@@ -51,8 +52,56 @@ export function web() {
     secret: { get: async () => null, set: async () => {} },
     async http(r) { const x = await fetch(r.url, { method: r.method ?? 'GET' }); return { status: x.status, text: await x.text(), headers: {} }; },
     audioRoute: async () => ({ headphones: false, name: '스피커' }), onRoute() {},
-    messages: { ready: async () => true, openSettings: async () => {}, list: async () => talks, async reply(id, text) { talks.find((t) => t.id === id).items.push({ from: '나', text, time: Date.now() }); } },
+    messages: { ready: async () => true, openSettings: async () => {}, list: async () => talks, async reply(id, text) { talks.find((t) => t.id === id).items.push({ from: '나', text, time: Date.now() }); setTimeout(() => dispatchEvent(new Event('mallo-replied')), 1500); } },
     async battery() { const b = await navigator.getBattery?.(); return b ? { percent: Math.round(b.level * 100), charging: b.charging } : null; },
     log() {},
   };
+  return real ? live(pf, (v) => { if (v != null) read = v; return read; }) : pf;
+}
+
+/** 설치 없이 진짜로 쓰는 말로. 설정만 이 브라우저에 남고, AI 열쇠는 화면을 닫으면 사라진다 */
+function live(pf, reading) {
+  const P = 'mallo.', L = localStorage, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), NO = '휴대폰에 설치한 말로에서 할 수 있어요.';
+  const load = (k) => { try { return JSON.parse(L.getItem(P + k)) ?? undefined; } catch { return undefined; } };
+  let key = null, done = null, saved = null; try { saved = JSON.parse(sessionStorage.getItem(P + 'login')); sessionStorage.removeItem(P + 'login'); } catch { /* 없음 */ }
+  const back = saved ? { ...saved, code: q.get('code'), got: q.get('state') } : null, shared = q.has('shared'); if (location.search) history.replaceState(null, '', location.pathname); // 주소에 남은 확인 번호를 바로 지운다
+  delete pf.trial; delete pf.messages;
+  const start = pf.gate, input = $('photo');
+  input.onchange = async () => { const f = input.files[0]; input.value = ''; if (f) done?.(await shrink(f).catch(() => 'bad')); };
+  return Object.assign(pf, {
+    lite: {
+      letters: `카카오톡과 문자는 ${NO}`, news: `뉴스는 ${NO}`, open_app: `다른 앱 열기는 ${NO}`, calendar: `달력은 ${NO}`, notifications: `온 메시지 읽기는 ${NO}`, read_screen: `다른 앱 화면 읽기는 ${NO}`, press: `대신 누르기는 ${NO}`,
+      connect_service: `다른 서비스 연결은 ${NO}`, update: '설치하지 않고 쓰는 말로는 항상 최신 버전이에요.', screen: '여기서는 다른 화면을 볼 수 없어요. 화면을 캡처한 뒤에 사진 설명해 줘라고 하시고, 그 사진을 골라 주세요.',
+    },
+    store: { get: async (k) => (k === 'welcomed' ? true : load(k)), set: async (k, v) => { try { v == null ? L.removeItem(P + k) : L.setItem(P + k, JSON.stringify(v)); } catch { /* 저장을 막아 둔 브라우저 */ } } },
+    secret: { get: async (k) => (k === 'ai.key' ? key : null), set: async (k, v) => { if (k === 'ai.key') key = v; } }, // 화면을 닫으면 사라진다
+    async http(r) {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), r.timeout ?? 20000);
+      try { const x = await fetch(r.url, { method: r.method ?? 'GET', headers: r.headers, body: r.body, signal: c.signal }); return { status: x.status, text: await x.text(), headers: {} }; } finally { clearTimeout(t); }
+    },
+    async gate() {
+      if (load('how') === 'reader') { reading(true); $('intro').hidden = true; $('app').hidden = false; return; } // 지난번에 화면 낭독기를 고르셨으면 바로 연다
+      if (back?.code) $('intro').querySelector('.big1').textContent = '로그인이 끝났어요. 이어서 쓰시려면 아래에서 하나를 누르세요.';
+      await start(); await this.store.set('how', reading() ? 'reader' : 'mallo');
+    },
+    openUrl: async (u) => { window.open(u, '_blank', 'noopener'); },
+    callback: location.origin + location.pathname,
+    leave(url, keep) { sessionStorage.setItem(P + 'login', JSON.stringify(keep)); location.assign(url); },
+    ready: async () => ({ back, shared: shared ? await take().catch(() => null) : null }),
+    /** 사진 한 장. 누르셔야 카메라나 앨범이 열린다. 그만두시면 null */
+    camera: {
+      ask: () => new Promise((r) => { done = (v) => { done = null; r(v); }; }),
+      open(cam) { cam ? input.setAttribute('capture', 'environment') : input.removeAttribute('capture'); input.click(); },
+      drop() { done?.(null); },
+    },
+  });
+}
+async function shrink(file) {
+  const b = await createImageBitmap(file, { imageOrientation: 'from-image' }), k = Math.min(1, 1600 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85).split(',')[1];
+}
+/** 다른 앱에서 공유로 보내신 글이나 사진. 이 기기 안의 서비스 일꾼이 받아 두었다 */
+async function take() {
+  const c = await caches.open('mallo-shared'), t = await c.match('text'), f = await c.match('file'), out = { text: t ? await t.text() : '', image: f ? await shrink(await f.blob()) : null };
+  await caches.delete('mallo-shared'); return out;
 }

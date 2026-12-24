@@ -43,7 +43,8 @@ export class Speaker {
     const late = this.readyAt - Date.now(); if (this.fresh && late > 0) await wait(late);
     this.#flush(); const n = this.unread ?? 0; this.unread = 0; if (!n) return;
     const guess = Math.min(15000, 700 + n * 95);
-    await (this.platform.reader?.quiet ? this.platform.reader.quiet(guess) : wait(guess));
+    let off = false; const over = (async () => { while (!off && !this.hush) await wait(40); })(); // 다음 부탁을 하시면 더 기다리지 않는다
+    await Promise.race([this.platform.reader?.quiet ? this.platform.reader.quiet(guess) : wait(guess), over]); off = true;
   }
 
   /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. */
