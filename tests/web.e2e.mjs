@@ -87,6 +87,12 @@ const jobs = {
   '말하는 도중에 멈추면 멈추기 버튼도 사라진다': async () => {
     const x = await open({ slow: true }); await x.p.click('#begin'); await x.p.waitForSelector('#now:not([hidden])'); await x.p.waitForTimeout(400); await x.p.click('#stop'); await x.p.waitForTimeout(900); assert.equal(await x.p.isVisible('#now'), false); assert.deepEqual(x.er, []); await x.c.close();
   },
+  '글자가 가장 커도 멈추기와 말하기가 늘 보이고, 홈페이지에서 고른 크기와 색을 이어받는다': async () => {
+    const x = await open({ viewport: { width: 360, height: 740 } }); await x.p.evaluate(() => { localStorage.removeItem('mallo.look'); localStorage.setItem('mallo.view', JSON.stringify({ size: '4', theme: 'yellow' })); }); await x.p.reload(); await x.p.waitForFunction(() => !document.getElementById('begin').disabled);
+    const at = (id) => x.p.evaluate((id) => { const r = document.getElementById(id).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, right: r.right }; }, id), inside = (r, w) => assert.ok(r.top >= 0 && r.bottom <= 742 && r.right <= 361, `${w} ${JSON.stringify(r)}`);
+    assert.equal(await x.p.evaluate(() => document.documentElement.dataset.theme), 'yellow'); inside(await at('begin-reader'), '낭독기로 듣기'); inside(await at('begin'), '목소리로 듣기');
+    await x.p.click('#begin'); await x.said(/말로예요/); await x.tell('도움말'); await x.p.waitForTimeout(700); inside(await at('talk'), '말하기'); assert.equal(await x.p.evaluate(() => document.documentElement.scrollWidth), 360); await x.c.close();
+  },
   '다음으로 넘긴 항목과, 새 질문의 대답 버튼이 화면 안에 있다': async () => {
     await Promise.all([1, 1.7].map(async (size) => { const x = await open({ viewport: { width: 360, height: 740 } }); await x.p.evaluate((size) => localStorage.setItem('mallo.look', JSON.stringify({ size })), size); await x.p.reload(); await x.p.click('#begin'); await x.said(/말로예요/); await x.p.waitForTimeout(300);
       const see = (q) => x.p.evaluate((q) => { const e = [...document.querySelectorAll(q)].at(-1), d = document.getElementById('talk').closest('form, footer, #dock, #bar') ?? document.getElementById('talk'), r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, dock: d.getBoundingClientRect().top }; }, q);

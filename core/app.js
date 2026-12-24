@@ -572,7 +572,7 @@ export class Mallo {
     if (this.speaker.length !== 'short') await this.#billDay(pay);
   }
   async #billDay(pay) {
-    this.bill = null; const d = pay.due, z = (n) => String(n).padStart(2, '0'), day = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, title = `${pay.name ? `${pay.name} ` : ''}고지서 내는 날`, on = `${d.getMonth() + 1}월 ${d.getDate()}일`;
+    this.bill = null; const d = pay.due, z = (n) => String(n).padStart(2, '0'), day = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`, title = '고지서 내는 날', on = `${d.getMonth() + 1}월 ${d.getDate()}일`;
     if (!(await this.confirm('내는 날을 휴대폰 달력에 넣어 드릴까요?'))) return;
     const had = await this.platform.calendar.list?.(day, day).catch(() => null);
     if (had?.some((x) => x.title === title) && !(await this.confirm(`${on}에 ${josa(title, '이/가')} 벌써 들어 있어요. 다른 고지서라서 하나 더 넣을까요?`))) return void await this.speaker.say('네, 더 넣지 않았어요.');

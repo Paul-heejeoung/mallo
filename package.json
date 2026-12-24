@@ -1,7 +1,7 @@
 {
   "name": "mallo",
   "productName": "말로",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "말로 시키고 소리와 진동으로 받는 비서. 시각장애인을 위한 AI 에이전트.",
   "license": "MIT",
   "type": "module",

@@ -38,7 +38,7 @@ const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : 
 <div><label for="v-zoom">화면 전체 확대</label><select id="v-zoom" name="zoom">${opt([['', '안 함'], ['2', '두 배'], ['3', '세 배'], ['4', '네 배']])}</select></div>
 </div></details></section><p id="viewsay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0"></p>
 <main id="main" tabindex="-1">${body}</main>
-<footer><nav aria-label="그 밖의 화면"><ul><li><a href="${p}teach.html">가르치는 분께: 20분 수업안</a></li><li><a href="${p}changes.html">새로 나온 것과 고친 것</a></li><li><a href="${p}share.html">말로를 알려 주실 분께</a></li><li><a href="${p}agents.html">AI 에이전트와 개발자 안내</a></li></ul></nav><p>말로 ${version} 시험판</p></footer>
+<footer><nav aria-label="그 밖의 화면"><ul><li><a href="${p}index.html#help">도움 글</a></li><li><a href="${p}teach.html">가르치는 분께: 20분 수업안</a></li><li><a href="${p}changes.html">새로 나온 것과 고친 것</a></li><li><a href="${p}share.html">말로를 알려 주실 분께</a></li><li><a href="${p}agents.html">AI 에이전트와 개발자 안내</a></li></ul></nav><p>말로 ${version} 시험판</p></footer>
 </div></div><div id="pan" role="region" aria-label="확대한 화면 움직이기"><button type="button" data-to="up">위</button><button type="button" data-to="left">왼쪽</button><button type="button" data-to="off">끄기</button><button type="button" data-to="right">오른쪽</button><button type="button" data-to="down">아래</button></div></body></html>
 `; };
 const ld = () => JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '말로', alternateName: 'Mallo', url: BASE, description: '시각장애인을 위한 말로 쓰는 AI 비서. 카카오톡을 읽고 답장하고, 종이의 글자를 읽고, 휴대폰 앱과 웹을 대신 쓰고 결과를 소리와 진동으로 알려 준다.', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Android 8+, Windows 10+, macOS 13+', softwareVersion: version, inLanguage: 'ko', isAccessibleForFree: true, license: 'https://opensource.org/license/mit', audience: { '@type': 'PeopleAudience', audienceType: '시각장애인, 저시력인' }, accessibilityFeature: ['audioDescription', 'readingOrder', 'highContrastDisplay', 'resizeText'], offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' }, downloadUrl: files.map((f) => f.url) });
@@ -122,6 +122,9 @@ ${files.map((f) => `- [${f.label}](${f.url}): ${f.requires}, ${f.arch}, SHA-256 
 - [설치 방법](${BASE}install.html): 기기별 단계와 경고를 지나는 방법
 - [AI 에이전트와 개발자 안내](${BASE}agents.html): 설치를 도울 때 지킬 것
 - [downloads.json](${BASE}downloads.json): 파일 주소와 SHA-256
+- [톡백으로 카카오톡 듣고 답장하기](${BASE}kakaotalk.html): 말로 없이 톡백만으로 하는 방법
+- [눈이 나빠진 부모님 휴대폰, 첫 한 시간](${BASE}family.html): 가족이 할 순서와 도움받을 곳
+- [홈 화면에 추가하기](${BASE}homescreen.html): 안드로이드 크롬, 삼성 인터넷, 아이폰 사파리
 - [카톡 답장 20분 수업안](${BASE}teach.html): 복지관·가족용
 - [새로 나온 것과 고친 것](${BASE}changes.html)
 - [개인정보](${BASE}privacy.html)

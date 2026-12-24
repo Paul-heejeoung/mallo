@@ -78,3 +78,10 @@ test('웹 버전: 말로의 설치 방법과 홈페이지만 버튼으로 드린
   assert.equal(await on('설치 방법 알려 줘'), 'https://x/install.html'); assert.equal(await on('말로 홈페이지 열어 줘'), 'https://x/index.html'); assert.equal(await on('홈 화면에 추가하는 방법'), 'https://x/homescreen.html');
   for (const t of ['코레일 홈페이지 열어 줘', '카카오톡 설치 방법 알려 줘']) assert.equal(await on(t), undefined, t);
 });
+test('고지서: 가리고 전했으면 내는 날도 소리 내지 않고, 다 들으신 뒤에 여쭌다. 같은 날 같은 것은 한 번 더 확인한다', async () => {
+  const L = (t, y) => ({ t, x: 0.2, y, w: 0.6, h: 0.05, a: 0, c: 0.9 }), page = { light: 120, lines: [L('관리비 고지서', 0.1), L('납부금액 52,000원', 0.2), L('납부기한 2027.01.05', 0.3)] };
+  const bill = async (had = []) => { const cal = [], al = [], x = await mk({ eyes: { open: async () => ({ flash: true }), close: async () => {}, light: async () => {}, frame: async () => page, snap: async () => ({ image: 'x', light: 100 }) }, calendar: { list: async () => had, add: async (e) => void cal.push(e) }, alarms: { list: async () => ({ list: [] }), add: async (a) => { al.push(a); return { exact: true, allowed: true }; }, drop: async () => {} } }); x.m.snapMs = 1; return { ...x, cal, al }; };
+  { const x = await bill(); await x.m.hear('손님 오셨어'); x.p.clear(); await x.m.hear('고지서 읽어 줘'); assert.ok(!x.m.pending); assert.doesNotMatch(x.p.all(), /1월 5일|52,000/); }
+  { const x = await bill(); const h = x.m.hear('고지서 읽어 줘'); await until(() => x.m.pending); if (!/달력/.test(x.m.pending.question)) await x.m.hear('혼자'); await asks(x.m, /달력에 넣어/); await x.m.hear('네'); await asks(x.m, /1월 4일 오전 9시에 알려/); await x.m.hear('네'); await h; assert.equal(x.cal.length, 1); assert.equal(new Date(x.al[0].at).getDate(), 4); }
+  { const x = await bill([{ title: '고지서 내는 날', start: '2027-01-05T09:00' }]); const h = x.m.hear('고지서 읽어 줘'); await until(() => x.m.pending); if (!/달력/.test(x.m.pending.question)) await x.m.hear('혼자'); await asks(x.m, /달력에 넣어/); await x.m.hear('네'); await asks(x.m, /벌써 들어 있어요/); await x.m.hear('아니요'); await h; assert.equal(x.cal.length, 0); }
+});

@@ -4,3 +4,6 @@
 .intro{max-width:34rem;padding-top:2rem}.intro .big1{font-size:1.7rem;line-height:1.35;font-weight:800;margin:.6rem 0 1rem}.intro li{margin:.5rem 0}.intro h2{margin-top:1.6rem}.intro button{display:block;width:100%;margin:.7rem 0;padding:1rem 1.3rem;text-align:left;font-size:1.3rem;border-width:3px;border-radius:1.4rem}.intro button span{display:block;font-size:1rem;font-weight:500}.intro #begin-reader{background:var(--go);color:var(--go-ink);border-color:var(--go-edge)}
 .trial{margin:0 0 .8rem;padding:.6rem .9rem;border:2px dashed var(--edge);border-radius:1rem;font-size:.95rem}.intro a,.trial a{color:inherit;font-weight:800;text-underline-offset:.2em;display:inline-block;padding:.35rem 0}
 .tell{margin:0 0 1rem}.tell p{margin:.3rem 0 0}.tell p:empty{display:none}
+/* 글자를 아주 크게 쓰셔도 시작 버튼이 첫 화면에 들어오게 */
+:root[data-big] .intro{padding-top:.4rem}:root[data-big] .intro h1{font-size:min(1.1rem,10vw)}:root[data-big] .intro h1::before{width:1em;height:1em}:root[data-big] .intro .big1{margin:.3rem 0;font-size:min(1rem,8vw);font-weight:600}:root[data-big] .intro h2{margin:.4rem 0 .2rem;font-size:min(1rem,9vw)}
+:root[data-big] .intro #begin-reader,:root[data-big] .intro #begin{margin:.3rem 0;padding:.4rem .6rem;font-size:min(1.1rem,10vw);border-radius:1rem}:root[data-big] .intro button span{font-size:min(.8rem,6.5vw)}
