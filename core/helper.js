@@ -3,7 +3,6 @@
 import { MODEL } from './helper-model.js';
 
 export const DIM = 2048;
-const CHO = 19, JUNG = 21;
 
 export function features(text) {
   const s = `^${text.toLowerCase().replace(/[^가-힣a-z0-9]/g, '').slice(0, 80)}$`;
@@ -19,7 +18,6 @@ export function features(text) {
   return [...m].map(([k, v]) => [k, v / norm]);
 }
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; return h >>> 1; }
-void CHO; void JUNG;
 
 let net;
 function load() {
@@ -46,6 +44,7 @@ export function infer(x, { W, b, V, c, H, K }) {
 
 /** @returns {{intent:string, score:number}} */
 export function understand(text) {
+  if (!/[가-힣a-z0-9]/i.test(text)) return { intent: 'unsure', score: 0 }; // 못 알아들은 소리를 '네'로 넘겨짚지 않는다
   const n = load();
   const { p } = infer(features(text), n);
   let best = 0; for (let k = 1; k < p.length; k++) if (p[k] > p[best]) best = k;

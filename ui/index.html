@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<title>말로</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>말로</h1>
+  <p id="state">준비하고 있어요</p>
+  <div id="talk-row">
+    <button id="talk" type="button" class="block go"><span>말하기</span></button>
+    <button id="stop" type="button" class="block halt"><span>멈추기</span></button>
+  </div>
+  <div id="choices" role="group" aria-label="대답 고르기" hidden></div>
+  <form id="write">
+    <label for="text">글자로 시키기</label>
+    <div class="row"><input id="text" type="text" autocomplete="off" enterkeyhint="send"><button type="submit">시키기</button></div>
+  </form>
+  <section aria-labelledby="h-log">
+    <h2 id="h-log">나눈 이야기</h2>
+    <ol id="log"></ol>
+    <div class="row wrap">
+      <button type="button" data-say="repeat">다시 듣기</button>
+      <button type="button" data-say="next">다음 내용</button>
+      <button type="button" data-say="unmask">가린 것 듣기</button>
+    </div>
+  </section>
+  <section aria-labelledby="h-easy">
+    <h2 id="h-easy">바로 하기</h2>
+    <div id="easy" class="row wrap"></div>
+  </section>
+  <section aria-labelledby="h-set">
+    <h2 id="h-set" tabindex="-1">설정</h2>
+    <div class="set"><label for="s-rate">말 빠르기</label><select id="s-rate"><option value="0.7">아주 천천히</option><option value="0.85">천천히</option><option value="1">보통</option><option value="1.3">빠르게</option><option value="1.7">아주 빠르게</option><option value="2.2">가장 빠르게</option></select></div>
+    <div class="set"><label for="s-voice">읽는 목소리</label><select id="s-voice"><option value="mallo">말로 목소리</option><option value="reader">톡백, 보이스오버 같은 화면 낭독기</option></select></div>
+    <div class="set"><label for="s-listen">물어본 뒤 바로 듣기</label><select id="s-listen"><option value="on">바로 들어요</option><option value="off">말하기 단추를 눌러야 들어요</option></select></div>
+    <div class="set"><label for="s-hours">개인정보 확인 간격</label><select id="s-hours"><option value="2">두 시간마다</option><option value="5">다섯 시간마다</option><option value="24">하루마다</option></select></div>
+    <div class="set"><label for="s-habit">이어폰 습관 기억</label><select id="s-habit"><option value="on">기억해요</option><option value="off">기억하지 않아요</option></select></div>
+    <div class="set"><label for="s-size">글자 크기</label><select id="s-size"><option value="1">보통</option><option value="1.3">크게</option><option value="1.7">아주 크게</option><option value="2.4">가장 크게</option></select></div>
+    <div class="set"><label for="s-width">보는 너비</label><select id="s-width"><option value="full">넓게</option><option value="mid">좁게</option><option value="slim">아주 좁게, 시야가 좁은 분께</option></select></div>
+    <div class="set"><label for="s-theme">화면 색</label><select id="s-theme"><option value="auto">기기 설정 따르기</option><option value="dark">검은 바탕</option><option value="light">흰 바탕</option></select></div>
+    <div class="set"><label for="s-about">말로가 알아 두면 좋은 것</label><textarea id="s-about" rows="3" aria-describedby="about-note"></textarea><p id="about-note">예: 수원에 살아요. 안내견과 함께 다녀요. 주민번호나 비밀번호는 적지 마세요.</p></div>
+  </section>
+</main>
+<div id="announce" class="sr" aria-live="assertive"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

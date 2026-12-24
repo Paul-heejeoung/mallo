@@ -70,8 +70,11 @@ export class Mallo {
     this.speaker.stop();
     this.emit({ type: 'user', text });
     const { intent: guess, score } = forced ? { intent: forced, score: 1 } : understand(text);
-    const intent = quick(text) ?? (score >= SURE ? guess : 'unsure');
-    if (CONTROL.has(intent) && !(this.pending?.want?.[intent])) return this.#control(intent);
+    // '네'와 '아니요'는 일을 벌이는 말이라 훨씬 확실할 때만 받아들인다
+    const intent = quick(text) ?? (score >= (guess === 'yes' || guess === 'no' ? 0.85 : SURE) ? guess : 'unsure');
+    // 자유롭게 답하는 질문에서는 딱 떨어지는 명령만 명령으로 본다 ("수원이요"를 "다음"으로 듣지 않게)
+    const free = this.pending && !this.pending.want && !forced;
+    if (CONTROL.has(intent) && !(this.pending?.want && intent in this.pending.want) && (!free || intent === 'stop' && quick(text) || /^(다시|다시 말해 ?줘|뭐라고요?|천천히|빨리)$/.test(text))) return this.#control(intent);
     if (this.pending) return this.#answer(text, intent);
     if (this.agent) {
       if (intent === 'progress') return this.speaker.say(this.lastProgress ?? '아직 하고 있어요. 조금만 기다려 주세요.');
@@ -106,7 +109,7 @@ export class Mallo {
     this.platform.oauthCancel?.();
     const was = this.agent || this.pending || this.busy;
     this.speaker.stop();
-    this.agent?.cancel();
+    this.agent?.cancel(); this.platform.localClaude?.stop();
     const p = this.pending; this.pending = null; p?.reject(new Cancelled());
     this.#state('idle');
     if (was) { await wait(50); await this.speaker.say('네, 멈췄어요.', { remember: false }); }
@@ -146,7 +149,7 @@ export class Mallo {
     this.platform.signal('private');
     const q = route.headphones
       ? `읽어 드릴 내용에 ${josa(why, '이/가')} 있어요. 이어폰이 이어져 있는데, 지금 귀에 끼고 계신가요?`
-      : `읽어 드릴 내용에 ${josa(why, '이/가')} 있어요. 지금은 소리가 밖으로 나가요. 주변에 다른 분이 계신가요?`;
+      : `읽어 드릴 내용에 ${josa(why, '이/가')} 있어요.${route.headphones === false ? ' 지금은 소리가 밖으로 나가요.' : ''} 주변에 다른 분이 계신가요?`;
     const outer = this.pending; this.pending = null;
     try {
       const r = await this.ask(`${q} ${route.headphones ? '이어폰' : '혼자'}, 또는 같이 있어요라고 말씀해 주세요.`, {

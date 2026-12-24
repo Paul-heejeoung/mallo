@@ -1,0 +1,38 @@
+/* 점자블록에서 가져온 모양: 줄은 가도 된다, 점은 멈춘다. */
+:root{--size:1;--ink:#141414;--ground:#fff;--soft:#f1f0ea;--edge:#5c5a52;--go:#ffd21f;--go-ink:#141414;--ridge:#c79a00;--focus:#0a4bd6;color-scheme:light}
+:root[data-theme=dark]{--ink:#fffdf2;--ground:#101010;--soft:#232320;--edge:#b9b5a4;--focus:#8fd0ff;color-scheme:dark}
+@media (prefers-color-scheme:dark){:root[data-theme=auto]{--ink:#fffdf2;--ground:#101010;--soft:#232320;--edge:#b9b5a4;--focus:#8fd0ff;color-scheme:dark}}
+*{box-sizing:border-box}
+html{font-size:calc(1.125rem*var(--size));-webkit-text-size-adjust:none}
+body{margin:0;background:var(--ground);color:var(--ink);font:500 1rem/1.6 "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:44rem;margin:0 auto;padding:1rem 1rem 4rem}
+:root[data-width=mid] main{max-width:20rem}
+:root[data-width=slim] main{max-width:11rem;padding-inline:.25rem}
+h1{font-size:1.5rem;line-height:1.2;margin:.25rem 0;font-weight:800}
+h2{font-size:1.25rem;margin:2.25rem 0 .75rem;font-weight:800}
+#state{margin:0 0 .75rem;min-height:1.6em}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:3rem;padding:.5rem 1rem;border:2px solid var(--edge);border-radius:.35rem;background:var(--soft);font-weight:700}
+:focus-visible{outline:4px solid var(--focus);outline-offset:3px}
+#talk-row{display:grid;grid-template-columns:2fr 1fr;gap:.6rem}
+:root[data-width=slim] #talk-row,:root[data-width=mid] #talk-row{grid-template-columns:1fr}
+.block{position:relative;min-height:9.5rem;border:0;border-radius:.5rem;background:var(--go);color:var(--go-ink);font-size:1.9rem;font-weight:800;padding:.5rem;overflow:hidden}
+.block span{position:relative;display:inline-block;background:var(--go);padding:.1em .45em;border-radius:.2em}
+.go::before{content:"";position:absolute;inset:.7rem;background:repeating-linear-gradient(90deg,var(--ridge) 0 .7rem,transparent .7rem 2rem);background-position:center;border-radius:.3rem}
+.halt{font-size:1.35rem}
+.halt::before{content:"";position:absolute;inset:.5rem;background:radial-gradient(circle,var(--ridge) 0 .42rem,transparent .47rem) center/1.7rem 1.7rem}
+:root[data-state=listening] .go{box-shadow:0 0 0 .35rem var(--ground),0 0 0 .75rem var(--focus)}
+.row{display:flex;gap:.5rem}.wrap{flex-wrap:wrap}
+form{margin-top:1.25rem}label{display:block;font-weight:700;margin-bottom:.35rem}
+input,select,textarea{width:100%;min-height:3rem;padding:.5rem .7rem;border:2px solid var(--edge);border-radius:.35rem;background:var(--ground)}
+.row input{flex:1;min-width:0}
+:root[data-width=slim] .row{flex-wrap:wrap}:root[data-width=slim] .row>*{flex:1 1 100%}
+#choices{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.9rem}#choices[hidden]{display:none}
+#choices button{flex:1 1 9rem;min-height:4rem;font-size:1.25rem;border-width:3px}
+#log{list-style:none;margin:0 0 1rem;padding:0;display:grid;gap:.6rem}
+#log li{padding:.6rem .8rem;border-left:.4rem solid var(--edge);background:var(--soft);white-space:pre-line}
+#log li.me{border-color:var(--focus)}#log li.result{border-color:var(--go);font-size:1.15rem;font-weight:700}
+#log b{display:block;font-size:.9rem}
+.set{margin-bottom:1rem}.set p{margin:.35rem 0 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (forced-colors:active){.block{border:3px solid ButtonText}}

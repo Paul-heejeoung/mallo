@@ -4,6 +4,7 @@ export const PROVIDERS = {
   anthropic: { name: '클로드', base: 'https://api.anthropic.com/v1', normal: 'claude-haiku-5-5', smart: 'claude-sonnet-5-6' },
   openai: { name: '챗지피티', base: 'https://api.openai.com/v1', normal: 'gpt-6.1-terra', smart: 'gpt-6.2-sol' },
   google: { name: '제미나이', base: 'https://generativelanguage.googleapis.com/v1beta/openai', normal: 'gemini-helium', smart: 'gemini-4-carbon' },
+  local: { name: '이 컴퓨터의 클로드', base: '', normal: 'haiku', smart: 'sonnet' },
   custom: { name: '직접 이은 인공지능', base: '', normal: '' },
 };
 
@@ -62,9 +63,15 @@ export class Ai {
     return j;
   }
   /** 열쇠가 진짜 되는지 */
-  async verify() { await this.#call('GET', this.provider === 'openrouter' ? '/key' : '/models'); return true; }
+  async verify() {
+    if (this.provider === 'local') { await this.chat([{ role: 'system', content: '짧게 답한다.' }, { role: 'user', content: '네 라고만 답해' }]); return true; }
+    await this.#call('GET', this.provider === 'openrouter' ? '/key' : '/models'); return true; }
 
   async chat(messages, tools) {
+    if (this.provider === 'local') {
+      try { return await this.platform.localClaude.chat({ messages, tools, model: this.model }); }
+      catch (e) { const t = String(e.message ?? e); throw new AiError(/log ?in|auth|credential/i.test(t) ? 'key' : /limit/i.test(t) ? 'limit' : /stopped/.test(t) ? 'other' : 'busy', t); }
+    }
     const body = { model: this.model, messages, [this.provider === 'openai' ? 'max_completion_tokens' : 'max_tokens']: 4000 };
     if (tools?.length) { body.tools = tools; body.tool_choice = 'auto'; }
     if (this.provider === 'openrouter' && !this.allowLearning) body.provider = { data_collection: 'deny' };

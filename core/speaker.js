@@ -3,6 +3,7 @@ import { detect, mask, kindsOf, isHealth } from './privacy.js';
 import { speakable, chunks } from './text.js';
 import { plain } from './words.js';
 
+const NTH = ['', '첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
 export class Speaker {
   /** @param {{platform, gate, emit:(e)=>void, askPrivacy:(why:string, route)=>Promise<'earphones'|'alone'|'company'>}} o */
   constructor({ platform, gate, emit, askPrivacy }) {
@@ -44,7 +45,7 @@ export class Speaker {
     if (to < 0) return this.say('처음이에요.');
     if (to >= d.items.length) return this.say('끝까지 다 읽었어요. 처음부터 들으시려면 처음부터라고 말씀해 주세요.');
     d.at = to;
-    return this.#read(d.items[to], d.items.length > 2 && to > 0 ? `${to}번째. ` : '');
+    return this.#read(d.items[to], d.items.length > 2 && to > 0 ? `${NTH[to] ?? `${to}`} 번째. ` : '');
   }
   async readAll(fromStart = false) {
     const d = this.deck;

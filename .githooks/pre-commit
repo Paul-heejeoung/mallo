@@ -57,7 +57,7 @@ if printf "%s\n" "$added_lines" | LC_ALL=C grep -Eq "$TOKEN_PAT"; then
   echo "[Harness Pre-Commit] Blocked: potential API token detected in staged diff." >&2
   exit 1
 fi
-if printf "%s\n" "$added_lines" | LC_ALL=C grep -Eq "$PEM_PAT"; then
+if printf "%s\n" "$added_lines" | LC_ALL=C grep -Eq -e "$PEM_PAT"; then
   echo "[Harness Pre-Commit] Blocked: PEM private key detected in staged diff." >&2
   exit 1
 fi

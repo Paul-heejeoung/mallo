@@ -19,7 +19,7 @@ export async function loadAi(platform) {
   const cfg = await platform.store.get('ai');
   if (!cfg) return null;
   const key = await platform.secret.get('ai.key');
-  if (!key && cfg.provider !== 'custom') return null;
+  if (!key && !['custom', 'local'].includes(cfg.provider)) return null;
   return new Ai({ platform, ...cfg, key });
 }
 export async function forgetAi(platform) { await platform.store.set('ai', null); await platform.secret.set('ai.key', null); }
@@ -27,6 +27,14 @@ export async function forgetAi(platform) { await platform.store.set('ai', null);
 /** @param {{platform, say, ask, confirm}} c  @returns {Promise<Ai|null>} */
 export async function connectAi(c) {
   const { platform, say, ask } = c;
+  if (await platform.localClaude?.available()) {
+    if (await ask('이 컴퓨터에 클로드가 깔려 있어요. 그 클로드로 바로 이을까요? 네, 아니요로 말씀해 주세요.', { want: { yes: true, no: false }, hint: '네, 아니요' })) {
+      await say('되는지 확인해 볼게요. 잠깐만 기다려 주세요.');
+      const ai = new Ai({ platform, provider: 'local', tier: 'normal' });
+      try { await ai.verify(); await saveAi(platform, { provider: 'local', tier: 'normal' }); await say('됐어요. 이제 클로드에게 큰일을 시킬 수 있어요. 내일 부산 가는 기차 찾아 줘라고 말씀해 보세요.'); return ai; }
+      catch (e) { platform.log?.(String(e.detail ?? e)); await say('클로드가 대답하지 않아요. 클로드에 로그인되어 있는지 확인해 주세요. 다른 방법으로 이어 볼게요.'); }
+    }
+  }
   await say('큰 인공지능을 이어 볼게요. 모르는 말이 나오면 언제든 모르겠어요라고 말씀하세요.');
   const way = await ask('연결 열쇠를 이미 복사해 두셨나요, 아니면 처음이신가요? 처음이에요, 또는 열쇠 있어요라고 말씀해 주세요.', {
     want: { login_way: 'login', no: 'login', have_key: 'key', yes: 'key', connect: 'login' }, hint: '처음이에요, 열쇠 있어요',

@@ -70,3 +70,5 @@ test('다른 서비스: 등록, 로그인, 도구 목록, 읽기와 쓰기 확�
     await ag.run('일정'); assert.equal(asked.length, 1); assert.match(asked[0], /카카오에서/); assert.ok(!seen.join().includes('9999')); assert.deepEqual(got, ['authorization_code', 'refresh_token']);
   } finally { srv.close(); }
 });
+test('못 알아들은 소리는 네가 아니다', async () => { const p = fake(); const m = await boot(p); for (const t of ['', '。', '安妮', '다.', '과면 좋아']) { let r = 'none'; const a = m.confirm('지울까요?').then((v) => { r = v; }); await until(() => m.pending); await m.hear(t); assert.equal(r, 'none', t); await m.hear('아니요'); await a; assert.equal(r, false); } });
+test('자유 대답은 명령으로 듣지 않는다', async () => { const p = fake(); const m = await boot(p); for (const t of ['수원이요', '세 시요', '엄마한테 보내는 거', '두 번째']) { const a = m.ask('무엇인가요?'); await until(() => m.pending); await m.hear(t); assert.equal(await a, t); } });

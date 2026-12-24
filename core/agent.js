@@ -14,8 +14,8 @@ const N = (description) => ({ type: 'integer', description });
 export function toolsFor(platform, services) {
   const t = [
     fn('finish', '일이 끝났거나 더 할 수 없을 때 결과를 전한다.', {
-      summary: S('결론 한 문장. 귀로만 듣는다. 40자 안팎 존댓말.'),
-      details: { type: 'array', items: { type: 'string' }, description: '더 듣고 싶을 때 하나씩 들려줄 항목. 항목마다 한두 문장. 표·기호·주소 금지.' },
+      summary: S('결론 한 문장. 귀로만 듣는다. 가장 궁금한 답(개수, 가장 이른 시각, 가격, 됐는지 안 됐는지)을 바로 넣는다. 나쁜 예: 기차가 있어요. 좋은 예: 아침 기차는 다섯 편이고, 가장 이른 것은 5시 13분이에요.'),
+      details: { type: 'array', items: { type: 'string' }, description: '더 듣고 싶을 때 하나씩 들려줄 항목. 중요한 것부터 많아도 일곱 개. 항목마다 한두 문장. 표·기호·주소 금지.' },
       private: { type: 'boolean', description: '메시지, 메일, 일정, 건강, 돈, 가족 이야기처럼 남이 들으면 곤란한 내용이 있으면 true' },
     }, ['summary', 'private']),
     fn('ask_user', '꼭 필요한 것이 빠졌을 때만 한 가지를 묻는다.', { question: S('한 가지 질문. 고를 것이 있으면 셋까지 말로 알려 준다.') }, ['question']),
