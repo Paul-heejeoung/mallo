@@ -1,18 +1,18 @@
 // 웹 화면을 글로 읽고 누르는 부분. 페이지 안에서 돈다. 두 기기가 같이 쓴다.
 const page = function () {
   const M = (window.__mallo ??= { els: [] });
-  const ROLE = { a: '링크', button: '단추', select: '고르기칸', textarea: '입력칸', summary: '단추' };
-  const AR = { button: '단추', link: '링크', tab: '탭', checkbox: '체크', radio: '라디오', option: '선택지', menuitem: '메뉴', switch: '스위치', combobox: '입력칸', searchbox: '입력칸', textbox: '입력칸' };
+  const ROLE = { a: '링크', button: '버튼', select: '선택 상자', textarea: '입력칸', summary: '버튼' };
+  const AR = { button: '버튼', link: '링크', tab: '탭', checkbox: '체크', radio: '라디오', option: '선택지', menuitem: '메뉴', switch: '스위치', combobox: '입력칸', searchbox: '입력칸', textbox: '입력칸' };
   const vis = (e) => { if (e.closest('[aria-hidden="true"]') && !e.closest('dialog')) return false; if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false; const big = (x) => { const r = x.getBoundingClientRect(); return r.width > 1 && r.height > 1; }; return big(e) || [...e.children].some(big); };
   const clean = (s) => (s ?? '').replace(/\s+/g, ' ').trim();
   const roleOf = (e) => {
     const t = e.tagName.toLowerCase(), r = e.getAttribute('role');
     if (r && AR[r]) return AR[r];
-    if (t === 'input') { const y = e.type; return y === 'hidden' ? null : ['button', 'submit', 'reset', 'image'].includes(y) ? '단추' : y === 'checkbox' ? '체크' : y === 'radio' ? '라디오' : '입력칸'; }
+    if (t === 'input') { const y = e.type; return y === 'hidden' ? null : ['button', 'submit', 'reset', 'image'].includes(y) ? '버튼' : y === 'checkbox' ? '체크' : y === 'radio' ? '라디오' : '입력칸'; }
     if (t === 'a') return e.hasAttribute('href') || e.onclick ? '링크' : null;
     if (ROLE[t]) return ROLE[t];
     if (e.isContentEditable && !e.parentElement?.isContentEditable) return '입력칸';
-    if (e.hasAttribute('onclick') || e.getAttribute('tabindex') === '0') return '단추';
+    if (e.hasAttribute('onclick') || e.getAttribute('tabindex') === '0') return '버튼';
     return null;
   };
   const nameOf = (e) => {
@@ -36,7 +36,7 @@ const page = function () {
       seen.add(n);
       const role = roleOf(n);
       if (role) {
-        const inner = role === '단추' && !/^(BUTTON|INPUT|SUMMARY)$/.test(n.tagName) && n.querySelector('a[href],button,input,select,textarea');
+        const inner = role === '버튼' && !/^(BUTTON|INPUT|SUMMARY)$/.test(n.tagName) && n.querySelector('a[href],button,input,select,textarea');
         if (!inner) {
           if (n.getBoundingClientRect().bottom <= top) return;
           flush();

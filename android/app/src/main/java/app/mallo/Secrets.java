@@ -14,7 +14,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** 연결 열쇠 보관함. 잠그는 열쇠는 기기의 보안 저장소에만 있다. */
+/** API 키 보관함. 잠그는 열쇠는 기기의 보안 저장소에만 있다. */
 final class Secrets {
     private static final String NAME = "mallo.v1";
     private final SharedPreferences p;

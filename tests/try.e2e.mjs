@@ -11,7 +11,7 @@ await Promise.all([['phone', 390, 844, 'light'], ['dark', 390, 844, 'dark'], ['p
   const tell = async (t) => { await p.fill('#text', t); await p.click('#write button'); }, pick = (t) => p.locator('#choices button', { hasText: t }).first().click();
   await check('start'); await p.click('#begin'); await said(/체험판이에요/); await tell('카카오톡 읽어 줘'); await said(/지금 혼자, 아니면/); await check('ask'); await pick('혼자'); await said(/두부/); await check('read');
   await tell('답장해 줘'); await said(/뭐라고 보낼까요/); await tell('두 모 사 갈게'); await said(/이렇게 보낼까요/); await tell('네'); await said(/보냈어요\. 체험판이라 진짜로/);
-  for (const [q, re] of [['약 봉투 읽어 줘', /카메라를 쓰지 않아요/], ['부산 가는 기차표 찾아 줘', /체험판에서 하지 못해요/], ['인공지능 이어 줘', /인공지능 잇기는/], ['업데이트해 줘', /가장 새 판/], ['연금 들어왔는지 문자 좀 봐 줘', /국민연금/]]) { await p.waitForTimeout(300); await tell(q); await said(re); }
+  for (const [q, re] of [['약 봉투 읽어 줘', /카메라를 쓰지 않아요/], ['부산 가는 기차표 찾아 줘', /체험판에서 하지 못해요/], ['AI 연결해 줘', /AI 연결은/], ['업데이트해 줘', /최신 버전/], ['연금 들어왔는지 문자 좀 봐 줘', /국민연금/]]) { await p.waitForTimeout(300); await tell(q); await said(re); }
   if (n === 'phone') { await tell('오늘 서울 날씨'); await said(/서울.*도/); }
   assert.deepEqual(er, [], n);
 }));

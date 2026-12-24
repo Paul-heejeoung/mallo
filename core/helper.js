@@ -44,6 +44,7 @@ export function infer(x, { W, b, V, c, H, K }) {
 
 /** @returns {{intent:string, score:number}} */
 export function understand(text) {
+  text = text.replace(/에이\s?아이|\bAI\b|\bai\b/g, '인공지능').replace(/에이\s?피\s?아이\s?키/g, 'API 키');
   if (!/[가-힣a-z0-9]/i.test(text)) return { intent: 'unsure', score: 0 }; // 못 알아들은 소리를 '네'로 넘겨짚지 않는다
   const n = load();
   const { p } = infer(features(text), n);

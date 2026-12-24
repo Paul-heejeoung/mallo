@@ -1,4 +1,4 @@
-// 위험한 단추 막기. AI의 판단과 상관없이 기기 안에서 정한다.
+// 위험한 버튼 막기. AI의 판단과 상관없이 기기 안에서 정한다.
 // 'handoff' 사용자가 직접, 'confirm' 물어보고, 'ok' 그냥 누름.
 
 const LOOK = /(내역|조회|목록|안내|보기|검색|방법|문의|이력|현황|수단|정보|설정|도움말|약관|결과)\s*$/;
@@ -14,7 +14,7 @@ export function checkTap(el, appName = '') {
   if (PAY.test(label)) return 'handoff';
   if (ACT.test(label)) return 'confirm';
   if (/인증|승인|허용/.test(label) && !/인증번호|안내/.test(label)) return 'confirm'; // 본인 인증은 하나하나 여쭙는다
-  if (!label && /button|단추|image/i.test(el.role ?? '')) return 'confirm';
+  if (!label && /button|단추|버튼|image/i.test(el.role ?? '')) return 'confirm';
   if (DANGER_HOME.test(`${label} ${appName}`) && /켜|시작|on|열|해제|전원/i.test(label)) return 'confirm';
   return 'ok';
 }
@@ -30,7 +30,7 @@ export function checkSubmit(el) {
   return /검색|search|찾기|query/i.test(`${el.label ?? ''} ${el.type ?? ''}`) ? 'ok' : 'confirm';
 }
 
-/** 이어진 서비스의 도구: 읽기만 한다고 밝힌 것만 묻지 않는다 */
+/** 연결된 서비스의 도구: 읽기만 한다고 밝힌 것만 묻지 않는다 */
 export function checkService(tool) {
   const hint = `${tool.name ?? ''} ${tool.description ?? ''}`;
   if (/결제|송금|이체|payment|transfer money/i.test(tool.name ?? '')) return 'handoff';

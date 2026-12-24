@@ -20,7 +20,7 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** 다른 앱을 쓰는 동안 위쪽에 떠서 말로의 말을 보여 주는 판. 톡백은 이 글로 와서 읽고, 옆으로 넘기면 대답 단추가 나온다. */
+/** 다른 앱을 쓰는 동안 위쪽에 떠서 말로의 말을 보여 주는 판. 톡백은 이 글로 와서 읽고, 옆으로 넘기면 대답 버튼이 나온다. */
 final class Panel {
     private final Context c;
     private final WindowManager wm;
@@ -67,7 +67,7 @@ final class Panel {
             picks.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
             for (int i = 0; i < n; i++) { String t = ch.optString(i); put(picks, button(t, 0xffffffff, 0xff171a2c, () -> core.js("window.mallo.hear(" + JSONObject.quote(t) + ")")), row); }
             if (!listening) put(tools, button("말하기", 0xffffc92e, 0xff171a2c, core::press), true);
-            put(tools, button("글자로 쓰기", 0xff1d2140, Color.WHITE, () -> { core.bringFront(); core.js("window.__malloWrite&&window.__malloWrite()"); }), true);
+            put(tools, button("글로 입력", 0xff1d2140, Color.WHITE, () -> { core.bringFront(); core.js("window.__malloWrite&&window.__malloWrite()"); }), true);
             boolean busy = working || listening || state.equals("waiting");
             put(tools, button(busy ? "멈추기" : "닫기", 0xff1d2140, Color.WHITE, () -> { if (busy) core.stopAll(); hide(); core.buttons(); }), true);
         }

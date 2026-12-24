@@ -4,7 +4,7 @@ import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node
 const { version } = JSON.parse(fs.readFileSync('package.json')); const OUT = 'build/site';
 const BASE = process.env.MALLO_BASE ?? 'http://localhost:8123/', FILES = process.env.MALLO_FILES ?? `${BASE}files/`;
 const items = [
-  ['basic', '안드로이드 휴대폰, 기본판', `mallo-basic-${version}.apk`, 'android', 'arm64, arm', '안드로이드 8 이상. 접근성과 알림 허락이 없는 판'],
+  ['basic', '안드로이드 휴대폰, 기본판', `mallo-basic-${version}.apk`, 'android', 'arm64, arm', '안드로이드 8 이상. 접근성과 알림 권한이 없는 판'],
   ['android', '안드로이드 휴대폰, 전체판', `mallo-${version}.apk`, 'android', 'arm64, arm', '안드로이드 8 이상. 접근성과 알림 접근을 쓴다'],
   ['win', '윈도우 컴퓨터', `mallo-${version}-win-x64.exe`, 'windows', 'x64', '윈도우 10 이상'],
   ['mac', '맥, 애플 칩', `mallo-${version}-mac-arm64.dmg`, 'macos', 'arm64', '맥 운영체제 13 이상'],
@@ -20,7 +20,7 @@ for (const [id, label, name, os, arch, needs] of items) {
 }
 vars.filelist = files.map((f) => `<dt>${f.label}</dt><dd><a href="${f.url}">${f.name}</a>, ${f.bytes.toLocaleString('en')} bytes</dd><dd>SHA-256 <code>${f.sha256}</code></dd>`).join('');
 const fill = (s) => s.replace(/\{\{([\w.]+)\}\}/g, (_, k) => { if (!(k in vars)) throw new Error(`모르는 자리: ${k}`); return vars[k]; });
-const NAV = [['index.html', '내려받기'], ['install.html', '설치 방법'], ['privacy.html', '개인정보'], ['accessibility.html', '접근성']];
+const NAV = [['index.html', '다운로드'], ['install.html', '설치 방법'], ['privacy.html', '개인정보'], ['accessibility.html', '접근성']];
 const opt = (o) => o.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : BASE + page; const p = page === '404.html' ? BASE : ''; return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -34,8 +34,8 @@ const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : 
 <section aria-label="보기 설정"><details class="view" id="viewset" hidden><summary>보기 설정: 글자 크기, 색, 너비, 확대</summary><div class="in">
 <div><label for="v-size">글자 크기</label><select id="v-size" name="size">${opt([['1', '보통'], ['1.35', '크게'], ['1.8', '아주 크게'], ['2.5', '두 배 반'], ['4', '네 배']])}</select></div>
 <div><label for="v-theme">색</label><select id="v-theme" name="theme">${opt([['', '기기 설정대로'], ['light', '밝게'], ['dark', '어둡게'], ['yellow', '검은 바탕에 노란 글자'], ['soft', '눈부심이 적은 바탕']])}</select></div>
-<div><label for="v-width">보는 너비</label><select id="v-width" name="width">${opt([['', '넓게'], ['mid', '좁게'], ['slim', '아주 좁게']])}</select></div>
-<div><label for="v-zoom">통째로 확대</label><select id="v-zoom" name="zoom">${opt([['', '안 함'], ['2', '두 배'], ['3', '세 배'], ['4', '네 배']])}</select></div>
+<div><label for="v-width">화면 너비</label><select id="v-width" name="width">${opt([['', '넓게'], ['mid', '좁게'], ['slim', '아주 좁게']])}</select></div>
+<div><label for="v-zoom">화면 전체 확대</label><select id="v-zoom" name="zoom">${opt([['', '안 함'], ['2', '두 배'], ['3', '세 배'], ['4', '네 배']])}</select></div>
 </div></details></section><p id="viewsay" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0"></p>
 <main id="main" tabindex="-1">${body}</main>
 <footer><nav aria-label="그 밖의 화면"><ul><li><a href="${p}share.html">말로를 알려 주실 분께</a></li><li><a href="${p}agents.html">AI 에이전트와 개발자 안내</a></li></ul></nav><p>말로 ${version} 시험판</p></footer>
@@ -56,12 +56,12 @@ t = swap(t, '<title>말로</title>', `<title>말로 써 보기 — 설치 없이
 t = swap(t, '<main>', `<main id="intro" class="intro"><h1>말로 써 보기</h1>
 <p class="big1">화면을 보지 말고, 카톡에 답장해 보세요.</p>
 <p>말로는 시각장애인을 위한 AI 비서예요. 설치도 가입도 없이 여기서 바로 써 보실 수 있어요.</p>
-<ul><li>메시지 세 개는 지어낸 연습용이에요. 진짜 카카오톡은 읽지 않고, 답장도 나가지 않아요.</li><li>말로 시키시려면 마이크를 허락해 주세요. 글자나 단추로 시키셔도 돼요.</li><li>마이크로 하신 말씀은 쓰시는 인터넷 앱을 만든 회사가 글자로 바꿔요. 말로는 저장하지 않아요.</li></ul>
+<ul><li>메시지 세 개는 지어낸 연습용이에요. 진짜 카카오톡은 읽지 않고, 답장도 나가지 않아요.</li><li>말로 시키시려면 마이크를 허용해 주세요. 글로 입력하거나 버튼을 누르셔도 돼요.</li><li>마이크로 하신 말씀은 쓰시는 인터넷 앱을 만든 회사가 글자로 바꿔요. 말로는 저장하지 않아요.</li></ul>
 <h2>답을 어떻게 들으시겠어요?</h2>
 <button type="button" id="begin-reader" disabled>화면 낭독기로 듣기<span>톡백, 보이스오버, 센스리더를 켜 두신 분</span></button>
 <button type="button" id="begin" disabled>말로 목소리로 듣기<span>화면 낭독기를 쓰지 않는 분</span></button>
 <p><a href="../index.html">말로 홈페이지로 가기</a></p></main>
-<main id="app" hidden><p class="trial"><strong>체험판</strong> 메시지는 지어낸 것이고, 답장은 나가지 않아요. <a href="../index.html#get">말로 내려받기</a></p>${shareBox}`);
+<main id="app" hidden><p class="trial"><strong>체험판</strong> 메시지는 지어낸 것이고, 답장은 나가지 않아요. <a href="../index.html#get">말로 다운로드</a></p>${shareBox}`);
 t = swap(t, '<script type="module" src="app.js"></script>', '<script type="module" src="app.js"></script><script type="module" src="../share.js"></script>');
 fs.writeFileSync(`${OUT}/try/index.html`, t); fs.appendFileSync(`${OUT}/try/style.css`, fs.readFileSync('site/try.css', 'utf8'));
 fs.writeFileSync(`${OUT}/downloads.json`, JSON.stringify({ name: 'mallo', version, homepage: BASE, license: 'MIT', files }, null, 2));
@@ -75,14 +75,14 @@ fs.writeFileSync(`${OUT}/llms.txt`, `# 말로 (Mallo)
 > 시각장애인을 위한 한국어 AI 비서. 말로 부탁하면 안드로이드 앱과 웹을 대신 조작하고 결과를 소리와 진동으로 알려 준다. 무료, MIT 라이선스, 버전 ${version} 시험판.
 
 - 지원 기기: 안드로이드 8 이상, 윈도우 10 이상(x64), 맥(애플 칩·인텔). 아이폰은 아직 없다.
-- AI 없이 무료로 되는 것: 시간, 날씨, 새 소식, 앱 열기. 안드로이드 두 판 모두 카메라로 종이 글자 읽기(기기 안에서), 소비기한 찾기, 고지서 금액과 내는 날 정리, 달력이 된다. 전체판은 카카오톡·문자 읽기와 답장(알림 접근), 카카오톡 보내기와 화면 읽고 누르기(접근성)도 된다.
-- 설치 막힘: 구글 플레이 프로텍트는 접근성이나 알림 허락이 든 앱을 브라우저로 받으면 설치를 막을 수 있고, 삼성 보안 위험 자동 차단은 앱 가게 밖의 앱을 모두 막는다. 막히면 기본판을 권하되, 기본판까지 막혔다는 사례가 있다. AI가 보안 기능을 대신 끄지 않는다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 이으면 하루 네다섯 가지 일 정도.
+- AI 없이 무료로 되는 것: 시간, 날씨, 뉴스, 앱 열기. 안드로이드 두 판 모두 카메라로 종이 글자 읽기(기기 안에서), 소비기한 찾기, 고지서 금액과 내는 날 정리, 달력이 된다. 전체판은 카카오톡·문자 읽기와 답장(알림 접근), 카카오톡 보내기와 화면 읽고 누르기(접근성)도 된다.
+- 설치 막힘: 구글 플레이 프로텍트는 접근성이나 알림 권한이 든 앱을 브라우저로 받으면 설치를 막을 수 있고, 삼성 보안 위험 자동 차단은 앱 스토어 밖의 앱을 모두 막는다. 막히면 기본판을 권하되, 기본판까지 막혔다는 사례가 있다. AI가 보안 기능을 대신 끄지 않는다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 연결하면 하루 네다섯 가지 일 정도.
 - 설치 없이 써 보기: ${BASE}try/ (지어낸 메시지로 읽기와 답장을 연습한다. 진짜로 보내지 않는다)
 - 다른 앱 조작은 안드로이드 전체판에서만 된다. 컴퓨터는 웹만 된다.
 - 결제와 송금은 하지 않는다. 보내기, 삭제, 예약은 사용자 확인 뒤에만 한다.
 - 한계: 앱 가게에 없는 앱이라 설치할 때 경고가 나온다. 실제 시각장애인 사용자 시험은 아직 하지 않았다.
 
-## 내려받기
+## 다운로드
 ${files.map((f) => `- [${f.label}](${f.url}): ${f.requires}, ${f.arch}, SHA-256 ${f.sha256}`).join('\n')}
 
 ## 문서

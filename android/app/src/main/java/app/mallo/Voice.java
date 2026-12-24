@@ -14,15 +14,19 @@ import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /** 말하기와 소리가 나가는 곳. 화면 스레드에서만 부른다. */
 final class Voice {
@@ -36,10 +40,13 @@ final class Voice {
     private int state; // 0 준비 중, 1 됨, -1 안 됨
     private int n;
     private String lastRoute = "";
+    private String engine;     // 쓰고 있는 음성 엔진. null 이면 휴대폰에서 고른 것
+    private String who = "";   // 고르신 목소리, '엔진|이름'. 비면 기본
+    private int turn;
 
     Voice(Core c) {
         core = c; am = c.app.getSystemService(AudioManager.class);
-        tts = new TextToSpeech(c.app, s -> c.main.post(() -> init(s)));
+        open(null);
         lastRoute = route().toString();
         am.registerAudioDeviceCallback(new AudioDeviceCallback() {
             @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { changed(false); }
@@ -49,25 +56,82 @@ final class Voice {
         IntentFilter f = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
         if (Build.VERSION.SDK_INT >= 33) c.app.registerReceiver(noisy, f, Context.RECEIVER_NOT_EXPORTED); else c.app.registerReceiver(noisy, f);
     }
+    // ── 목소리 고르기 ──
+    private void open(String e) {
+        int my = ++turn; TextToSpeech old = tts; engine = e; state = 0;
+        if (old != null) { old.stop(); for (String id : waiting.keySet().toArray(new String[0])) end(id); old.shutdown(); }
+        TextToSpeech.OnInitListener on = s -> core.main.post(() -> { if (my == turn) init(s); });
+        tts = e == null ? new TextToSpeech(core.app, on) : new TextToSpeech(core.app, on, e);
+    }
+    private void use(String id) {
+        if (id.equals(who)) return;
+        who = id; int k = id.indexOf('|'); String e = k < 0 ? null : id.substring(0, k);
+        if (e != null && e.equals(tts.getDefaultEngine())) e = null;
+        if (!Objects.equals(e, engine)) open(e); else if (state != 0) dress();
+    }
+    /** 한국말로 맞추고, 고르신 목소리가 있으면 그것을 입힌다. 지워진 목소리면 기본으로 말한다 */
+    private void dress() {
+        state = tts.setLanguage(Locale.KOREA) >= TextToSpeech.LANG_AVAILABLE ? 1 : -1;
+        String name = who.substring(who.indexOf('|') + 1);
+        if (!name.isEmpty()) for (android.speech.tts.Voice v : korean(tts)) if (v.getName().equals(name)) { if (tts.setVoice(v) == TextToSpeech.SUCCESS) state = 1; break; }
+    }
+    /** 휴대폰 안에서 말하는 한국말 목소리만. 글을 인터넷으로 보내는 목소리는 개인정보가 새어 나가므로 뺀다 */
+    private static List<android.speech.tts.Voice> korean(TextToSpeech t) {
+        List<android.speech.tts.Voice> out = new ArrayList<>();
+        try {
+            for (android.speech.tts.Voice v : t.getVoices()) {
+                if (!v.getLocale().getLanguage().startsWith("ko") || v.isNetworkConnectionRequired() || v.getName().endsWith("-language")) continue;
+                if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                out.add(v);
+            }
+        } catch (RuntimeException e) { Core.log("voices " + e); } // 목소리 목록을 주지 않는 엔진이 있다
+        out.sort((a, b) -> a.getName().compareTo(b.getName()));
+        return out;
+    }
+    /** 휴대폰에 깔린 엔진(삼성, 구글 등)마다 물어 한 목록으로 모은다 */
+    void voices(Core.Reply re) {
+        if (state == 0) { early.add(() -> voices(re)); return; }
+        Map<String, List<android.speech.tts.Voice>> found = new LinkedHashMap<>(); Map<String, String> names = new HashMap<>();
+        String main = tts.getDefaultEngine(), now = engine == null ? main : engine;
+        List<TextToSpeech.EngineInfo> all = new ArrayList<>(tts.getEngines());
+        all.sort((a, b) -> Boolean.compare(b.name.equals(main), a.name.equals(main)));
+        int[] left = {all.size()}; boolean[] sent = {false}; List<TextToSpeech> open = new ArrayList<>();
+        Runnable done = () -> { if (sent[0]) return; sent[0] = true; for (TextToSpeech t : open) t.shutdown(); re.ok(list(found, names)); };
+        for (TextToSpeech.EngineInfo e : all) { found.put(e.name, new ArrayList<>()); names.put(e.name, e.name.equals("com.samsung.SMT") ? "삼성" : e.name.equals("com.google.android.tts") ? "구글" : e.label); }
+        for (TextToSpeech.EngineInfo e : all) {
+            if (e.name.equals(now)) { found.get(e.name).addAll(korean(tts)); left[0]--; continue; }
+            TextToSpeech[] t = {null};
+            t[0] = new TextToSpeech(core.app, s -> core.main.post(() -> { if (sent[0]) return; if (s == TextToSpeech.SUCCESS) found.get(e.name).addAll(korean(t[0])); if (--left[0] == 0) done.run(); }), e.name);
+            open.add(t[0]);
+        }
+        if (left[0] == 0) done.run(); else core.main.postDelayed(done, 5000);
+    }
+    private static JSONArray list(Map<String, List<android.speech.tts.Voice>> found, Map<String, String> names) {
+        JSONArray out = new JSONArray(); int makers = 0; for (List<?> l : found.values()) if (!l.isEmpty()) makers++;
+        for (String e : found.keySet()) { int i = 0; for (android.speech.tts.Voice v : found.get(e)) try { out.put(new JSONObject().put("id", e + "|" + v.getName()).put("name", (makers > 1 ? names.get(e) + " " : "") + "목소리 " + (++i))); } catch (JSONException x) { throw new IllegalStateException(x); } }
+        return out;
+    }
+
     private void init(int s) {
         if (s == TextToSpeech.SUCCESS) {
             tts.setAudioAttributes(attr);
-            int l = tts.setLanguage(Locale.KOREA);
-            state = l >= TextToSpeech.LANG_AVAILABLE ? 1 : -1;
+            dress();
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { }
                 @Override public void onDone(String id) { end(id); }
                 @Override public void onError(String id) { end(id); }
                 @Override public void onStop(String id, boolean i) { end(id); }
             });
-        } else state = -1;
+        } else if (engine != null) { open(null); return; } // 고르신 엔진이 지워졌다
+        else state = -1;
         Core.log("tts " + state);
         while (!early.isEmpty()) early.poll().run();
     }
     private void end(String id) { core.main.post(() -> { Core.Reply r = waiting.remove(id); if (r != null) r.ok("done"); if (waiting.isEmpty()) am.abandonAudioFocusRequest(focus); }); }
 
-    void speak(String text, float rate, float volume, Core.Reply re) {
-        if (state == 0) { early.add(() -> speak(text, rate, volume, re)); return; }
+    void speak(String text, float rate, float volume, String voice, Core.Reply re) {
+        use(voice);
+        if (state == 0) { early.add(() -> speak(text, rate, volume, voice, re)); return; }
         if (state < 0) { re.ok("no-voice"); return; }
         String id = "m" + (++n);
         waiting.put(id, re);

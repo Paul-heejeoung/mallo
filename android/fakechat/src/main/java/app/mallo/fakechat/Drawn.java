@@ -16,7 +16,7 @@ class Drawn extends View {
         text(g, "우리 집", 80, h * .15f, 72, Color.BLACK);
         p.setColor(on ? 0xffd6e8ff : 0xffeeeeee); g.drawRoundRect(60, h * .22f, w - 60, h * .38f, 40, 40, p);
         text(g, "거실 에어컨", 110, h * .28f, 60, Color.BLACK); text(g, on ? "켜짐 냉방 26도" : "꺼짐", 110, h * .34f, 52, Color.DKGRAY);
-        p.setColor(on ? 0xff1a73e8 : 0xff999999); g.drawCircle(w - 170, h * .30f, 60, p); // 글자 없는 전원 단추
+        p.setColor(on ? 0xff1a73e8 : 0xff999999); g.drawCircle(w - 170, h * .30f, 60, p); // 글자 없는 전원 버튼
         text(g, "공기청정기", 110, h * .48f, 60, Color.BLACK); text(g, "꺼짐", 110, h * .54f, 52, Color.DKGRAY);
     }
     @Override public boolean onTouchEvent(MotionEvent e) {

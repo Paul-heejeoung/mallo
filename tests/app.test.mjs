@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import ht
 import { fake, boot, until } from './fake.mjs';
 import { Mallo } from '../core/app.js'; import { Agent } from '../core/agent.js';
 
-test('시간은 큰 인공지능 없이 답한다', async () => { const p = fake(); const m = await boot(p, { now: () => new Date(2026, 11, 24, 15, 30).getTime() }); await m.hear('지금 몇 시야'); assert.match(p.all(), /오후 3시 30분이에요/); });
+test('시간은 AI 없이 답한다', async () => { const p = fake(); const m = await boot(p, { now: () => new Date(2026, 11, 24, 15, 30).getTime() }); await m.hear('지금 몇 시야'); assert.match(p.all(), /오후 3시 30분이에요/); });
 test('개인정보: 묻고, 같이 있으면 가리고, 나중에 혼자일 때 읽는다', async () => {
   const p = fake(); const m = await boot(p);
   const done = m.speaker.present({ summary: '연금 53만 원이 입금됐어요.' }); await until(() => m.pending);
@@ -21,18 +21,18 @@ test('이어폰이 빠지면 읽던 것을 바로 멈춘다', async () => {
 test('개인적인 내용이라고 표시된 것은 번호가 없어도 묻는다', async () => { const p = fake(); const m = await boot(p); const d = m.speaker.present({ summary: '딸이 오늘 늦는대요.', private: true }); await until(() => m.pending); assert.ok(!/딸/.test(p.all())); await m.hear('옆에 사람 있어'); await d; assert.ok(!/딸/.test(p.all())); assert.match(p.all(), /보관했어요/); });
 test('안내 말에 번호가 섞여도 가린다', async () => { const p = fake(); const m = await boot(p); await m.speaker.say('010-1234-5678로 할까요?'); assert.ok(!/5678|5 6 7 8/.test(p.all())); });
 test('처음 켜면 빠르기를 묻고 인사한다. 그만하면 멈춘다', async () => { const p = fake(); const m = new Mallo(p); const s = m.start(); await until(() => m.pending); assert.match(p.all(), /저는 말로예요/); await m.hear('천천히'); await until(() => m.pending); assert.equal(m.speaker.rate, 0.75); await m.hear('그만'); await s; assert.equal(m.pending, null); });
-test('열쇠를 복사해 두면 찾아서 잇는다. 열쇠는 소리로도 화면에도 안 나온다', async () => {
+test('API 키를 복사해 두면 찾아서 연결한다. 키는 소리로도 화면에도 안 나온다', async () => {
   const key = 'sk-' + 'ant-' + 'a1b2c3d4'.repeat(5); const p = fake({ http: async (r) => { assert.equal(r.headers['x-api-key'], key); return { status: 200, text: '{"data":[]}', headers: {} }; } }); p.clip = key;
-  const m = await boot(p); const d = m.hear('인공지능 이어 줘'); await until(() => m.pending);
-  await m.hear('연결 열쇠가 뭐예요'); assert.match(p.all(), /연결 열쇠라고 불러요/); assert.ok(m.pending, '되물은 뒤 원래 질문으로');
+  const m = await boot(p); const d = m.hear('AI 연결해 줘'); await until(() => m.pending);
+  await m.hear('API 키가 뭐예요'); assert.match(p.all(), /긴 비밀번호 같은 것/); assert.ok(m.pending, '되물은 뒤 원래 질문으로');
   await m.hear('열쇠 있어요'); await d; assert.ok(m.ai); assert.ok(!(p.all() + JSON.stringify(p.events)).includes('a1b2c3')); assert.equal(p.clip, '');
 });
-test('로그인으로 잇기: 열쇠 복사 없이', async () => {
+test('로그인으로 연결: 열쇠 복사 없이', async () => {
   let url; const p = fake({ oauth: async (f) => { url = new URL(await f('http://localhost:5555/callback')); return { code: 'C', state: url.searchParams.get('state') }; }, http: async (r) => { assert.match(r.url, /auth\/keys$/); assert.ok(JSON.parse(r.body).code_verifier.length > 40); return { status: 200, text: JSON.stringify({ key: 'sk-' + 'or-v1-' + 'x'.repeat(24) }), headers: {} }; } });
   const m = await boot(p); const d = m.hear('클로드 연결하고 싶어'); await until(() => m.pending); await m.hear('처음이에요'); await until(() => m.pending); await m.hear('무료'); await until(() => m.pending?.hint === '네, 아니요'); await m.hear('네'); await d;
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256'); assert.equal(m.ai.model, 'openrouter/free');
 });
-test('요금이 바닥나면 쉬운 말로 알린다', async () => { const p = fake({ http: async () => ({ status: 402, text: '{"error":{"message":"Insufficient credits"}}', headers: {} }) }); await p.store.set('ai', { provider: 'openrouter', tier: 'normal' }); await p.secret.set('ai.key', 'k'); const m = await boot(p); await m.hear('세종대왕 이야기 찾아 줘'); assert.match(p.all(), /요금이 바닥났어요/); });
+test('요금이 바닥나면 쉬운 말로 알린다', async () => { const p = fake({ http: async () => ({ status: 402, text: '{"error":{"message":"Insufficient credits"}}', headers: {} }) }); await p.store.set('ai', { provider: 'openrouter', tier: 'normal' }); await p.secret.set('ai.key', 'k'); const m = await boot(p); await m.hear('세종대왕 이야기 찾아 줘'); assert.match(p.all(), /충전한 금액을 다 썼어요/); });
 
 // ── 일꾼 ──
 const call = (name, args, id = 'c' + Math.random()) => ({ content: null, tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
@@ -42,13 +42,13 @@ function rig(steps, items, ui = {}) {
   const ag = new Agent({ platform: { kind: 'android', phone }, ai: { chat: async (msgs) => { seen.push(structuredClone(msgs)); return steps.shift(); } }, ui: { progress() {}, ask: async () => '네', confirm: async () => true, handoff: async () => {}, ...ui } });
   return { ag, seen, did };
 }
-const items = [{ id: 1, role: '단추', label: '조회', tap: true }, { id: 2, role: '단추', label: '결제하기', tap: true }, { id: 3, role: '단추', label: '전송', tap: true }, { id: 4, role: '입력칸', label: '비밀번호', password: true, value: 'secret77' }, { id: 5, role: '글', label: '홍길동 010-1234-5678 카드 4111-1111-1111-1111' }, { id: 6, role: '입력칸', label: '연락처' }];
+const items = [{ id: 1, role: '버튼', label: '조회', tap: true }, { id: 2, role: '버튼', label: '결제하기', tap: true }, { id: 3, role: '버튼', label: '전송', tap: true }, { id: 4, role: '입력칸', label: '비밀번호', password: true, value: 'secret77' }, { id: 5, role: '글', label: '홍길동 010-1234-5678 카드 4111-1111-1111-1111' }, { id: 6, role: '입력칸', label: '연락처' }];
 test('AI에게 가는 글에 번호와 비밀번호가 없다', async () => { const { ag, seen } = rig([call('phone_look', {}), call('finish', { summary: '[가림:전화번호1]이에요', private: true })], items); const r = await ag.run('카드 4111-1111-1111-1111 확인해 줘'); const sent = JSON.stringify(seen); assert.ok(!/4111|5678|secret77/.test(sent)); assert.match(r.summary, /010-1234-5678/); });
 test('결제는 AI가 눌러도 막고 넘긴다', async () => { let h = 0; const { ag, did } = rig([call('phone_look', {}), call('phone_tap', { id: 2 }), call('finish', { summary: '끝', private: false })], items, { handoff: async () => { h++; } }); await ag.run('x'); assert.equal(h, 1); assert.deepEqual(did, []); });
-test('보내기는 물어보고, 싫다면 누르지 않는다', async () => { let q; const { ag, did } = rig([call('phone_look', {}), call('phone_tap', { id: 3 }), call('phone_tap', { id: 1 }), call('finish', { summary: '끝', private: false })], items, { confirm: async (t) => { q = t; return false; } }); await ag.run('x'); assert.equal(q, "'전송' 단추를 누를까요?"); assert.deepEqual(did, [['tap', 1]]); });
+test('보내기는 물어보고, 싫다면 누르지 않는다', async () => { let q; const { ag, did } = rig([call('phone_look', {}), call('phone_tap', { id: 3 }), call('phone_tap', { id: 1 }), call('finish', { summary: '끝', private: false })], items, { confirm: async (t) => { q = t; return false; } }); await ag.run('x'); assert.equal(q, "'전송' 버튼을 누를까요?"); assert.deepEqual(did, [['tap', 1]]); });
 test('가린 번호를 칸에 넣을 때도 묻고, 기기에서 원래 값으로 넣는다', async () => { let q; const { ag, did } = rig([call('phone_look', {}), call('phone_type', { id: 6, text: '[가림:전화번호1]' }), call('phone_type', { id: 4, text: 'x' }), call('finish', { summary: '끝', private: false })], items, { confirm: async (t) => { q = t; return true; } }); await ag.run('x'); assert.match(q, /전화번호를 '연락처' 칸에/); assert.deepEqual(did, [['type', 6, '010-1234-5678']]); });
 
-// ── 다른 서비스 잇기: 실제 HTTP로 ──
+// ── 다른 서비스 연결: 실제 HTTP로 ──
 test('다른 서비스: 등록, 로그인, 도구 목록, 읽기와 쓰기 확인', async () => {
   let base; const got = [];
   const srv = http.createServer(async (q, s) => {
@@ -79,8 +79,8 @@ test('글자로 시키면 열려 있던 듣기를 닫고, 뒤늦은 무응답을
   assert.ok(stopped >= 1); assert.match(p.all(), /지금은/); assert.doesNotMatch(p.all(), /못 들었어요/);
 });
 
-test('"눌러 줘"는 단추 이름이 다른 뜻처럼 들려도 단추 누르기다', async () => {
-  for (const t of ['소리 및 진동 눌러 줘', '배터리 눌러 줘', '네트워크 및 인터넷 눌러 주세요']) { const got = []; const p = fake({ phone: { ready: async () => true, enabled: async () => true, read: async () => { got.push('read'); return { app: '설정', items: [] }; }, screen: async () => { got.push('read'); return { app: '설정', items: [] }; } } }); const m = await boot(p); await m.hear(t); assert.doesNotMatch(p.all(), /진동을 하나씩|큰 인공지능/, t); }
+test('"눌러 줘"는 버튼 이름이 다른 뜻처럼 들려도 버튼 누르기다', async () => {
+  for (const t of ['소리 및 진동 눌러 줘', '배터리 눌러 줘', '네트워크 및 인터넷 눌러 주세요']) { const got = []; const p = fake({ phone: { ready: async () => true, enabled: async () => true, read: async () => { got.push('read'); return { app: '설정', items: [] }; }, screen: async () => { got.push('read'); return { app: '설정', items: [] }; } } }); const m = await boot(p); await m.hear(t); assert.doesNotMatch(p.all(), /진동을 하나씩|AI/, t); }
 });
 
 test('일이 오래 걸리면 아직 하고 있다고 말해 준다', async () => {
@@ -97,22 +97,22 @@ test('말 길이: 짧게는 결론만, 자세히는 끝까지, 다시 켜도 그
   m = new Mallo(p); await m.start(); assert.equal(m.speaker.length, 'long');
   p.clear(); await m.hear('원래대로 말해 줘'); assert.equal(m.speaker.length, 'normal');
 });
-test('앱 열기: 처음 듣는 앱 이름도 큰 인공지능 없이 연다', async () => {
+test('앱 열기: 처음 듣는 앱 이름도 AI 없이 연다', async () => {
   const p = fake(); const opened = []; p.openApp = async (n) => { opened.push(n); return n; }; const m = await boot(p);
   for (const t of ['계산기 열어 줘', '크롬 켜 줘', '메모장 열어 줘']) { p.clear(); await m.hear(t); assert.match(p.all(), /열었어요/, t); }
   assert.deepEqual(opened, ['계산기', '크롬', '메모장']);
 });
 
-// ── 무료로 잇기 ──
+// ── 무료로 연결 ──
 const or = (chat) => { let n = 0; const seen = []; const p = fake({ openUrl: async (u) => { seen.push(u); }, oauth: async (f) => { const u = new URL(await f('http://localhost:5555/callback')); return { code: 'C', state: u.searchParams.get('state') }; }, http: async (r) => {
   if (/auth\/keys$/.test(r.url)) return { status: 200, text: JSON.stringify({ key: 'sk-' + 'or-v1-' + 'x'.repeat(24) }), headers: {} };
   if (/\/key$/.test(r.url)) return { status: 200, text: JSON.stringify({ data: { free_model_daily_requests: { limit: 50, remaining: p.left ?? 0 } } }), headers: {} };
   const [status, body] = chat(JSON.parse(r.body), n++); return { status, text: JSON.stringify(body), headers: {} }; } }); p.seen = seen; return p; };
 const OK = [200, { choices: [{ message: { role: 'assistant', content: '네' } }] }], NO = [404, { error: { code: 404, message: 'No endpoints available matching your guardrail restrictions and data policy.' } }], MANY = [429, { error: { code: 429, message: 'Rate limit exceeded' } }];
-const login = async (p) => { const m = await boot(p); m.autoListen = false; const d = m.hear('인공지능 이어 줘'); await until(() => m.pending); await m.hear('처음이에요'); await until(() => m.pending); await m.hear('무료'); await until(() => m.pending?.hint === '네, 아니요'); await m.hear('네'); return { m, d }; };
-test('무료로 잇기: 진짜 대답이 와야 됐다고 한다', async () => { const p = or(() => OK); const { d } = await login(p); await d; assert.match(p.all(), /다 됐어요/); });
-test('무료로 잇기: 배우는 데 쓰는 것을 먼저 여쭙고, 그래도 막히면 되풀이하지 않고 설정을 열어 준다', async () => {
-  const p = or(() => NO); const { m, d } = await login(p); await until(() => /배우는 데 쓰지 않는/.test(p.all())); await until(() => m.pending); await m.hear('네'); await d; assert.match(p.all(), /설정에서 무료 인공지능이 막혀/); assert.doesNotMatch(p.all(), /다 됐어요/);
+const login = async (p) => { const m = await boot(p); m.autoListen = false; const d = m.hear('AI 연결해 줘'); await until(() => m.pending); await m.hear('처음이에요'); await until(() => m.pending); await m.hear('무료'); await until(() => m.pending?.hint === '네, 아니요'); await m.hear('네'); return { m, d }; };
+test('무료로 연결: 진짜 대답이 와야 됐다고 한다', async () => { const p = or(() => OK); const { d } = await login(p); await d; assert.match(p.all(), /다 됐어요/); });
+test('무료로 연결: 배우는 데 쓰는 것을 먼저 여쭙고, 그래도 막히면 되풀이하지 않고 설정을 열어 준다', async () => {
+  const p = or(() => NO); const { m, d } = await login(p); await until(() => /AI 학습에 쓸 수 있어요/.test(p.all())); await until(() => m.pending); await m.hear('네'); await d; assert.match(p.all(), /설정에서 무료 AI가 꺼져/); assert.doesNotMatch(p.all(), /다 됐어요/);
   p.clear(); const h = m.hear('세종대왕 이야기 찾아 줘'); await until(() => m.pending); assert.match(p.all(), /그 설정 화면을 열어 드릴까요/); await m.hear('네'); await h; assert.deepEqual(p.seen, ['https://openrouter.ai/settings/privacy']);
 });
 test('무료가 잠깐 붐빌 때는 기다렸다 다시 하고, 하루 횟수가 끝났으면 그렇게 말한다', async () => {

@@ -1,6 +1,6 @@
 // 카카오, 노션 같은 다른 서비스를 로그인 한 번으로 잇는다. (MCP 원격 연결 + 동적 등록 + PKCE)
 export const CATALOG = [
-  { id: 'kakao', name: '카카오', url: 'https://playmcp.kakao.com/mcp', about: '카카오톡 나에게 보내기와 톡캘린더를 쓸 수 있어요. 카카오 도구함이라는 곳에 담아 둔 기능을 말로가 대신 써요.' },
+  { id: 'kakao', name: '카카오', url: 'https://playmcp.kakao.com/mcp', about: '카카오톡 나에게 보내기와 톡캘린더를 쓸 수 있어요. 카카오 도구함에 담아 둔 기능을 말로에서 쓰는 거예요.' },
   { id: 'notion', name: '노션', url: 'https://mcp.notion.com/mcp', about: '노션에 적어 둔 메모와 문서를 찾아 읽고 쓸 수 있어요.' },
 ];
 const VERSION = '2025-06-18';

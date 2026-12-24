@@ -138,7 +138,7 @@ final class Core {
 
     void js(String code) { main.post(() -> brain.evaluateJavascript(code, null)); }
     void listenNow() { over = !visible; if (ready) js("window.mallo.listen()"); else listenWhenReady = true; }
-    /** 이어폰 단추나 떠 있는 판의 말하기. 듣는 중에 또 누르면 듣기를 끝낸다 */
+    /** 이어폰 버튼이나 떠 있는 판의 말하기. 듣는 중에 또 누르면 듣기를 끝낸다 */
     void press() { if (ready) { if (!visible && !Hands.panelUp()) over = true; js("window.mallo.press()"); } else listenNow(); }
     void front(boolean on) {
         visible = on;
@@ -208,7 +208,7 @@ final class Core {
     private void route(String name, JSONArray a, Reply re) throws Exception {
         if (name.startsWith("phone.")) { phone(name.substring(6), a, re); return; }
         if (name.startsWith("web.")) { web.call(name.substring(4), a, re); return; }
-        if (name.equals("see.open")) { ask(() -> { if (!has(Manifest.permission.CAMERA)) re.fail("카메라를 쓸 수 있는 허락이 없습니다."); else try { eyes.call("open", a, re); } catch (Exception e) { re.fail("카메라를 켜지 못했습니다."); } }, Manifest.permission.CAMERA); return; }
+        if (name.equals("see.open")) { ask(() -> { if (!has(Manifest.permission.CAMERA)) re.fail("카메라를 쓸 수 있는 권한이 없습니다."); else try { eyes.call("open", a, re); } catch (Exception e) { re.fail("카메라를 켜지 못했습니다."); } }, Manifest.permission.CAMERA); return; }
         if (name.startsWith("see.")) { eyes.call(name.substring(4), a, re); return; }
         switch (name) {
             case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } re.ok(null); break;
@@ -218,7 +218,8 @@ final class Core {
             case "reader.hold": if (visible && !brain.hasFocus()) brain.requestFocus(); re.ok(visible); break;
             case "reader.land": land(a.getString(0), android.os.SystemClock.uptimeMillis() + 1600, re); break;
             case "panel": if (!visible) { Hands.panel(this, a.getJSONObject(0)); buttons(); } re.ok(!visible); break;
-            case "tts.speak": voice.speak(a.getString(0), (float) a.optDouble(1, 1), (float) a.optDouble(2, 1), re); break;
+            case "tts.speak": voice.speak(a.getString(0), (float) a.optDouble(1, 1), (float) a.optDouble(2, 1), a.optString(3, ""), re); break;
+            case "tts.voices": voice.voices(re); break;
             case "tts.stop": voice.stop(); re.ok(null); break;
             case "stt.listen": voice.stop(); ears.listen(re); break;
             case "stt.stop": ears.stop(); re.ok(null); break;
@@ -249,7 +250,7 @@ final class Core {
         }
     }
     private void calendar(Reply re, Job j) {
-        ask(() -> { if (has(Manifest.permission.READ_CALENDAR) && has(Manifest.permission.WRITE_CALENDAR)) bg(pool, re, j); else re.fail("달력을 볼 수 있는 허락이 없습니다."); }, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR);
+        ask(() -> { if (has(Manifest.permission.READ_CALENDAR) && has(Manifest.permission.WRITE_CALENDAR)) bg(pool, re, j); else re.fail("달력을 볼 수 있는 권한이 없습니다."); }, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR);
     }
 
     private void phone(String name, JSONArray a, Reply re) throws Exception {

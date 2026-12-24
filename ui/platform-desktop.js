@@ -1,4 +1,5 @@
 import { tone } from './signals.js';
+import * as speech from './voices.js';
 import { makeWeb } from '../core/web-page.js';
 
 const EAR = /이어폰|헤드폰|헤드셋|에어팟|버즈|headphone|headset|earphone|earbud|airpods|buds|pods|WH-|WF-|QC\d|shokz|aftershokz|openrun|beats|hands-free/i;
@@ -6,9 +7,7 @@ const LOUD = /스피커|speaker|display|monitor|hdmi|tv|built-in output|internal
 
 export function desktop() {
   const n = window.malloNative;
-  let voice = null, cancel = null, rec = null;
-  const voices = () => new Promise((r) => { const v = speechSynthesis.getVoices(); if (v.length) return r(v); speechSynthesis.onvoiceschanged = () => r(speechSynthesis.getVoices()); setTimeout(() => r(speechSynthesis.getVoices()), 1500); });
-  const pick = async () => { const v = (await voices()).filter((x) => /^ko/i.test(x.lang)); return v.find((x) => /premium|enhanced|고품질|natural|online/i.test(x.name)) ?? v.find((x) => /yuna|유나|heami|sunhi|sun-hi/i.test(x.name)) ?? v[0]; };
+  let cancel = null, rec = null;
 
   const p = {
     kind: 'desktop', version: n.version, os: n.os, arch: n.arch, openUrl: (u) => n.openUrl(u),
@@ -16,9 +15,12 @@ export function desktop() {
     reader: { on: () => n.readerOn?.() ?? false, onChange: (f) => n.onReader?.(f), hush() {} },
     signal: (name) => { n.trace?.('signal', name); tone(name); },
     tts: {
-      async speak(text, { rate = 1, volume = 1 } = {}) {
-        voice ??= await pick(); n.trace?.('speak', text);
+      voices: speech.list,
+      async speak(text, { rate = 1, volume = 1, voice: id = '' } = {}) {
+        n.trace?.('speak', text);
         if (n.testing) return;
+        let off = false; cancel = () => { off = true; };
+        const voice = await speech.choose(id); if (off) return;
         await new Promise((done) => {
           const u = new SpeechSynthesisUtterance(text); if (voice) u.voice = voice; u.lang = 'ko-KR'; u.rate = rate; u.volume = volume;
           const guard = setTimeout(end, 4000 + text.length * 400 / rate);

@@ -5,7 +5,7 @@ const path = require('node:path'), fs = require('node:fs'), http = require('node
 // 맥에서 키체인 암호 창이 뜨지 않게 한다 (secrets.cjs 설명 참고)
 if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
 const box = require('./secrets.cjs').makeBox({ dir: () => app.getPath('userData'), safeStorage });
-// 대답 없는 누리집을 끝없이 기다리지 않는다
+// 대답 없는 홈페이지를 끝없이 기다리지 않는다
 const within = (p, ms, msg) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(msg)), ms); })]).finally(() => clearTimeout(t)); };
 const testing = !app.isPackaged && process.env.MALLO_TEST === '1' || process.argv.includes('--smoke');
 if (process.env.MALLO_DATA && !app.isPackaged) app.setPath('userData', process.env.MALLO_DATA);
@@ -134,7 +134,7 @@ const handlers = {
     if (testing) trace.push(['open', u]); else return shell.openExternal(u);
   },
   webLoad: async (u) => { if (!/^https?:\/\//.test(u)) throw new Error('주소가 아닙니다'); const wc = webWin().webContents; let dom = false; const seen = () => { dom = true; }; wc.once('did-navigate', seen);
-    try { await within(wc.loadURL(u), 12000, 'slow'); } catch (e) { if (e.message === 'slow') { wc.stop(); if (!dom) throw new Error('이 누리집이 12초 동안 대답하지 않습니다. 다른 곳에서 찾으세요.'); } else if (!/ERR_ABORTED/.test(String(e))) throw e; } finally { wc.off('did-navigate', seen); } },
+    try { await within(wc.loadURL(u), 12000, 'slow'); } catch (e) { if (e.message === 'slow') { wc.stop(); if (!dom) throw new Error('이 홈페이지가 12초 동안 대답하지 않습니다. 다른 곳에서 찾으세요.'); } else if (!/ERR_ABORTED/.test(String(e))) throw e; } finally { wc.off('did-navigate', seen); } },
   webRun: (js) => within(webWin().webContents.executeJavaScriptInIsolatedWorld(999, [{ code: js }]), 8000, '화면이 대답하지 않습니다'),
   webLoading: () => webWin().webContents.isLoadingMainFrame(), webBack: () => { const h = webWin().webContents.navigationHistory; const i = h.getActiveIndex(); if (i > 0) h.goToIndex(i - 1); },
   webShow: () => { if (!testing) { webWin().show(); webWin().focus(); } }, webHide: () => { if (web && !web.isDestroyed() && web.isVisible()) { web.hide(); win.focus(); } },
@@ -143,7 +143,7 @@ const handlers = {
   sttStart: () => sttReset(), sttFeed: (s) => feed(s),
   testListen: () => ({ error: 'silence' }), testRoute: () => global.testRoute ?? { headphones: false, name: '스피커' },
 };
-for (const [k, f] of Object.entries(handlers)) ipcMain.handle(k, (e, ...a) => { if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('허락되지 않은 곳'); return f(...a); });
+for (const [k, f] of Object.entries(handlers)) ipcMain.handle(k, (e, ...a) => { if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('허용되지 않은 곳'); return f(...a); });
 ipcMain.on('info', (e) => { e.returnValue = { testing, sttAvailable: sttAvailable(), laptop: process.platform === 'darwin', version: app.getVersion(), os: process.platform, arch: app.runningUnderARM64Translation ? 'arm64' : process.arch }; });
 ipcMain.on('trace', (_, k, v) => trace.push([k, v]));
 
@@ -155,7 +155,7 @@ app.on('second-instance', () => { win?.show(); win?.focus(); });
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ label: '말로', submenu: [{ role: 'hide', label: '말로 가리기' }, { role: 'quit', label: '말로 끝내기' }] }] : []),
-    { label: '편집', submenu: [{ role: 'cut', label: '오려 두기' }, { role: 'copy', label: '복사' }, { role: 'paste', label: '붙여넣기' }, { role: 'selectAll', label: '모두 고르기' }] },
+    { label: '편집', submenu: [{ role: 'cut', label: '잘라내기' }, { role: 'copy', label: '복사' }, { role: 'paste', label: '붙여넣기' }, { role: 'selectAll', label: '모두 선택' }] },
     { label: '보기', submenu: [{ role: 'zoomIn', label: '크게', accelerator: 'CommandOrControl+=' }, { role: 'zoomOut', label: '작게' }, { role: 'resetZoom', label: '원래 크기' }] },
   ]));
   app.setAccessibilitySupportEnabled(true);

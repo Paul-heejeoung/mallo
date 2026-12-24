@@ -11,7 +11,7 @@ if (ko.length) {
   const end = () => { run++; speechSynthesis.cancel(); play.textContent = '대화 들어 보기'; for (const l of $('chat').children) l.classList.remove('on'); };
   play.onclick = async () => {
     if (play.textContent === '멈추기') return end();
-    const my = ++run; play.textContent = '멈추기'; await wait(900); // 스크린 리더가 단추 이름을 다 읽을 틈
+    const my = ++run; play.textContent = '멈추기'; await wait(900); // 스크린 리더가 버튼 이름을 다 읽을 틈
     for (const [i, li] of [...$('chat').children].entries()) {
       if (my !== run) return; for (const l of $('chat').children) l.classList.toggle('on', l === li);
       const me = li.classList.contains('me'); if (!me) { buzz(i === 1 ? 'private' : 'done'); await wait(800); } if (my !== run) return;

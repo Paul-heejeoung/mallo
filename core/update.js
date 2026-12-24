@@ -1,4 +1,4 @@
-// 새 판이 나왔는지 알아보고, 받는 곳을 열어 준다. 몰래 설치하지 않는다.
+// 새 버전이 나왔는지 알아보고, 받는 곳을 열어 준다. 몰래 설치하지 않는다.
 export const LIST = 'https://paul-heejeoung.github.io/mallo/downloads.json';
 const FROM = 'https://github.com/Paul-heejeoung/mallo/releases/download/';
 
@@ -11,10 +11,10 @@ export function newer(a, b) {
 /** 이 기기에 맞는 파일 */
 export const mine = (p) => (p.kind === 'android' ? (p.full ? 'android' : 'basic') : p.os === 'win32' ? 'win' : p.os === 'darwin' ? (p.arch === 'arm64' ? 'mac' : 'macintel') : null);
 
-/** @returns {Promise<{version, url, mb}|null>} 새 판이 없으면 null. 알아보지 못하면 던진다. */
+/** @returns {Promise<{version, url, mb}|null>} 새 버전이 없으면 null. 알아보지 못하면 던진다. */
 export async function check(platform) {
   const r = await platform.http({ url: LIST, method: 'GET', timeout: 8000 });
-  if (r.status !== 200) throw new Error('network: 새 판 목록');
+  if (r.status !== 200) throw new Error('network: 새 버전 목록');
   const j = JSON.parse(r.text); if (!newer(j.version, platform.version)) return null;
   const f = j.files?.find((x) => x.id === mine(platform));
   // 목록이 바뀌치기돼도 우리 파일이 있는 곳 말고는 열지 않는다
@@ -37,7 +37,7 @@ export function wants(t) {
 /** 받은 다음 무엇을 누르면 되는지 */
 export function how(platform) {
   const id = mine(platform);
-  if (id === 'mac' || id === 'macintel') return '인터넷 창이 열리고 내려받기가 시작돼요. 다 받으면 파일을 열고, 말로를 끈 다음, 말로 그림을 응용 프로그램 폴더로 옮겨 바꿔 주세요. 설정은 그대로 남아요.';
-  if (id === 'win') return '인터넷 창이 열리고 내려받기가 시작돼요. 다 받으면 말로를 끄고, 받은 파일을 열어 설치해 주세요. 설정은 그대로 남아요.';
-  return '인터넷 창이 열리고 내려받기가 시작돼요. 다 받았다는 알림을 두 번 두드려 열고, 업데이트나 설치를 눌러 주세요. 말로를 지우지 마세요. 그대로 덮어 깔면 설정이 남아요.';
+  if (id === 'mac' || id === 'macintel') return '인터넷 창이 열리고 다운로드가 시작돼요. 다 받으면 파일을 열고, 말로를 끈 다음, 말로 아이콘을 응용 프로그램 폴더로 옮겨 주세요. 설정은 그대로 남아요.';
+  if (id === 'win') return '인터넷 창이 열리고 다운로드가 시작돼요. 다 받으면 말로를 끄고, 받은 파일을 열어 설치해 주세요. 설정은 그대로 남아요.';
+  return '인터넷 창이 열리고 다운로드가 시작돼요. 다운로드가 끝났다는 알림을 두 번 탭해 열고, 업데이트나 설치를 눌러 주세요. 말로를 지우지 마세요. 그대로 덮어 설치하면 설정이 남아요.';
 }

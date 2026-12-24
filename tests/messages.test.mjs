@@ -16,7 +16,7 @@ test('부탁 알아듣기: 답장과 읽기', () => {
   P('카톡 읽어 줘', { do: 'read', who: null, app: 'kakao' }); P('새 카톡 왔어?', { do: 'read', who: null, app: 'kakao' }); P('온 메시지 있어', { do: 'read', who: null });
   P('엄마한테 온 카톡 읽어 줘', { do: 'read', who: '엄마', app: 'kakao' }); P('철수가 보낸 문자 읽어 줘', { do: 'read', who: '철수', app: 'sms' }); P('엄마가 뭐라고 했어', { do: 'read', who: '엄마' }); P('엄마 카톡 읽어 줘', { do: 'read', who: '엄마', app: 'kakao' }); P('은행에서 온 문자 읽어 줘', { do: 'read', who: '은행', app: 'sms' }); P('카톡 안 읽은 거 읽어 줘', { do: 'read', who: null, app: 'kakao' }); P('엄마가 보낸 거 읽어 줘', { do: 'read', who: '엄마' }); P('카톡 답장 좀 해 줘', { do: 'reply', text: null }); P('연금 들어왔는지 문자 좀 봐 줘', { do: 'read', who: null, app: 'sms' });
 });
-test('메시지 부탁이 아닌 말은 건드리지 않는다', () => { for (const t of ['톡백 확인해 줘', '톡백이 뭐야 알려 줘', '코레일톡 알림 확인해 줘', '메시지 온 거 다 지워 줘', '문자 크게 해 줘', '카카오맵 알려 줘', '엄마한테 전화해 줘', '카톡 열어 줘', '오늘 날씨', '다시 읽어 줘', '코레일톡 켜 줘', '화면 읽어 줘', '뉴스 읽어 줘', '내일 부산 가는 기차 찾아 줘', '엄마 생일 일정 넣어 줘', '인공지능 이어 줘', '네', '다음', '뭐라고 했어']) assert.equal(parse(t), null, t); });
+test('메시지 부탁이 아닌 말은 건드리지 않는다', () => { for (const t of ['톡백 확인해 줘', '톡백이 뭐야 알려 줘', '코레일톡 알림 확인해 줘', '메시지 온 거 다 지워 줘', '문자 크게 해 줘', '카카오맵 알려 줘', '엄마한테 전화해 줘', '카톡 열어 줘', '오늘 날씨', '다시 읽어 줘', '코레일톡 켜 줘', '화면 읽어 줘', '뉴스 읽어 줘', '내일 부산 가는 기차 찾아 줘', '엄마 생일 일정 넣어 줘', 'AI 연결해 줘', '네', '다음', '뭐라고 했어']) assert.equal(parse(t), null, t); });
 test('이름 맞추기: 똑같은 이름이 먼저다', () => {
   const l = [{ who: '엄마' }, { who: '엄마 친구' }, { who: '김철수 ♥' }]; assert.deepEqual(match(l, '엄마'), [l[0]]); assert.deepEqual(match(l, '철수'), [l[2]]); assert.deepEqual(match(l, '영희'), []);
 });
@@ -43,9 +43,9 @@ function talkApp(names, { confirm = '확인', noShow = false } = {}) {
   let q = null, sel = null, sent = null; const log = [];
   const view = () => { const it = []; const add = (role, label, tap, x = {}) => it.push({ id: it.length + 1, role, label, tap, ...x });
     if (sent) { add('글', sel, false); if (!noShow) add('글', '지금 간다', false); add('입력칸', '메시지 입력', true); return { title: '카카오톡', items: it }; }
-    add('글', '공유할 대상 선택', false); if (q === null) add('단추', '검색', true); else add('입력칸', '이름 검색', true, { value: q });
-    for (const [part, l] of Object.entries(names)) { add('글', part, false); for (const n of l) if (!q || n.includes(q)) add('단추', n, true, sel === n ? { checked: true } : {}); }
-    add('단추', confirm, true, sel ? {} : { disabled: true }); return { title: '카카오톡', items: it }; };
+    add('글', '공유할 대상 선택', false); if (q === null) add('버튼', '검색', true); else add('입력칸', '이름 검색', true, { value: q });
+    for (const [part, l] of Object.entries(names)) { add('글', part, false); for (const n of l) if (!q || n.includes(q)) add('버튼', n, true, sel === n ? { checked: true } : {}); }
+    add('버튼', confirm, true, sel ? {} : { disabled: true }); return { title: '카카오톡', items: it }; };
   return { log, get sent() { return sent; }, share: async () => view(), look: async () => view(), type: async (id, t) => { q = t; return view(); }, tap: async (id) => { const e = view().items[id - 1]; log.push(e.label); if (e.label === '검색') q = ''; else if (e.label === confirm) sent = sel; else sel = e.label; return view(); } };
 }
 test('카카오톡 먼저 보내기: 딱 한 사람일 때만 누른다', async () => {

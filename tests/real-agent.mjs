@@ -1,4 +1,4 @@
-// 진짜 인공지능으로 일을 시켜 보는 손 시험. 예: node tests/real-agent.mjs "내일 부산 가는 기차 찾아 줘"
+// 진짜 AI로 일을 시켜 보는 손 시험. 예: node tests/real-agent.mjs "내일 부산 가는 기차 찾아 줘"
 import { _electron } from 'playwright'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const [q, ...answers] = process.argv.slice(2); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mallo-real-'));
 fs.writeFileSync(path.join(dir, 'mallo.json'), JSON.stringify({ plain: { welcomed: true, devClaude: true, ai: { provider: 'local', tier: process.env.TIER ?? 'normal' }, about: process.env.ABOUT ?? '' }, secret: {} }));

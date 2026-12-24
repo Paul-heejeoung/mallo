@@ -11,24 +11,24 @@ const shots = process.env.SHOTS; const shot = async (n) => { if (shots) await pa
 try {
   await step('처음 인사와 빠르기 묻기', async () => { await said(/저는 말로예요/); await page.getByRole('button', { name: '괜찮아요', exact: true }).click(); await said(/오늘 날씨 알려 줘.*해 보세요/); await shot('first'); });
   const thing = async (t) => { await page.getByRole('button', { name: '할 수 있는 일' }).click(); await page.locator('#easy').getByRole('button', { name: t, exact: true }).click(); };
-  await step('날씨: 도시를 묻고 진짜 날씨를 말한다', async () => { await thing('날씨'); await said(/어느 도시/); await page.getByLabel('글자로 부탁하기').fill('수원이요'); await page.keyboard.press('Enter'); await said(/지금 수원 기온은 .*도/); });
-  await step('새 소식', async () => { await thing('새 소식'); await said(/새 소식 \d+가지/); });
+  await step('날씨: 도시를 묻고 진짜 날씨를 말한다', async () => { await thing('날씨'); await said(/어느 도시/); await page.getByLabel('메시지 입력').fill('수원이요'); await page.keyboard.press('Enter'); await said(/지금 수원 기온은 .*도/); });
+  await step('뉴스', async () => { await thing('뉴스'); await said(/뉴스 \d+가지/); });
   await step('개인정보: 확인 전 화면에도 없다가, 확인 뒤 읽고, 이어폰이 빠지면 다시 가린다', async () => {
     await app.evaluate(() => { global.testRoute = { headphones: true, name: '버즈' }; });
     page.evaluate(() => { window.mallo.speaker.present({ summary: '연금 53만 원이 입금됐어요.' }); }); await said(/귀에 끼고 계신가요/);
     assert.ok(!(await page.content()).includes('53만')); await page.getByRole('button', { name: '이어폰', exact: true }).click(); await said(/53만 원/); assert.ok((await page.locator('#log').innerText()).includes('53만')); await shot('private');
     await app.evaluate(() => { global.testRoute = { headphones: false, name: '' }; global.mainWin.webContents.send('testRoute', global.testRoute); }); await until(async () => !(await page.content()).includes('53만'), '다시 가리기');
   });
-  await step('로그인으로 잇기: 이 컴퓨터의 임시 문으로 돌아온다', async () => {
-    await thing('큰 인공지능 잇기'); await page.getByRole('button', { name: '처음이에요' }).click(); await page.getByRole('button', { name: '유료' }).click(); await page.getByRole('button', { name: '네', exact: true }).click();
+  await step('로그인으로 연결: 이 컴퓨터의 임시 문으로 돌아온다', async () => {
+    await thing('AI 연결'); await page.getByRole('button', { name: '처음이에요' }).click(); await page.getByRole('button', { name: '유료' }).click(); await page.getByRole('button', { name: '네', exact: true }).click();
     const url = new URL(await until(() => app.evaluate(() => global.trace.find((t) => t[0] === 'open')?.[1]), '주소 열기')); assert.equal(url.searchParams.get('limit'), '5');
-    const cb = new URL(url.searchParams.get('callback_url')); cb.searchParams.set('code', 'fake'); cb.searchParams.set('state', url.searchParams.get('state')); assert.match(await (await fetch(cb)).text(), /로그인이 끝났어요/); await said(/연결을 마치지 못했어요/);
+    const cb = new URL(url.searchParams.get('callback_url')); cb.searchParams.set('code', 'fake'); cb.searchParams.set('state', url.searchParams.get('state')); assert.match(await (await fetch(cb)).text(), /로그인이 끝났어요/); await said(/연결하지 못했어요/);
   });
   await step('웹 읽기: 누르기, 쓰기, 비밀번호 칸은 값이 안 보인다', async () => {
     const srv = http.createServer((q, s) => { s.setHeader('content-type', 'text/html; charset=utf-8'); s.end(q.url.startsWith('/r') ? `<title>결과</title><h1>찾은 것: ${decodeURIComponent(q.url.split('q=')[1] ?? '')}</h1><p>하나</p><p>둘</p>` : '<title>시험</title><h1>기차</h1><form action="/r"><label for=q>검색어</label><input id=q name=q><input type=password aria-label="비밀번호" value="topsecret"><select aria-label="역"><option>서울<option>부산</select><button>조회</button></form><p>안내 글</p><div hidden>숨김글</div><a href="/r?q=1" target=_blank><img alt="전체 보기" width=40 height=40 src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="float:left"></a>'); });
     await new Promise((r) => srv.listen(0, r)); const u = `http://localhost:${srv.address().port}/`;
     const r = await page.evaluate(async (u) => { const w = window.mallo.platform.web; const a = await w.open(u); const id = (l) => a.items.find((x) => x.label.startsWith(l)).id; const sel = await w.type(id('역'), '부산'); const pw = await w.type(id('비밀번호'), 'x').catch((e) => e.message); const b = await w.type(sel.items.find((x) => x.label === '검색어').id, '부산 KTX', true); const c = await w.back(); const all = c.items.find((x) => x.label === '전체 보기'); if (!all) throw new Error(JSON.stringify([b, c])); const d = await w.tap(all.id); return { a, sel, pw, b, d }; }, u); srv.close();
-    assert.ok(!JSON.stringify(r).includes('topsecret')); assert.ok(!JSON.stringify(r).includes('숨김글')); assert.match(r.pw, /쓰지 못/); assert.equal(r.sel.items.find((x) => x.role === '고르기칸').value, '부산'); assert.match(r.b.items[0].label, /부산(\+| )KTX/); assert.equal(r.d.title, '결과');
+    assert.ok(!JSON.stringify(r).includes('topsecret')); assert.ok(!JSON.stringify(r).includes('숨김글')); assert.match(r.pw, /쓰지 못/); assert.equal(r.sel.items.find((x) => x.role === '선택 상자').value, '부산'); assert.match(r.b.items[0].label, /부산(\+| )KTX/); assert.equal(r.d.title, '결과');
   });
   await step('화면 낭독기가 켜지면 소리를 내지 않고, 답으로 초점이 간다', async () => {
     await page.evaluate(() => mallo.stop()); await app.evaluate(() => { global.testReader = true; global.mainWin.webContents.send('reader', true); }); await until(() => page.evaluate(() => mallo.speaker.reader), '화면 낭독기 알아채기');

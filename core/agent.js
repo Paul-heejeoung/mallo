@@ -20,7 +20,7 @@ export function toolsFor(platform, services) {
       private: { type: 'boolean', description: '메시지, 메일, 일정, 건강, 돈, 가족 이야기처럼 남이 들으면 곤란한 내용이 있으면 true' },
     }, ['summary', 'private']),
     fn('ask_user', '꼭 필요한 것이 빠졌을 때만 한 가지를 묻는다.', { question: S('한 가지 질문. 고를 것이 있으면 셋까지 말로 알려 준다.') }, ['question']),
-    fn('handoff', '로그인, 비밀번호, 결제, 로봇 방지처럼 사용자가 직접 해야 할 때 넘긴다. 끝나면 이어서 한다.', { what: S('사용자가 할 일. 화면을 못 보는 분께 단추 이름으로 설명한다.') }, ['what']),
+    fn('handoff', '로그인, 비밀번호, 결제, 로봇 방지처럼 사용자가 직접 해야 할 때 넘긴다. 끝나면 이어서 한다.', { what: S('사용자가 할 일. 화면을 못 보는 분께 버튼 이름으로 설명한다.') }, ['what']),
   ];
   if (platform.web) t.push(
     fn('web_search', '인터넷에서 찾는다. 결과 화면을 돌려준다.', { query: S('찾을 말') }, ['query']),
@@ -37,10 +37,10 @@ export function toolsFor(platform, services) {
     fn('phone_tap', '휴대폰 화면의 항목을 누른다.', { id: N('항목 번호') }, ['id']),
     fn('phone_type', '휴대폰 화면의 칸에 쓴다.', { id: N('칸 번호'), text: S('쓸 내용') }, ['id', 'text']),
     fn('phone_scroll', '휴대폰 화면을 넘긴다. id를 주면 그 목록만 넘긴다.', { direction: { type: 'string', enum: ['down', 'up', 'left', 'right'] }, id: N('목록 번호') }, ['direction']),
-    fn('phone_back', '휴대폰의 뒤로 단추.'),
+    fn('phone_back', '휴대폰의 뒤로 버튼.'),
     fn('phone_see', '이름표가 없는 화면(스마트싱스, 씽큐, 그림으로 만든 앱)의 글자를 찍어서 읽는다. 휴대폰 안에서만 읽는다. 읽은 글자는 번호로 누를 수 있다.'),
-    fn('phone_picture', '글자로도 알 수 없을 때(켜졌는지가 색이나 그림으로만 보일 때, 글자 없는 그림 단추) 화면 그림을 직접 본다. 사용자에게 자동으로 묻는다.'),
-    fn('phone_point', '그림에서 본 자리를 누른다. 번호로 누를 수 없을 때만 쓴다.', { x: N('왼쪽 0, 오른쪽 100'), y: N('위 0, 아래 100'), what: S('그 자리에 있는 것의 이름. 예: 거실 에어컨 전원 단추') }, ['x', 'y', 'what']),
+    fn('phone_picture', '글자로도 알 수 없을 때(켜졌는지가 색이나 그림으로만 보일 때, 글자 없는 그림 버튼) 화면 그림을 직접 본다. 사용자에게 자동으로 묻는다.'),
+    fn('phone_point', '그림에서 본 자리를 누른다. 번호로 누를 수 없을 때만 쓴다.', { x: N('왼쪽 0, 오른쪽 100'), y: N('위 0, 아래 100'), what: S('그 자리에 있는 것의 이름. 예: 거실 에어컨 전원 버튼') }, ['x', 'y', 'what']),
   );
   if (platform.messages) t.push(
     fn('messages_read', '휴대폰 알림으로 온 카카오톡과 문자를 본다. 새것부터.'),
@@ -51,7 +51,7 @@ export function toolsFor(platform, services) {
     fn('calendar_list', '휴대폰 달력의 일정을 본다.', { from: S('시작 날짜 YYYY-MM-DD'), to: S('끝 날짜 YYYY-MM-DD') }, ['from', 'to']),
     fn('calendar_add', '일정을 넣는다. 사용자에게 자동으로 확인한다.', { title: S('제목'), start: S('YYYY-MM-DDTHH:MM'), end: S('YYYY-MM-DDTHH:MM') }, ['title', 'start']),
   );
-  for (const s of services?.tools() ?? []) t.push({ type: 'function', function: { name: s.id, description: `[이어진 서비스 ${s.service}] ${s.description ?? ''}`.slice(0, 900), parameters: s.inputSchema ?? { type: 'object', properties: {} } } });
+  for (const s of services?.tools() ?? []) t.push({ type: 'function', function: { name: s.id, description: `[연결된 서비스 ${s.service}] ${s.description ?? ''}`.slice(0, 900), parameters: s.inputSchema ?? { type: 'object', properties: {} } } });
   return t;
 }
 
@@ -67,7 +67,7 @@ export function systemPrompt(platform, now, about) {
 - ${platform.phone ? '앱에서 할 일(코레일톡, ThinQ, 카카오톡, 배달)은 phone 도구로, 단순히 찾는 일은 web 도구로 한다. 앱이 없으면 웹으로 한다.' : '웹에서 한다. 휴대폰 앱에서만 되는 일이면 그렇다고 말한다.'}
 ${platform.phone ? `- 화면에 이름이 없거나 글이 거의 없으면 phone_see로 찍어서 읽는다. 켜짐과 꺼짐처럼 색이나 그림으로만 보이는 것은 phone_picture로 본다. 자리 숫자는 왼쪽 위가 0,0이고 오른쪽 아래가 100,100이다. 가까이 있는 글자끼리 한 묶음이다.
 - 켜고 끄거나 온도를 바꾼 뒤에는 화면을 다시 보고, 정말 바뀐 상태를 확인해서 말한다. 확인하지 못했으면 못 했다고 말한다.
-- 본인 인증(PASS, 은행, 지문, 비밀번호, 인증번호)은 그 화면까지 데려가고, 무엇을 해야 하는지 단추 이름과 순서로 알려 준 뒤 handoff로 넘긴다. 그 화면의 비밀번호와 번호를 대신 넣지 않는다. 끝났다고 하면 화면을 다시 읽고 이어서 한다.
+- 본인 인증(PASS, 은행, 지문, 비밀번호, 인증번호)은 그 화면까지 데려가고, 무엇을 해야 하는지 버튼 이름과 순서로 알려 준 뒤 handoff로 넘긴다. 그 화면의 비밀번호와 번호를 대신 넣지 않는다. 끝났다고 하면 화면을 다시 읽고 이어서 한다.
 ` : ''}- 화면이 덜 떴으면 한 번 더 읽는다. 같은 행동이 두 번 실패하면 다른 길을 찾는다.
 - 시간표, 가격, 전화번호, 여는 시간처럼 찾기만 하는 일은 검색 결과부터 읽는다. 한 사이트가 막거나 비어 있으면 그 막음을 뚫으려 하지 말고, 같은 내용이 공개된 다른 곳을 적어도 두 군데 더 본다. 그래도 없을 때만 못 찾았다고 말한다.
 - 결제와 송금은 하지 않는다. 직전까지 가서 handoff로 넘긴다. 로그인, 비밀번호, 로봇 방지도 handoff로 넘긴다.
@@ -103,9 +103,9 @@ export class Agent {
       trim(msgs);
       let m;
       try { m = await this.ai.chat(msgs, tools, { deny: msgs.some(hasPic) }); }
-      catch (e) { // 그림을 보지 못하는 인공지능도 있다. 그림을 빼고 이어서 한다
+      catch (e) { // 그림을 보지 못하는 AI도 있다. 그림을 빼고 이어서 한다
         if (e.code !== 'other' || !msgs.some(hasPic)) throw e;
-        this.blind = true; for (const x of msgs) if (hasPic(x)) x.content = '(이 인공지능은 그림을 보지 못합니다. phone_see와 phone_tap으로 하세요.)';
+        this.blind = true; for (const x of msgs) if (hasPic(x)) x.content = '(이 AI는 그림을 보지 못합니다. phone_see와 phone_tap으로 하세요.)';
         continue;
       }
       this.#check();
@@ -163,7 +163,7 @@ export class Agent {
 
   async #permit(verdict, what) {
     if (verdict === 'ok') return null;
-    if (verdict === 'handoff') { await this.ui.handoff(what); return '이 단추는 사용자가 직접 해야 해서 넘겼고, 사용자가 끝났다고 했습니다. 화면을 다시 읽으세요.'; }
+    if (verdict === 'handoff') { await this.ui.handoff(what); return '이 버튼은 사용자가 직접 해야 해서 넘겼고, 사용자가 끝났다고 했습니다. 화면을 다시 읽으세요.'; }
     const yes = await this.ui.confirm(what);
     this.#check();
     return yes ? null : '사용자가 하지 말라고 했습니다. 다른 방법을 묻거나 끝내세요.';
@@ -178,9 +178,9 @@ export class Agent {
   async #tap(where, id) {
     const dev = this.platform[where];
     const e = this.#el(where, id);
-    const name = e.label ? `'${short(e.label)}' 단추를` : '이름이 없는 단추를';
+    const name = e.label ? `'${short(e.label)}' 버튼을` : '이름이 없는 버튼을';
     const v = checkTap(e, this.screens[where].title);
-    const no = await this.#permit(v, v === 'handoff' ? `${short(e.label)} 단추는 돈이 나갈 수 있어서 직접 누르셔야 해요.` : `${name} 누를까요?`, e);
+    const no = await this.#permit(v, v === 'handoff' ? `${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.` : `${name} 누를까요?`, e);
     if (no) return no;
     return this.#screen(where, await dev.tap(Number(id)));
   }
@@ -197,12 +197,12 @@ export class Agent {
 
   /** 화면 그림 보기: 비밀 화면은 보내지 않고, 앱마다 한 번 여쭙고, 개인정보 글자는 까맣게 칠한다 */
   async #picture() {
-    if (this.blind) return '이 인공지능은 그림을 보지 못합니다. phone_see로 하세요.';
+    if (this.blind) return '이 AI는 그림을 보지 못합니다. phone_see로 하세요.';
     const r = await this.platform.phone.picture();
     if (r.self) return '지금은 말로 화면입니다. 먼저 앱을 여세요.';
     if (r.password || SECRET_APP.test(r.title ?? '')) return '비밀번호나 인증, 돈과 관계있는 화면이라 그림을 밖으로 보내지 않습니다. phone_see로 글자만 읽고, 그래도 모르면 handoff로 넘기세요.';
     if (!this.okPics.has(r.app)) {
-      const no = await this.#permit('confirm', `${r.title} 화면에 이름 없는 그림이 있어서, 화면을 찍어 큰 인공지능에게 보여 줘야 해요. 전화번호 같은 번호는 가려요. 이 일을 하는 동안 보여 줘도 될까요?`); if (no) return no;
+      const no = await this.#permit('confirm', `${r.title} 화면에 이름 없는 그림이 있어서, 화면을 찍어 AI에게 보여 줘야 해요. 전화번호 같은 번호는 가려요. 이 일을 하는 동안 보여 줘도 될까요?`); if (no) return no;
       this.okPics.add(r.app);
     }
     const hide = (r.lines ?? []).filter((l) => this.vault.redact(l.t) !== l.t);
@@ -239,9 +239,9 @@ export class Agent {
       case 'phone_picture': this.lastWhere = 'phone'; return this.#picture();
       case 'phone_point': {
         if (![a.x, a.y].every((n) => Number.isFinite(Number(n)) && n >= 0 && n <= 100)) throw new Error('자리는 0에서 100까지입니다.');
-        // 인공지능이 붙인 이름만 믿지 않고, 그 자리 가까이에 있는 글자도 함께 본다
+        // AI가 붙인 이름만 믿지 않고, 그 자리 가까이에 있는 글자도 함께 본다
         const near = (this.screens.phone?.items ?? []).filter((e) => e.x != null && Math.abs(e.x - a.x) < 14 && Math.abs(e.y - a.y) < 4).map((e) => e.label);
-        const all = [a.what, ...near].map((label) => checkTap({ label, role: '단추' }, this.screens.phone?.title)), v = all.includes('handoff') ? 'handoff' : all.includes('confirm') ? 'confirm' : 'ok';
+        const all = [a.what, ...near].map((label) => checkTap({ label, role: '버튼' }, this.screens.phone?.title)), v = all.includes('handoff') ? 'handoff' : all.includes('confirm') ? 'confirm' : 'ok';
         const no = await this.#permit(v, v === 'handoff' ? `${short(a.what)}, 여기는 돈이 나갈 수 있어서 직접 누르셔야 해요.` : `'${short(a.what)}' 자리를 누를까요?`); if (no) return no;
         this.lastWhere = 'phone'; return this.#screen('phone', await phone.point(Number(a.x), Number(a.y)));
       }
@@ -249,7 +249,7 @@ export class Agent {
       case 'phone_scroll': return this.#screen('phone', await phone.scroll(a.direction, a.id == null ? null : Number(a.id)));
       case 'phone_back': return this.#screen('phone', await phone.back());
       case 'messages_read': {
-        const L = this.platform.messages; if (!(await L.ready())) throw new Error('알림을 볼 수 있는 허락이 없습니다. 사용자에게 카카오톡 읽어 줘라고 말해 켜라고 알려 주세요.');
+        const L = this.platform.messages; if (!(await L.ready())) throw new Error('알림을 볼 수 있는 권한이 없습니다. 사용자에게 카카오톡 읽어 줘라고 말해 켜라고 알려 주세요.');
         return `<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: t.items.slice(-6).map((x) => ({ from: x.from, text: x.text })) }))))}\n</메시지>`;
       }
       case 'camera_read': { const l = await this.ui.look(); if (!l) throw new Error('글자를 찾지 못했습니다.'); return `<종이의 글>\n${this.vault.redact(l.join('\n'))}\n</종이의 글>`; }

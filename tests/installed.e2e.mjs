@@ -9,8 +9,8 @@ let n = 0; const flush = async () => { const a = await page.evaluate(() => windo
 const said = async (re, ms = 20000) => { const t = Date.now(); for (;;) { const a = await flush(); if (a.some((s) => re.test(s))) return; if (Date.now() - t > ms) throw new Error(`못 들음: ${re}`); await new Promise((r) => setTimeout(r, 200)); } };
 const press = async (name) => { console.log(`       나: ${name}`); await page.getByRole('button', { name, exact: true }).click({ timeout: 15000 }); };
 try {
-  await press('괜찮아요'); await said(/해 보세요/); await page.getByLabel('글자로 부탁하기').fill('인공지능 이어 줘'); await page.keyboard.press('Enter'); await said(/클로드가 깔려/); await press('네'); await said(/^됐어요/, 60000);
-  await new Promise((r) => setTimeout(r, 1500)); console.log(`       나: ${want}`); const before = (await flush()).length; await page.getByLabel('글자로 부탁하기').fill(want); await page.keyboard.press('Enter');
+  await press('괜찮아요'); await said(/해 보세요/); await page.getByLabel('메시지 입력').fill('AI 연결해 줘'); await page.keyboard.press('Enter'); await said(/클로드가 깔려/); await press('네'); await said(/^됐어요/, 60000);
+  await new Promise((r) => setTimeout(r, 1500)); console.log(`       나: ${want}`); const before = (await flush()).length; await page.getByLabel('메시지 입력').fill(want); await page.keyboard.press('Enter');
   const t = Date.now(); let last = 0, count = before; while (Date.now() - t < 100000) { const a = await flush(); if (a.length !== count) { count = a.length; last = Date.now(); } const st = await page.evaluate(() => document.documentElement.dataset.state); if (last && Date.now() - last > 4000 && !/work|busy|think/.test(st ?? '')) break; await new Promise((r) => setTimeout(r, 300)); }
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/installed.png` });
 } catch (e) { console.log('✖', e.message); process.exitCode = 1; } finally { await app.close().catch(() => {}); fs.rmSync(dir, { recursive: true, force: true }); }

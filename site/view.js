@@ -1,4 +1,4 @@
-// 보기 설정: 고른 값은 이 기기에만 남는다. 이 파일이 없어도 모든 내용을 읽고 내려받을 수 있다.
+// 보기 설정: 고른 값은 이 기기에만 남는다. 이 파일이 없어도 모든 내용을 읽고 다운로드하을 수 있다.
 (() => {
   const root = document.documentElement, KEY = 'mallo.view';
   let v = {}; try { v = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* 저장을 막아 둔 경우 */ }

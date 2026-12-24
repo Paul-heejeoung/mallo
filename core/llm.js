@@ -1,11 +1,11 @@
-// 큰 인공지능과 이야기하는 통로. 여러 회사가 같은 대화 형식을 지원해 하나로 처리한다.
+// AI와 이야기하는 통로. 여러 회사가 같은 대화 형식을 지원해 하나로 처리한다.
 export const PROVIDERS = {
   openrouter: { name: '오픈라우터', base: 'https://openrouter.ai/api/v1', free: 'openrouter/free', normal: 'anthropic/claude-haiku-5.5', smart: 'anthropic/claude-sonnet-5.6' },
   anthropic: { name: '클로드', base: 'https://api.anthropic.com/v1', normal: 'claude-haiku-5-5', smart: 'claude-sonnet-5-6' },
   openai: { name: '챗지피티', base: 'https://api.openai.com/v1', normal: 'gpt-6.1-terra', smart: 'gpt-6.2-sol' },
   google: { name: '제미나이', base: 'https://generativelanguage.googleapis.com/v1beta/openai', normal: 'gemini-helium', smart: 'gemini-4-carbon' },
   local: { name: '이 컴퓨터의 클로드', base: '', normal: 'haiku', smart: 'sonnet' },
-  custom: { name: '직접 이은 인공지능', base: '', normal: '' },
+  custom: { name: '직접 연결한 AI', base: '', normal: '' },
 };
 
 export function providerOfKey(key) {
@@ -23,14 +23,14 @@ export class AiError extends Error {
   /** 사용자에게 들려줄 말 */
   get spoken() {
     return {
-      key: '연결 열쇠가 맞지 않는다고 해요. 인공지능 다시 잇기라고 말씀해 주시면 새로 이어 드릴게요.',
-      money: '큰 인공지능의 요금이 바닥났어요. 무료로 바꿔 줘라고 하시거나, 요금을 채우신 뒤 다시 말씀해 주세요.',
-      limit: '지금은 쓸 수 있는 횟수를 다 썼어요. 잠시 뒤에 다시 말씀해 주세요. 무료로 쓰고 계시면 내일 아침 아홉 시에 다시 채워져요.',
-      nofree: '대화를 저장하지 않는 무료 인공지능이 지금은 없어요.',
+      key: 'AI 연결이 끊어졌어요. AI 다시 연결해 줘라고 말씀하시면 다시 연결해 드릴게요.',
+      money: 'AI에 충전한 금액을 다 썼어요. 무료로 바꿔 줘라고 하시거나, 충전하신 뒤 다시 말씀해 주세요.',
+      limit: '사용할 수 있는 횟수를 다 썼어요. 잠시 뒤에 다시 말씀해 주세요. 무료로 쓰고 계시면 내일 아침 아홉 시부터 다시 쓰실 수 있어요.',
+      nofree: '지금은 대화를 학습에 쓰지 않는 무료 AI가 없어요.',
       net: '인터넷이 끊긴 것 같아요. 연결을 확인하고 다시 말씀해 주세요.',
-      crowd: '무료 인공지능을 쓰는 사람이 지금 많아요. 횟수가 끝난 것은 아니니 조금 뒤에 다시 말씀해 주세요.',
-      busy: '큰 인공지능이 잠시 바빠요. 조금 뒤에 다시 말씀해 주세요.',
-    }[this.code] ?? '큰 인공지능에 문제가 생겼어요. 잠시 뒤에 다시 말씀해 주세요.';
+      crowd: '지금 무료 AI를 쓰는 사람이 많아요. 횟수는 남아 있으니 조금 뒤에 다시 말씀해 주세요.',
+      busy: 'AI가 잠시 응답하지 않아요. 조금 뒤에 다시 말씀해 주세요.',
+    }[this.code] ?? 'AI에 문제가 생겼어요. 잠시 뒤에 다시 말씀해 주세요.';
   }
 }
 

@@ -17,7 +17,7 @@ let view = 'chat', opener = null;
 function go(to, focus = true) {
   if (view === to) return; const from = view; view = to;
   for (const k of ['chat', 'things', 'settings']) $(k).hidden = k !== to;
-  if (to === 'settings') status();
+  if (to === 'settings') { status(); tones(); }
   if (to === 'chat') { bottom(); if (focus) (opener ?? $('talk')).focus({ preventScroll: true }); opener = null; } else { opener = from === 'chat' ? document.activeElement?.closest?.('#chat button') : opener; scrollTo(0, 0); $(to === 'things' ? 'h-things' : 'h-set').focus(); }
 }
 $('go-things').onclick = () => go('things'); $('go-set').onclick = () => go('settings');
@@ -26,21 +26,22 @@ window.__malloBack = () => (view === 'chat' ? false : (go('chat'), true));
 window.__malloWrite = () => { go('chat', false); setTimeout(() => $('text').focus(), 500); };
 
 const THINGS = [
-  ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(!platform.messages && !trial, [['카카오 연결해 줘', '카카오 도구 잇기']])]],
+  ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(!platform.messages && !trial, [['카카오 연결해 줘', '카카오 연결']])]],
   ['다른 앱 대신 쓰기', has(platform.phone, [['화면 읽어 줘', '지금 화면 읽기'], ['씽큐에서 에어컨이 켜져 있는지 봐 줘', '에어컨 켜져 있는지 보기'], ['스마트싱스에서 집에 켜져 있는 것을 알려 줘', '집에 켜져 있는 것 보기'], ['패스 앱 인증하는 것 도와줘', '패스 인증 도움받기']])],
   ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
-  ['생활', [['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial, [['뉴스 읽어 줘', '새 소식']]), ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']])]],
-  ['말로', [['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['인공지능 이어 줘', '큰 인공지능 잇기'], ['업데이트해 줘', '새 판 확인']]), ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기']]],
+  ['생활', [['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial, [['뉴스 읽어 줘', '뉴스']]), ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']])]],
+  ['말로', [['목소리 바꿔 줘', '목소리 바꾸기'], ['말 빠르기 바꿔 줘', '말 빠르기 바꾸기'], ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['AI 연결해 줘', 'AI 연결'], ['업데이트해 줘', '새 버전 확인']]), ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기']]],
 ];
 for (const [name, list] of THINGS) if (list.length) { const d = el('div'); d.append(...list.map(([say, t]) => press(t, () => { go('chat', false); app.hear(say); }))); $('easy').append(el('h2', name), d); }
 for (const t of [...has(platform.messages, ['카카오톡 읽어 줘']), '오늘 날씨 알려 줘', ...has(platform.eyes, ['카메라로 읽어 줘'])]) $('hints').append(press(t, () => app.hear(t)));
+{ const b = press('목소리 바꿔 줘', () => app.hear('목소리 바꿔 줘')); b.className = 'own'; $('hints').append(b); }
 
 // ── 대화. 말로의 답은 한 덩어리(turn)에 모으고, 화면 낭독기를 쓰시면 새 답의 첫 글로 초점을 옮긴다
 let turn = null, lead = null, fresh = null, items = [], secret = [], trouble = false, lastAsk = '', waiting = false;
 const QUIET = /^(다음|이전|다시|처음부터|그만|천천히|빨리|가린 것 읽어 줘)$/;
 const bottom = () => { if (view === 'chat') scrollTo(0, document.documentElement.scrollHeight); };
 function line(text, cls) { const p = el('p', text, cls); p.tabIndex = -1; turn ??= (() => { const d = el('div', null, 'turn'); $('log').append(d); return d; })(); turn.append(p); lead ??= p; return p; }
-function mine(text) { const h = el('h2'); h.append(el('span', '내 부탁: ', 'sr'), text); $('log').append(h); turn = fresh = null; items = []; while ($('log').children.length > 80) $('log').firstChild.remove(); bottom(); }
+function mine(text) { const h = el('h2'); h.append(el('span', '나: ', 'sr'), text); $('log').append(h); turn = fresh = null; items = []; while ($('log').children.length > 80) $('log').firstChild.remove(); bottom(); }
 /** 가릴 수 있는 글 */
 const put = (p, text, full) => { p.firstChild ? (p.firstChild.nodeValue = full ?? text) : (p.textContent = full ?? text); secret = secret.filter((x) => x.p !== p); if (full && full !== text) secret.push({ p, text }); };
 const remask = () => { for (const x of secret.splice(0)) x.p.firstChild.nodeValue = x.text; };
@@ -94,7 +95,7 @@ app.on((e) => {
 function choose(list) {
   const c = $('choices'), held = c.contains(document.activeElement); c.hidden = !list.length; c.replaceChildren(...list.map((t) => press(t, () => app.hear(t)))); if (list.length) { $('acts').hidden = true; bottom(); }
   if (held && speaker.reader) { const h = [...$('log').querySelectorAll('h2')].at(-1); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } } // 답이 오면 초점이 그리로 간다
-  if (held && !speaker.reader) $('talk').focus({ preventScroll: true }); // 누른 단추가 사라져도 초점이 문서 처음으로 튀지 않게
+  if (held && !speaker.reader) $('talk').focus({ preventScroll: true }); // 누른 버튼이 사라져도 초점이 문서 처음으로 튀지 않게
 }
 
 // ── 다른 앱이 앞에 있을 때 위쪽에 뜨는 판
@@ -116,11 +117,11 @@ const ON = [
   ...has(platform.mic, [['마이크', () => platform.mic(), () => app.listen()]]),
   ...has(platform.messages, [['카카오톡과 문자', () => platform.messages.ready(), () => app.setup('letters')]]),
   ...has(platform.phone, [['다른 앱 대신 쓰기', () => platform.phone.ready(), () => app.setup('phone')]]),
-  ['큰 인공지능', async () => !!app.ai, () => app.hear('인공지능 이어 줘')],
+  ['AI 연결', async () => !!app.ai, () => app.hear('AI 연결해 줘')],
 ];
 for (const [name, , turn] of ON) {
   const li = document.createElement('li'), t = document.createElement('span'), v = document.createElement('b'), b = document.createElement('button');
-  t.textContent = name; v.textContent = '켜져 있어요'; v.hidden = true; b.type = 'button'; b.textContent = `${name} 켜기`; b.onclick = () => { go('chat', false); turn(); }; li.append(t, v, b); $('on-list').append(li);
+  t.textContent = name; v.textContent = name === 'AI 연결' ? '연결됨' : '켜짐'; v.hidden = true; b.type = 'button'; b.textContent = `${name === 'AI 연결' ? 'AI 연결하기' : `${name} 켜기`}`; b.onclick = () => { go('chat', false); turn(); }; li.append(t, v, b); $('on-list').append(li);
 }
 $('on').hidden = !!trial;
 async function status() { [...$('on-list').children].forEach(async (li, i) => { const ok = await Promise.resolve(ON[i][1]()).catch(() => false); li.children[1].hidden = !ok; li.children[2].hidden = !!ok; }); }
@@ -146,12 +147,21 @@ async function look() {
 async function fill() {
   const v = await look();
   const near = (el, x) => { el.value = [...el.options].reduce((a, o) => (Math.abs(o.value - x) < Math.abs(a - x) ? o.value : a), el.options[0].value); };
-  near($('s-rate'), app.speaker.rate); near($('s-size'), v.size ?? 1);
+  near($('s-rate'), app.speaker.rate); if (made) $('s-tone').value = made.some((v) => v.id === speaker.tone) ? speaker.tone : ''; near($('s-size'), v.size ?? 1);
   $('s-voice').value = app.voice; root.toggleAttribute('data-reader', speaker.reader); $('s-follow').value = app.follow ? 'on' : 'off'; $('s-length').value = app.speaker.length; $('s-listen').value = app.autoListen ? 'on' : 'off';
   $('s-hours').value = app.gate.hours; $('s-habit').value = app.gate.useHabits ? 'on' : 'off';
   $('s-width').value = v.width ?? 'full'; $('s-theme').value = v.theme ?? 'auto'; $('s-about').value = app.about ?? '';
 }
-$('s-rate').onchange = async (e) => { app.speaker.rate = +e.target.value; await store.set('rate', app.speaker.rate); app.speaker.say('이 빠르기로 말할게요.', { remember: false }); };
+$('s-rate').onchange = async (e) => { await app.setRate(+e.target.value); app.sample(); };
+$('s-tone').onchange = async (e) => { await app.setTone(e.target.value); app.sample(); };
+$('hear').onclick = () => app.sample();
+let made = null; // 이 기기의 한국말 목소리. 설정을 처음 열 때 한 번 모은다
+async function tones() {
+  if (made || speaker.reader) return; const list = (await platform.tts.voices?.().catch(() => null)) ?? []; if (list.length) made = list;
+  $('s-tone').replaceChildren(...[{ id: '', name: '기본 목소리' }, ...(list.length > 1 ? list : [])].map((v) => { const o = el('option', v.name); o.value = v.id; return o; }));
+  const n = $('tone-note'); n.hidden = list.length > 1; n.textContent = n.hidden ? '' : `이 기기에는 한국말 목소리가 ${list.length ? '하나예요' : '없어요'}.${platform.kind === 'android' ? ' 휴대폰 설정에서 “글자 읽어주기”를 찾으면 더 받을 수 있어요.' : ''}`;
+  fill();
+}
 $('s-length').onchange = (e) => app.setLength(e.target.value, false);
 $('s-voice').onchange = (e) => app.setVoice(e.target.value);
 $('s-follow').onchange = async (e) => { app.follow = e.target.value === 'on'; await store.set('follow', app.follow); };

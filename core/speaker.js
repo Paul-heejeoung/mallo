@@ -9,7 +9,7 @@ export class Speaker {
   /** @param {{platform, gate, emit:(e)=>void, askPrivacy:(why:string, route)=>Promise<'earphones'|'alone'|'company'>}} o */
   constructor({ platform, gate, emit, askPrivacy }) {
     Object.assign(this, { platform, gate, emit, askPrivacy });
-    this.rate = 1; this.volume = 1;
+    this.rate = 1; this.volume = 1; this.tone = ''; // tone: 고르신 말로 목소리. 비면 기본
     this.length = 'normal';    // short: 결론만, normal: 결론과 남은 개수, long: 끝까지
     this.reader = false;       // true면 톡백·보이스오버가 읽는다
     this.fresh = '';           // 올렸지만 아직 초점을 옮기지 않은 글
@@ -180,7 +180,7 @@ export class Speaker {
     const my = ++this.seq;
     for (const part of chunks(text)) {
       if (my !== this.seq) return 'stopped';
-      await this.platform.tts.speak(part, { rate: this.rate, volume: this.volume });
+      await this.platform.tts.speak(part, { rate: this.rate, volume: this.volume, voice: this.tone });
     }
     return my === this.seq ? 'done' : 'stopped';
   }

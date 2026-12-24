@@ -1,4 +1,4 @@
-// 큰 인공지능 없이도 되는 일. 평생 무료.
+// AI 없이도 되는 일. 평생 무료.
 import { josa, clock } from './text.js';
 import { checkTap } from './guard.js';
 
@@ -25,7 +25,7 @@ export async function news(platform) {
   const titles = [...r.text.matchAll(/<item>[\s\S]*?<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/g)].map((m) => decode(m[1]).trim())
     .filter((t) => t && !/^\[(부고|인사|그래픽|포토|표|게시판|동정)/.test(t)).slice(0, 8);
   if (!titles.length) throw new Error('news');
-  return { summary: `연합뉴스 새 소식 ${titles.length}가지예요. 첫 번째, ${titles[0]}.`, details: titles.slice(1) };
+  return { summary: `연합뉴스 주요 뉴스 ${titles.length}가지예요. 첫 번째, ${titles[0]}.`, details: titles.slice(1) };
 }
 const decode = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
 
@@ -47,10 +47,10 @@ const PRIVATE_APPS = /카카오톡|메시지|문자|메일|gmail|은행|뱅크|�
 export async function readScreen(platform) {
   const s = await platform.phone.look();
   const lines = [];
-  for (const e of s.items) { if (!e.label || e.password) continue; const t = e.role === '단추' ? `${e.label} 단추` : e.role === '입력칸' ? `${e.label} 입력칸${e.value ? `, ${e.value}` : ''}` : e.label; if (lines.at(-1) !== t) lines.push(t); }
+  for (const e of s.items) { if (!e.label || e.password) continue; const t = e.role === '버튼' ? `${e.label} 버튼` : e.role === '입력칸' ? `${e.label} 입력칸${e.value ? `, ${e.value}` : ''}` : e.label; if (lines.at(-1) !== t) lines.push(t); }
   if (!lines.length) return { summary: s.noshot ? `${josa(s.title || '이 앱', '은/는')} 화면을 읽거나 찍지 못하게 막아 두었어요. 그래서 제가 읽어 드릴 수 없어요.` : '화면에서 읽을 글을 찾지 못했어요.' };
   if (s.seen) lines.push('이 화면은 이름표가 없는 곳이 있어서, 휴대폰 안에서 화면을 찍어 글자를 읽었어요. 몇 글자는 틀릴 수 있어요. 읽은 글자 이름으로 눌러 줘라고 하시면 그 자리를 눌러 드려요');
-  const no = s.items.filter((e) => e.tap && !e.label && !e.password && e.role !== '입력칸').length; if (no) lines.push(`이름을 알 수 없는 단추가 ${no}개 더 있어요`);
+  const no = s.items.filter((e) => e.tap && !e.label && !e.password && e.role !== '입력칸').length; if (no) lines.push(`이름을 알 수 없는 버튼이 ${no}개 더 있어요`);
   const groups = []; for (const l of lines) { if (groups.length && groups.at(-1).length + l.length < 90) groups[groups.length - 1] += `. ${l}`; else groups.push(l); }
   return { summary: `${s.title ? `${josa(s.title, '이에요/예요')}. ` : ''}${groups[0]}`, details: groups.slice(1), private: PRIVATE_APPS.test(s.title ?? '') };
 }
@@ -62,11 +62,11 @@ export async function press(platform, text, ui) {
   const nth = want.match(/^(첫|두|세|네|다섯)\s?번째/);
   const taps = s.items.filter((e) => e.tap && !e.password);
   const e = nth ? taps[['첫', '두', '세', '네', '다섯'].indexOf(nth[1])] : taps.find((x) => norm(x.label) === norm(want)) ?? taps.filter((x) => norm(x.label).includes(norm(want)) && want).sort((a, b) => a.label.length - b.label.length)[0];
-  if (!e) return { summary: `지금 화면에는 ${josa(want || '그런', '이라는/라는')} 단추가 없어요.` };
+  if (!e) return { summary: `지금 화면에는 ${josa(want || '그런', '이라는/라는')} 버튼이 없어요.` };
   const v = checkTap(e, s.title);
-  if (v === 'handoff') return { summary: `${josa(e.label, '은/는')} 돈이 나갈 수 있는 단추라 직접 눌러 주세요.` };
-  if (v === 'confirm' && !(await ui.confirm(`'${e.label || '이름 없는'}' 단추를 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
-  const r = await platform.phone.tap(e.id), did = `${josa(e.label || '단추', '을/를')} 눌렀어요.`;
+  if (v === 'handoff') return { summary: `${josa(e.label, '은/는')} 돈이 나갈 수 있는 버튼이라 직접 눌러 주세요.` };
+  if (v === 'confirm' && !(await ui.confirm(`'${e.label || '이름 없는'}' 버튼을 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
+  const r = await platform.phone.tap(e.id), did = `${josa(e.label || '버튼', '을/를')} 눌렀어요.`;
   // 눌러서 무엇이 바뀌었는지 말한다. 켜짐, 꺼짐처럼 눈으로만 알 수 있던 것이다
   if (!r?.items || r.self) return { summary: did };
   if (r.app !== s.app) return { summary: `${did} ${josa(r.title || '다른 앱', '이/가')} 열렸어요.`, private: true };

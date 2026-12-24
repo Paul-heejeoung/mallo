@@ -1,4 +1,4 @@
-// 진짜 인공지능이 톡백을 켠 (가상) 휴대폰을 조작해 보는 손 시험. 예: node tests/real-phone.mjs home "거실 에어컨 켜 줘" 네
+// 진짜 AI가 톡백을 켠 (가상) 휴대폰을 조작해 보는 손 시험. 예: node tests/real-phone.mjs home "거실 에어컨 켜 줘" 네
 import { execFileSync } from 'node:child_process'; import { createRequire } from 'node:module'; import os from 'node:os'; import path from 'node:path';
 const { LocalClaude } = createRequire(import.meta.url)('../desktop/local-claude.cjs'), [show, q, ...answers] = process.argv.slice(2);
 const adb = (...a) => execFileSync(`${process.env.HOME}/Library/Android/sdk/platform-tools/adb`, ['-s', 'emulator-5580', ...a], { encoding: 'utf8', maxBuffer: 1e8 }), sh = (c) => adb('shell', c).trim(), wait = (ms) => new Promise((r) => setTimeout(r, ms));

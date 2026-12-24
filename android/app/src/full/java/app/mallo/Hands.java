@@ -148,7 +148,7 @@ public class Hands extends AccessibilityService {
         if (c.endsWith("CheckBox") || n.isCheckable()) return "체크";
         if (x.equals("link") || d.equals("링크") || d.equalsIgnoreCase("link")) return "링크";
         if (c.contains("Tab") || x.equals("tab") || d.equals("탭") || d.equalsIgnoreCase("tab")) return "탭";
-        return "단추";
+        return "버튼";
     }
 
     private AccessibilityNodeInfo get(int id) throws Exception {
@@ -159,7 +159,7 @@ public class Hands extends AccessibilityService {
     synchronized Object tap(int id) throws Exception {
         if (spots.containsKey(id)) { Rect q = spots.get(id); press(q.centerX(), q.centerY()); settle(500); return see(App.core().eyes()); }
         AccessibilityNodeInfo n = get(id);
-        if (!n.isEnabled()) throw new Exception("지금은 누를 수 없는 단추입니다.");
+        if (!n.isEnabled()) throw new Exception("지금은 누를 수 없는 버튼입니다.");
         AccessibilityNodeInfo c = n; for (int i = 0; c != null && !c.isClickable() && i < 6; i++) c = c.getParent();
         touched();
         if (c == null || !c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { Rect r = new Rect(); n.getBoundsInScreen(r); if (r.isEmpty()) throw new Exception("누르지 못했습니다."); press(r.centerX(), r.centerY()); }
@@ -242,11 +242,11 @@ public class Hands extends AccessibilityService {
             boolean dup = false; for (Rect k : known) dup |= k.contains(q.centerX(), q.centerY()) && (long) k.width() * k.height() < (long) b.getWidth() * b.getHeight() / 3;
             if (dup) continue;
             int id = nodes.size(); nodes.add(null); spots.put(id, q);
-            items.put(new JSONObject().put("id", id).put("role", "그림글자").put("label", cut(t)).put("tap", true).put("x", q.centerX() * 100 / b.getWidth()).put("y", q.centerY() * 100 / b.getHeight()));
+            items.put(new JSONObject().put("id", id).put("role", "이미지 글자").put("label", cut(t)).put("tap", true).put("x", q.centerX() * 100 / b.getWidth()).put("y", q.centerY() * 100 / b.getHeight()));
         }
         return o.put("seen", true);
     }
-    /** 큰 인공지능에게 보일 화면 그림과, 가려야 할 글자의 자리. 보낼지와 무엇을 가릴지는 두뇌가 정한다 */
+    /** AI에게 보일 화면 그림과, 가려야 할 글자의 자리. 보낼지와 무엇을 가릴지는 두뇌가 정한다 */
     synchronized Object picture() throws Exception {
         settle(0);
         AccessibilityNodeInfo r = root(); if (r == null) throw new Exception("화면을 읽지 못했습니다.");
@@ -263,7 +263,7 @@ public class Hands extends AccessibilityService {
         android.util.DisplayMetrics d = new android.util.DisplayMetrics(); getSystemService(android.view.WindowManager.class).getDefaultDisplay().getRealMetrics(d);
         press((int) (d.widthPixels * Math.max(0, Math.min(99.5, x)) / 100), (int) (d.heightPixels * Math.max(0, Math.min(99.5, y)) / 100)); settle(500); return see(eyes);
     }
-    /** 손가락으로 누르듯 누른다. 톡백이 켜져 있으면 그 자리만 비켜 달라고 하고, 옛 안드로이드에서는 먼저 대고 두 번 두드린다 */
+    /** 손가락으로 누르듯 누른다. 톡백이 켜져 있으면 그 자리만 비켜 달라고 하고, 옛 안드로이드에서는 먼저 대고 두 번 탭한다 */
     private void press(int x, int y) {
         aside(true); touched();
         try {

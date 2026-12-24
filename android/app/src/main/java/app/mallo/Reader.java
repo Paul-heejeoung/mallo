@@ -14,7 +14,7 @@ import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityManager;
 
-/** 톡백과 함께 일하기. 켜져 있는지 알고, 말을 멈추게 하고, 다 읽을 때까지 기다린다. 이어폰 단추도 여기서 받는다. */
+/** 톡백과 함께 일하기. 켜져 있는지 알고, 말을 멈추게 하고, 다 읽을 때까지 기다린다. 이어폰 버튼도 여기서 받는다. */
 final class Reader {
     private final Core core;
     private final AccessibilityManager am;
@@ -55,7 +55,7 @@ final class Reader {
         });
     }
 
-    // ── 이어폰 단추: 한 번 누르면 말하기, 일하는 중이면 그대로 듣고 보탠다 ──
+    // ── 이어폰 버튼: 한 번 누르면 말하기, 일하는 중이면 그대로 듣고 보탠다 ──
     void button(boolean want) {
         if (want == (session != null)) return;
         if (!want) { session.setActive(false); session.release(); session = null; return; }
@@ -72,7 +72,7 @@ final class Reader {
         }, core.main);
         session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE).setState(PlaybackState.STATE_PAUSED, 0, 1).build());
         session.setActive(true);
-        // 가장 최근에 소리를 낸 앱이 단추를 받는다. 들리지 않는 짧은 소리를 낸다
+        // 가장 최근에 소리를 낸 앱이 버튼을 받는다. 들리지 않는 짧은 소리를 낸다
         try {
             byte[] z = new byte[3200];
             AudioTrack t = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(z.length).build();

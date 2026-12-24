@@ -1,4 +1,4 @@
-/* 말로 홈페이지. 앱과 같은 신호 모양: 점 = 짧게, 막대 = 길게. 막대는 가도 됨(내려받기), 점은 멈춰서 확인 */
+/* 말로 홈페이지. 앱과 같은 신호 모양: 점 = 짧게, 막대 = 길게. 막대는 가도 됨(다운로드), 점은 멈춰서 확인 */
 :root{--ground:#f4f5fa;--panel:#fff;--ink:#171a2c;--ink2:#40445a;--soft:#e8eaf4;--line:#cfd2e2;--edge:#666b86;--link:#0a3aa6;--go:#ffc92e;--go-ink:#171a2c;--go-edge:#8a6200;--focus:#0a46c8;--fs:1;--col:62rem;--pad:min(1.2rem,22px);color-scheme:light}
 :root[data-theme=dark]{--ground:#0e1120;--panel:#171b30;--ink:#f7f7fb;--ink2:#cdd0e4;--soft:#232845;--line:#363c60;--edge:#8d93b4;--link:#a9ccff;--go-edge:#ffc92e;--focus:#93cbff;color-scheme:dark}
 :root[data-theme=yellow]{--ground:#000;--panel:#000;--ink:#ffe14d;--ink2:#ffe14d;--soft:#000;--line:#a88f1c;--edge:#ffe14d;--link:#fff;--go:#ffe14d;--go-ink:#000;--go-edge:#ffe14d;--focus:#fff;color-scheme:dark}
@@ -40,14 +40,14 @@ li{margin:.45rem 0}
 .cta{display:inline-block;padding:.85rem 1.7rem;border-radius:1rem;background:#171a2c;color:#fff;font-weight:800;font-size:1.15rem;text-decoration:none}.cta:hover{text-decoration:underline}
 :root[data-theme=dark] .cta,:root[data-theme=yellow] .cta{background:var(--go);color:#171a2c}
 @media (prefers-color-scheme:dark){:root:not([data-theme]) .cta{background:var(--go);color:#171a2c}}
-/* 넓은 화면은 옆에 휴대폰 전체, 좁은 화면은 위쪽만 보여 내려받기를 밀어내지 않는다 */
+/* 넓은 화면은 옆에 휴대폰 전체, 좁은 화면은 위쪽만 보여 다운로드를 밀어내지 않는다 */
 .phone{flex:0 0 17rem;width:17rem;max-width:100%;height:auto;border:.55rem solid #171a2c;border-bottom:0;border-radius:2.2rem 2.2rem 0 0;margin-bottom:-3rem;display:block}
 @media (max-width:52em){.phone{flex:1 1 100%;width:100%;max-width:21rem;height:9rem;object-fit:cover;object-position:top;margin:0 auto -2.4rem}}
 :root[data-theme=dark] .phone,:root[data-theme=yellow] .phone{border-color:#8d93b4}
 :root[data-theme=dark] .hero,:root[data-theme=yellow] .hero{background:none;box-shadow:none;clip-path:none;color:var(--ink)}:root[data-theme=dark] .hero h1,:root[data-theme=yellow] .hero h1{color:var(--go)}
 @media (prefers-color-scheme:dark){:root:not([data-theme]) .hero{background:none;box-shadow:none;clip-path:none;color:var(--ink)}:root:not([data-theme]) .hero h1{color:var(--go)}}
 
-/* 내려받기 */
+/* 다운로드 */
 .get{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.9rem;max-width:none}.get li{margin:0;display:grid;max-width:none}
 .get .mine{grid-column:1/-1;order:-1}
 .big{display:block;position:relative;min-height:5.6rem;padding:1.1rem var(--pad) 1.1rem calc(var(--pad) + 3.6rem);border:2px solid var(--edge);border-radius:1.25rem;background:var(--panel);color:var(--ink);text-decoration:none}
@@ -102,7 +102,7 @@ section:not(.hero)>p,section:not(.hero)>ul:not([class]),section:not(.hero)>ol{ma
 :root[data-width=slim] .chat li,:root[data-width=mid] .chat li{margin-inline:0}
 @media (max-width:26em){h1{font-size:2.2rem}.say h1{font-size:2.4rem}h2{font-size:1.55rem}.hero{padding:1.6rem 0 2.2rem}.big,.mine .big{padding-left:var(--pad);padding-top:4.4rem}.big::before,.mine .big::before{top:1rem}
   header ul{gap:.3rem}header li a{padding:0 9px;font-size:.9rem}}
-/* 통째로 확대: 틀 안에서 상하좌우로 움직인다 */
+/* 화면 전체 확대: 틀 안에서 상하좌우로 움직인다 */
 #pan{display:none}
 :root[data-zoom] body{overflow:hidden;height:100dvh}
 :root[data-zoom] #view{overflow:auto;height:100dvh;padding-bottom:9rem}

@@ -114,7 +114,7 @@ try {
   await step('카카오톡 읽기: 허락을 켜고, 주변을 묻고, 읽는다', async () => {
     adb('install', '-r', FAKE); sh('pm grant com.kakao.talk android.permission.POST_NOTIFICATIONS'); sh('logcat -c'); sh(`cmd notification disallow_listener ${LETTERS}`);
     post({ who: '엄마', text: '저녁 먹었니?' }); await wait(500);
-    await page.ev(() => { window.mallo.gate.forgetNow(); }); await mark(); await hear('카톡 읽어 줘'); await said(/알림을 볼 수 있게/); await hear('네'); await said(/알림 접근 화면이 열려요/); await until(() => /알림/.test(tree()) && tree().includes('말로'), '알림 허락 화면에 말로가 있음', 25000); await wait(4500); shot('8-allow');
+    await page.ev(() => { window.mallo.gate.forgetNow(); }); await mark(); await hear('카톡 읽어 줘'); await said(/알림을 볼 수 있게/); await hear('네'); await said(/알림 접근 화면이 열려요/); await until(() => /알림/.test(tree()) && tree().includes('말로'), '알림 권한 화면에 말로가 있음', 25000); await wait(4500); shot('8-allow');
     sh(`cmd notification allow_listener ${LETTERS}`); await said(/잘 켜졌어요/, 15000); sh('input keyevent KEYCODE_BACK');
     await said(/새 카카오톡이 1개/); await said(/혼자, 아니면 다른 분/); assert.ok(!(await spoken()).some((x) => x.includes('저녁'))); await hear('혼자예요'); await said(/엄마, .*저녁 먹었니/); await idle();
   });
@@ -132,10 +132,10 @@ try {
   await step('연습하기: 따라 하면 끝까지 간다', async () => {
     await mark(); await hear('연습하기'); for (const [re, t] of [[/첫 번째예요/, '지금 몇 시야'], [/두 번째예요/, '다시'], [/세 번째예요/, '다음'], [/마지막이에요/, '그만'], [/진동의 뜻도/, '아니요']]) { await said(re); await until(() => page.ev('!!window.mallo.pending'), '대답 기다림'); await hear(t); } await said(/연습이 끝났어요/); await idle();
   });
-  await step('업데이트: 진짜 목록을 보고 새 판을 알아채고, 받는 곳을 연다', async () => {
+  await step('업데이트: 진짜 목록을 보고 새 버전을 알아채고, 받는 곳을 연다', async () => {
     const v = await page.ev('window.mallo.platform.version'); assert.match(v, /^\d+\.\d+\.\d+$/);
-    await page.ev(() => { window.mallo.platform.version = '0.1.0'; }); await mark(); await hear('업데이트해 줘'); console.log('  ', await said(/새 판 .*지금 받을까요/)); await hear('네'); await said(/지우지 마세요/); await until(() => front() !== 'app.mallo', '인터넷 창'); console.log('   열린 앱', front()); await idle();
-    await page.ev((v) => { window.mallo.platform.version = v; }, v); sh('am start -W -n app.mallo/.MainActivity'); await mark(); await hear('새 판 있어?'); console.log('  ', await said(/가장 새 판이에요|지금 받을까요/)); if (await page.ev('!!window.mallo.pending')) await hear('아니요'); await idle();
+    await page.ev(() => { window.mallo.platform.version = '0.1.0'; }); await mark(); await hear('업데이트해 줘'); console.log('  ', await said(/새 버전 .*지금 받을까요/)); await hear('네'); await said(/지우지 마세요/); await until(() => front() !== 'app.mallo', '인터넷 창'); console.log('   열린 앱', front()); await idle();
+    await page.ev((v) => { window.mallo.platform.version = v; }, v); sh('am start -W -n app.mallo/.MainActivity'); await mark(); await hear('새 버전 있어?'); console.log('  ', await said(/가장 새 버전이에요|지금 받을까요/)); if (await page.ev('!!window.mallo.pending')) await hear('아니요'); await idle();
   });
   await step('사진 설명: 사진만 잘라 여쭙고 보내고, 비밀번호 화면과 막아 둔 화면은 보내지 않는다', async () => {
     const show = (k) => sh(`am start -W -S -n com.kakao.talk/app.mallo.fakechat.Main --es show ${k}`);
@@ -150,7 +150,7 @@ try {
     await mark(); await hear('앞에 뭐가 있어'); await said(/방금 찍은 사진을 .*보낼까요/, 30000); await hear('네'); await said(/노란 동그라미/); await idle(); const cam = await page.ev(async () => { const i = new Image(); i.src = window.sent[1].x[1].content[1].image_url.url; await i.decode(); return [i.width, i.height]; }); console.log('   카메라 사진 크기', cam.join('x')); assert.ok(cam[1] > cam[0], '세워 들고 찍으면 세로 사진');
     await page.ev(async () => { const m = window.mallo; m.ai = null; await m.platform.store.set('ai', null); await m.platform.secret.set('ai.key', null); });
   });
-  await step('큰 인공지능(시험용)이 앱을 열고, 누르고, 끝낸다. 말로는 뒤에서 일한다', async () => {
+  await step('AI(시험용)이 앱을 열고, 누르고, 끝낸다. 말로는 뒤에서 일한다', async () => {
     const asked = []; const srv = http.createServer((q, s) => { let b = ''; q.on('data', (c) => { b += c; }); q.on('end', () => {
       const j = JSON.parse(b || '{}'); asked.push(j); const last = JSON.stringify(j.messages?.at(-1) ?? ''); const n = asked.length;
       const call = (name, a) => ({ choices: [{ finish_reason: 'tool_calls', message: { role: 'assistant', content: null, tool_calls: [{ id: `c${n}`, type: 'function', function: { name, arguments: JSON.stringify(a) } }] } }], usage: {} });
@@ -160,7 +160,7 @@ try {
     }); });
     await new Promise((r) => srv.listen(0, r)); const port = srv.address().port; adb('reverse', `tcp:${port}`, `tcp:${port}`);
     await page.ev(async (port) => { const m = window.mallo, st = m.platform.store; await st.set('ai', { provider: 'custom', customBase: `http://localhost:${port}/v1`, customModel: 'x', tier: 'normal' }); }, port);
-    sh('am force-stop com.android.settings'); sh('am force-stop app.mallo'); sh('am start -W -n app.mallo/.MainActivity'); sh(`settings put secure enabled_accessibility_services ${SERVICE}`); sh('settings put secure accessibility_enabled 1'); await attach(); await until(() => page.ev('!!window.mallo.ai'), '인공지능 이어짐'); await until(() => page.ev('window.mallo.platform.phone.ready()'), '접근성'); await idle();
+    sh('am force-stop com.android.settings'); sh('am force-stop app.mallo'); sh('am start -W -n app.mallo/.MainActivity'); sh(`settings put secure enabled_accessibility_services ${SERVICE}`); sh('settings put secure accessibility_enabled 1'); await attach(); await until(() => page.ev('!!window.mallo.ai'), 'AI 이어짐'); await until(() => page.ev('window.mallo.platform.phone.ready()'), '접근성'); await idle();
     await mark(); await hear('설정 앱에서 배터리 화면을 찾아서 열어 줘');
     await until(() => front() === 'com.android.settings', '설정이 앞에', 25000); const note = sh('dumpsys notification --noredact'); assert.ok(note.includes('말로가 일하고 있어요') && note.includes('멈추기'), '알림'); 
     await said(/배터리 화면을 열었어요/, 40000); await until(() => front() === 'app.mallo', '말로로 돌아옴'); await idle(); srv.close();
@@ -171,7 +171,7 @@ try {
     await new Promise((r) => srv.listen(0, r)); const port = srv.address().port; adb('reverse', `tcp:${port}`, `tcp:${port}`);
     const r = await page.ev(async (u) => { const w = window.mallo.platform.web; const a = await w.open(u); const id = a.items.find((x) => x.label === '검색어').id; const b = await w.type(id, '부산', true); return { a, b }; }, `http://localhost:${port}/`);
     assert.ok(JSON.stringify(r.a).includes('다리 undefined')); assert.ok(!JSON.stringify(r).includes('topsecret')); assert.match(r.b.items[0].label, /부산/); assert.ok(!tree().includes('찾은 것'));
-    await page.ev('window.mallo.platform.web.show()'); await wait(800); const t = tree(); assert.ok(t.includes('찾은 것') && t.includes('돌아가기') && !t.includes('말하기 단추')); shot('5-web'); await page.ev('window.mallo.platform.web.hide()'); await wait(400); assert.ok(!tree().includes('찾은 것')); srv.close();
+    await page.ev('window.mallo.platform.web.show()'); await wait(800); const t = tree(); assert.ok(t.includes('찾은 것') && t.includes('돌아가기') && !t.includes('말하기 버튼')); shot('5-web'); await page.ev('window.mallo.platform.web.hide()'); await wait(400); assert.ok(!tree().includes('찾은 것')); srv.close();
   });
   await step('로그인 문: 돌아오는 주소를 받는다', async () => {
     // 바깥 인터넷 앱의 첫 화면은 약관 동의를 묻기도 해서, 돌아오는 주소는 휴대폰 안에서 직접 부른다
@@ -180,8 +180,8 @@ try {
     assert.match(sh(`printf 'GET /callback?code=abc&state=s1 HTTP/1.0\\r\\n\\r\\n' | nc localhost ${new URL(cb).port}`), /로그인이 끝났어요/);
     assert.deepEqual(await page.ev('window.oa'), { code: 'abc', state: 's1' }); await until(() => front() === 'app.mallo', '말로로 돌아옴');
   });
-  try { adb('uninstall', 'com.kakao.talk'); } catch { /* 이미 없음 */ }; // 흉내 앱의 알림이 남아 있으면 멈추기 단추를 가린다
-  await step('돌리기, 뒤로 보내기, 도우미 단추 부르기 뒤에도 그대로 산다', async () => {
+  try { adb('uninstall', 'com.kakao.talk'); } catch { /* 이미 없음 */ }; // 흉내 앱의 알림이 남아 있으면 멈추기 버튼을 가린다
+  await step('돌리기, 뒤로 보내기, 도우미 버튼 부르기 뒤에도 그대로 산다', async () => {
     await page.ev('window.alive = 7'); sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await wait(1200); assert.equal(await page.ev('window.alive'), 7); shot('6-rotated'); sh('settings put system user_rotation 0');
     sh('input keyevent KEYCODE_HOME'); await wait(1500); const t0 = Date.now(); assert.ok(await page.ev(() => new Promise((r) => { let n = 0; const i = setInterval(() => { if (++n === 10) { clearInterval(i); r(true); } }, 100); }))); assert.ok(Date.now() - t0 < 2500, '뒤에서 시계가 느려짐'); 
     await mark(); await hear('지금 몇 시야'); await said(/시/); await idle();
