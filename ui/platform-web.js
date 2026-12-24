@@ -67,7 +67,7 @@ function live(pf, reading) {
   const P = 'mallo.', L = box, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), NO = '휴대폰에 설치한 말로에서 할 수 있어요.';
   const load = (k) => { try { return JSON.parse(L.getItem(P + k)) ?? undefined; } catch { return undefined; } };
   let key = null, done = null, saved = null; try { saved = JSON.parse(sessionStorage.getItem(P + 'login')); sessionStorage.removeItem(P + 'login'); } catch { /* 없음 */ }
-  const back = saved ? { ...saved, code: q.get('code'), got: q.get('state') } : null, shared = q.has('shared'); if (location.search) history.replaceState(null, '', location.pathname); // 주소에 남은 확인 번호를 바로 지운다
+  const back = saved && !q.has('shared') ? { ...saved, code: q.get('code'), got: q.get('state') } : null, shared = q.has('shared'); if (location.search) history.replaceState(null, '', location.pathname); // 주소에 남은 확인 번호를 바로 지운다
   delete pf.trial; delete pf.messages;
   const start = pf.gate, input = $('photo');
   input.addEventListener('cancel', () => done?.('none'));
@@ -93,7 +93,7 @@ function live(pf, reading) {
     link: true, // 새 창은 사람이 누른 순간에만 열린다
     canLeave() { try { sessionStorage.setItem(P + 't', '1'); sessionStorage.removeItem(P + 't'); return true; } catch { return false; } },
     leave(url, keep) { this.left = true; sessionStorage.setItem(P + 'login', JSON.stringify(keep)); location.assign(url); },
-    ready: async () => (back ? null : await kept.drop().catch(() => {}), { back, shared: shared ? await take().catch(() => ({})) : back ? await kept.take().catch(() => null) : null }),
+    ready: async () => (back ? null : await (saved ? kept.drop() : kept.tidy()).catch(() => {}), { back, shared: shared ? await take().catch(() => ({})) : back ? await kept.take().catch(() => null) : null }),
     shared: kept,
     /** 사진 한 장. 누르셔야 카메라나 앨범이 열린다. 그만두시면 null */
     camera: {
@@ -117,5 +117,7 @@ async function take() {
 const kept = {
   async keep(image) { const c = await caches.open('mallo-kept'); await c.put('image', new Response(image)); await c.put('at', new Response(String(Date.now()))); },
   async drop() { await caches.delete('mallo-kept'); },
+  /** 묵은 것만. 다른 탭에서 로그인하시는 동안 맡긴 사진은 두어야 한다 */
+  async tidy() { if (!(await caches.has('mallo-kept'))) return; const at = Number(await (await (await caches.open('mallo-kept')).match('at'))?.text()); if (!(Date.now() - at < 600000)) await this.drop(); },
   async take() { try { const c = await caches.open('mallo-kept'), at = Number(await (await c.match('at'))?.text()), i = await (await c.match('image'))?.text(); return i && Date.now() - at < 600000 ? { image: i } : null; } finally { await caches.delete('mallo-kept'); } },
 };

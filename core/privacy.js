@@ -6,7 +6,7 @@ const RULES = [
   { kind: '카드번호', level: 2, re: /(?<!\d)(?:\d{4}[ -]){3}\d{4}(?!\d)|(?<!\d)[3-6]\d{15}(?!\d)/g },
   { kind: '인증번호', level: 2, re: /(?:인증\s?(?:번호|코드)|확인\s?코드|보안\s?코드|OTP|verification code)[^\d\n]{0,12}(\d{4,8})(?!\d)/gi, group: 1 },
   { kind: '인증번호', level: 2, re: /(?<!\d)(\d{4,8})(?!\d)[^\d\n]{0,8}(?:인증\s?번호|인증\s?코드|verification code)/gi, group: 1 },
-  { kind: '비밀번호', level: 2, re: /(?:비밀\s?번호|비번|패스워드|password|PIN)\s*(?:는|은|:|：|=|is)?\s*([A-Za-z0-9!@#$%^&*_-]*\d[A-Za-z0-9!@#$%^&*_-]*)/gi, group: 1 },
+  { kind: '비밀번호', level: 2, re: /(?<!\[가림:)(?:비밀\s?번호|비번|패스워드|password|PIN)\s*(?:는|은|:|：|=|is)?\s*([A-Za-z0-9!@#$%^&*_-]*\d[A-Za-z0-9!@#$%^&*_-]*)/gi, group: 1 },
   { kind: 'API 키', level: 2, re: /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,})/g },
   { kind: '여권번호', level: 2, re: /(?:여권[^\n]{0,10}?)([MSRODG]\d{3}[A-Z0-9]\d{4})(?![A-Z0-9])/g, group: 1 },
   { kind: '운전면허번호', level: 2, re: /(?<!\d)\d{2}-\d{2}-\d{6}-\d{2}(?!\d)/g },
@@ -56,7 +56,9 @@ const bareNo = (t) => String(t ?? '').trim().replace(/^[\s[(【「<:：="']+/, '
 /** 앞의 글이 번호의 이름이고 이 글이 그 번호면, 무슨 번호인지. 화면과 종이에서는 이름과 번호가 줄이나 칸으로 갈라져 있다 */
 export function kindAfter(before, text) {
   const t = bareNo(text); if (!/\d/.test(t) || t.length > 26) return null;
-  const near = before.filter((b) => b && String(b).length < 40), hit = NEXT.find(([k, name, value]) => (value.test(t) || k === '인증번호' && /^\d{4,8}(?!\d|\s?원|,\d|\s?년)/.test(t)) && (k === '카드번호' ? near.slice(-5) : near.slice(-2)).some((b) => name.test(b)));
+  const near = before.filter((b) => b && String(b).length < 40), own = String(near.at(-1) ?? '').trim(), n = t.replace(/\D/g, '').length;
+  if (/(금액|가격|수량|우편\s?번호)$/.test(own) && n < 10 || /(시간|날짜)$/.test(own) && !/^\d{4,8}$/.test(t)) return null; // 제 이름이 번호가 아닌 것이 분명하다
+  const hit = NEXT.find(([k, name, value]) => (value.test(t) || k === '인증번호' && /^\d{4,8}(?!\d|\s?원|,\d|\s?년)/.test(t)) && (k === '카드번호' ? near.slice(-5) : near.slice(-2)).some((b) => name.test(b)));
   return hit?.[0] ?? null;
 }
 
@@ -94,7 +96,7 @@ export class Vault {
     return out + s.slice(at);
   }
   /** 차례로 놓인 글들. 앞 글이 이름이고 다음 글이 번호여도 가린다 */
-  redactAll(list) { return list.map((t, i) => { const k = kindAfter(list.slice(Math.max(0, i - 10), i), t); if (!k) return this.redact(t); const v = k === '인증번호' ? bareNo(t).match(/^\d[\d\s-]*\d/)[0] : bareNo(t); return String(t).trim().replace(v, () => this.#token(k, v)); }); }
+  redactAll(list) { return list.map((t, i) => { const k = kindAfter(list.slice(Math.max(0, i - 10), i), t); if (!k) return this.redact(t); const b = bareNo(t), v = k === '인증번호' && !/^\d[\d\s-]{2,9}$/.test(b) ? b.match(/^\d{4,8}/)[0] : b; /* 뒤에 붙은 남은 시간까지 번호로 삼지 않는다 */ return String(t).trim().replace(v, () => this.#token(k, v)); }); }
   hides(list) { const out = this.redactAll(list); return list.map((t, i) => out[i] !== String(t ?? '')); }
   #token(kind, value) {
     const key = value.replace(/[\s-]/g, '');

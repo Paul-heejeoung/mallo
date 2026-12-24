@@ -35,7 +35,7 @@ export async function connectAi(c) {
       catch (e) { platform.log?.(String(e.detail ?? e)); await say('클로드가 응답하지 않아요. 클로드에 로그인되어 있는지 확인해 주세요. 다른 방법으로 연결해 볼게요.'); }
     }
   }
-  if (platform.leave && platform.canLeave && !platform.canLeave()) { await say('이 브라우저는 저장을 막아 두어서 AI에 로그인할 수 없어요. 브라우저 설정에서 쿠키와 저장을 허용하시거나, 다른 브라우저에서 열어 주세요. 날씨와 시간은 그대로 쓰실 수 있어요.', true); return null; }
+  if (platform.leave && platform.canLeave && !platform.canLeave()) { await say('이 인터넷 앱은 저장을 막아 두어서 AI에 로그인할 수 없어요. 설정에서 쿠키와 저장을 허용하시거나, 다른 인터넷 앱에서 열어 주세요. 날씨와 시간은 그대로 쓰실 수 있어요.', true); return null; }
   await say('AI를 연결할게요. 궁금한 점이 있으면 언제든 모르겠어요라고 말씀하세요.');
   const way = platform.leave ? 'login' : await ask('AI를 처음 연결하시나요, 아니면 복사해 둔 API 키가 있으신가요? 처음이에요, 또는 API 키 있어요라고 말씀해 주세요.', {
     want: { login_way: 'login', no: 'login', have_key: 'key', yes: 'key', connect: 'login' }, hint: '처음이에요, API 키 있어요',

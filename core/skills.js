@@ -22,14 +22,20 @@ export async function findCity(platform, name) {
 /** "양평 날씨 알려 줘"처럼 처음 듣는 곳 이름 */
 export async function namedCity(platform, text) {
   Object.assign(CITY, (await platform.store?.get('places')) ?? {}); const c = cityIn(text); if (c) return c;
-  const m = text.match(/^(?:오늘|내일|모레|지금)?\s?([가-힣]{2,4})(?:은|는|의)?\s+(?:오늘|내일|모레|지금)?\s?날씨/); return m && !/^(오늘|내일|모레|지금|이번|다음|주말|바깥|밖에|우리|여기|동네|날씨|아침|저녁|현재|요즘|전국|이곳|말로|서로|글피|사흘|나흘)|요일$/.test(m[1]) ? findCity(platform, m[1]) : null;
+  const s = text.trim().replace(/^((오늘|내일|모레|글피|지금|(이번\s?주|다음\s?주)?\s?[일월화수목금토]요일|(이번\s?|다음\s?)?주말|이번\s?주|다음\s?주|(\d{1,2}\s?월\s?)?\d{1,2}\s?일)(에|의)?\s+)+/, ''), m = s.match(/^([가-힣]{2,4})(?:은|는|의)?\s+(?:오늘|내일|모레|지금)?\s?날씨/); return m && !/^(오늘|내일|모레|지금|이번|다음|주말|바깥|밖에|우리|여기|동네|날씨|아침|저녁|현재|요즘|전국|이곳|말로|서로|글피|사흘|나흘)|요일$/.test(m[1]) ? findCity(platform, m[1]) : null;
 }
 
 /** 며칠 뒤 날씨인지. 모르는 날이면 오늘 날씨로 답하지 않는다 */
-function dayOf(text, first) {
-  const n = text.match(/(\d{1,2}|하루|이틀|사흘|나흘|닷새|일주일|열흘)\s?일?\s?(뒤|후)/); if (n) return { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 일주일: 7, 열흘: 10 }[n[1]] ?? Number(n[1]);
+function dayOf(text, base) {
+  const first = base.getDay();
+  if (/어제|그저께|그제|지난\s?(주|달|번)|다다음|보름|(한|두|세)\s?달|(\d|[이삼사]|두|세|네)\s?(주일?|달|개월)\s?(뒤|후)/.test(text)) return null;
+  const n = text.match(/(\d{1,2}|하루|이틀|사흘|나흘|닷새|엿새|이레|여드레|아흐레|일주일|한\s?주|열흘)\s?일?\s?(뒤|후)/) ?? text.match(/(?:^|\s)([일이삼사오육칠팔구십]{1,3})일\s?(뒤|후)/); if (n) return { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 엿새: 6, 이레: 7, 여드레: 8, 아흐레: 9, 일주일: 7, 열흘: 10, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9, 십: 10 }[n[1]] ?? (/^한/.test(n[1]) ? 7 : /\d/.test(n[1]) ? Number(n[1]) : null);
+  const x = text.match(/(?:(\d{1,2})\s?월\s?)?(\d{1,2})\s?일(?!\s?(뒤|후|간|동안))/);
+  if (x) { const go = new Date(base.getFullYear(), x[1] ? x[1] - 1 : base.getMonth(), +x[2]); if (go < base) x[1] ? go.setFullYear(go.getFullYear() + 1) : go.setMonth(go.getMonth() + 1); return go.getDate() === +x[2] ? Math.round((go - base) / 864e5) : null; }
   if (/글피/.test(text)) return 3; if (/모레/.test(text)) return 2; if (/내일/.test(text)) return 1;
   const w = text.match(/(이번\s?주|다음\s?주|담\s?주)?\s?([일월화수목금토])요일/) ?? (/주말/.test(text) ? [0, text.match(/다음\s?주|담\s?주/)?.[0], '토'] : null), at = (i) => (i + 6) % 7;
+  if (w && w[0] === 0 && !w[1] && first === 0) return 0; // 오늘이 일요일이면 오늘이 주말이다
+  if (w && /이번/.test(w[1] ?? '')) { const d = at('일월화수목금토'.indexOf(w[2])) - at(first); return d < 0 ? null : d; }
   if (w) { const to = '일월화수목금토'.indexOf(w[2]); return /다음|담/.test(w[1] ?? '') ? at(to) - at(first) + 7 : (to - first + 7) % 7; }
   return /다음\s?주|담\s?주|이번\s?주|일주일|다음\s?달|이번\s?달/.test(text) ? null : 0;
 }
@@ -38,7 +44,7 @@ export async function weather(platform, city, text) {
   const [la, lo] = CITY[city] ?? CITY.서울;
   const r = await platform.http({ url: `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=Asia%2FSeoul&forecast_days=11`, method: 'GET' });
   const j = JSON.parse(r.text), D = j.daily;
-  const base = D.time?.[0] ? new Date(`${D.time[0]}T00:00:00`) : new Date(), i = dayOf(text, base.getDay()), on = new Date(base); on.setDate(on.getDate() + (i ?? 0));
+  const base = D.time?.[0] ? new Date(`${D.time[0]}T00:00:00`) : new Date(), i = dayOf(text, base), on = new Date(base); on.setDate(on.getDate() + (i ?? 0));
   if (i == null || D.temperature_2m_max[i] == null) return { summary: '날씨는 열흘 뒤까지, 하루씩 알려 드릴 수 있어요. 토요일 날씨 알려 줘처럼 말씀해 주세요.' };
   const when = ['오늘', '내일', '모레'][i] ?? `${on.getMonth() + 1}월 ${on.getDate()}일 ${'일월화수목금토'[on.getDay()]}요일`;
   const rain = D.precipitation_probability_max[i], snow = [71, 73, 75, 77, 85, 86].includes(D.weather_code[i]);

@@ -155,7 +155,7 @@ export class Mallo {
       if (/사진|카메라|앨범|찍|고르|고를/.test(text) && text.length < 16) return this.speaker.say('카메라는 말로 열 수 없어요. 화면의 사진 찍기 버튼을 한 번 눌러 주세요.', { remember: false });
       this.picking = 'quiet'; this.platform.camera.drop();
     }
-    if (this.busy && !this.pending && !this.agent) { this.speaker.hush = true; try { for (let i = 0; i < 40 && this.busy && !this.pending && !this.agent; i++) await wait(20); } finally { this.speaker.hush = false; } }
+    if (this.busy && !this.pending && !this.agent) { this.speaker.hush = true; try { for (let i = 0; i < 40 && this.busy && !this.pending && !this.agent; i++) await wait(20); } finally { this.speaker.hush = false; this.#drain(); } }
     // 무엇을 여쭙는 중이라도 다른 부탁을 하시면 바로 그 일로 넘어간다. "먼저 그만이라고 하세요"라고 시키지 않는다
     if (!forced && !this.agent && this.#another(text)) {
       const strict = this.pending.strict; await this.#drop();
@@ -166,9 +166,11 @@ export class Mallo {
     let ring = forced ? null : alarms.wants(text) ?? alarms.parse(text, at);
     if (!ring && !forced && /(라고|야\s?(해|돼|한다고|된다고)|기로\s?(했|한)\S*)\s?(꼭|잘)?\s?기억해/.test(text)) { ring = alarms.parse(text.replace(/\s?(꼭|잘)?\s?기억해\s?(줘|둬|두어|놔|줄래|주세요|두세요)?(요)?[.!?]?$/, ' 알려 줘'), at); if (ring?.do) ring = null; } // 때가 있으면 알림이다
     if (ring?.maybe && this.platform.alarms && !alarms.hits((await this.#alarmList()).l, ring, at).length) ring = null;
-    if (ring && this.agent && !this.pending) { // 받아만 두고 잊지 않게 줄을 세운다
+    const p0 = this.pending, open = !!ring && !!this.agent && !!p0 && !p0.want && !ring.do; // AI가 자유롭게 답하실 것을 여쭙는 중
+    if (open && !(ring.say || ring.run) || open && /언제|몇\s?시|시각|며칠|날짜|알림|알려|뭐라고|보낼|내용|메모/.test(p0.question ?? '')) this.askedRing = { text, at }; // 답일 수 있어 AI에게 넘기되, 알림이 안 맞춰졌으면 끝나고 여쭌다
+    else if (ring && this.agent && (!p0 || open)) { // 받아만 두고 잊지 않게 줄을 세운다
       if (!this.queue.some((x) => x.text === text)) this.queue.push({ text, at });
-      return this.speaker.say(`네, ${ring.do ? '알림은' : '알림은 아직 맞추지 않았어요.'} 하던 일이 끝나면 바로 여쭤볼게요.`, { remember: false });
+      return this.speaker.say(`네, ${ring.do ? '알림은' : '알림은 아직 맞추지 않았어요.'} 하던 일이 끝나면 바로 여쭤볼게요.${p0 ? ` ${p0.question}` : ''}`, { remember: false }).then(async (r) => { await this.speaker.settled(); if (p0 && this.pending === p0) { this.platform.signal('answer'); this.#state('waiting', '대답을 기다려요'); if (this.autoListen && r !== 'stopped' && this.platform.stt.available !== false) this.listen(); } return r; });
     }
     // 알람 이야기인데 알아듣지 못했다. 알림을 못 맞추는 곳이면 AI를 연결하시라고 헛걸음시키지 않는다
     if (!ring && !forced && alarms.about(text) && (!this.platform.alarms || !this.ai)) ring = { do: 'tell', say: '언제 알려 드릴지 알아듣지 못했어요. 10분 뒤에 알려 줘, 또는 아침 8시에 약 먹으라고 알려 줘처럼 말씀해 주세요.' };
@@ -309,7 +311,8 @@ export class Mallo {
   }
   /** 무엇을 하고 있든 멈춘다 */
   async stop() {
-    this.stops = (this.stops ?? 0) + 1; const left = this.queue.splice(0).length;
+    if (this.askedRing) { this.queue.push(this.askedRing); this.askedRing = null; }
+    this.stops = (this.stops ?? 0) + 1; const rung = this.queue.filter((q) => q.say), left = this.queue.length - rung.length; this.queue = rung; // 이미 울린 알림은 버리지 않고, 멈춘 뒤에 말씀드린다
     this.listenSeq = (this.listenSeq ?? 0) + 1; this.hearing = false;
     this.platform.stt.stop?.();
     this.platform.oauthCancel?.();
@@ -320,6 +323,7 @@ export class Mallo {
     this.#state('idle');
     if (this.pressed) return this.speaker.say('보내기를 이미 눌렀어요. 잘 갔는지 볼게요.', { remember: false });
     if (was) { await wait(50); const far = working?.soFar; await this.speaker.say(far ? `네, 멈췄어요. ${far} 이어서 해 줘라고 하시면 거기서부터 할게요.${left ? ' 기다리던 부탁은 하지 않았어요.' : ''}` : `네, 멈췄어요.${left ? ' 기다리던 부탁도 하지 않았어요.' : ''}`, { remember: false }); }
+    this.#drain();
   }
 
   // ── 묻고 답하기 ───────────────────────────
@@ -343,7 +347,7 @@ export class Mallo {
 
   async #answer(text, intent) {
     const p = this.pending;
-    if (p.want && 'free_way' in p.want) { if (/공짜|꽁짜|돈\s?(은|을)?\s?안|안\s?드는|아무\s?거나|알아서/.test(text)) intent = 'free_way'; else if (/^(몰라|모르겠|잘\s?몰라)/.test(text)) intent = 'stuck'; }
+    if (p.want && 'free_way' in p.want) { if (/유료/.test(text) && !/무료|안\s?(할|해|써|쓸)|말고|싫/.test(text)) intent = 'paid_way'; else if (/공짜|꽁짜|돈\s?(은|을)?\s?안|안\s?드는|아무\s?거나|알아서/.test(text)) intent = 'free_way'; else if (/^(몰라|모르겠|잘\s?몰라)/.test(text)) intent = 'stuck'; }
     if (!p.want) { this.pending = null; this.platform.signal('heard'); p.resolve(text); return; }
     // 보내기처럼 되돌릴 수 없는 일이 있어서, 네/아니요 질문은 분명한 승낙만 받는다. "괜찮아요"는 사양일 때가 많고 "어"는 머뭇거림일 때가 많다
     const vague = p.strict && /^(괜찮아|괜찮아요|괜찮습니다|괜찮은데|괜찮은데요|어+|음+|으+음*|글쎄|글쎄요|아)$/.test(text.replace(/[\s.,!?~…]/g, ''));
@@ -581,12 +585,12 @@ export class Mallo {
       if (!this.ai) { // 로그인하러 다녀오시는 동안 사진을 맡아 둔다. 다시 공유하시게 하지 않는다
         if (back) { await kept?.drop(); return this.speaker.say('AI가 연결되지 않아서, 공유하신 사진은 보지 않고 지웠어요.'); }
         await kept?.keep(shared.image);
-        if (!(await this.confirm('공유하신 사진을 받았어요. 설명해 드리려면 AI를 연결해야 해요. 지금 연결할까요?').catch(async (e) => { await kept?.drop(); throw e; }))) { await kept?.drop(); return this.speaker.say('네, 사진은 지웠어요.'); }
+        if (!(await this.confirm('공유하신 사진을 받았어요. 직접 공유하신 것이 아니면 아니요라고 하세요. 설명해 드리려면 AI를 연결해야 해요. 지금 연결할까요?').catch(async (e) => { await kept?.drop(); throw e; }))) { await kept?.drop(); return this.speaker.say('네, 사진은 지웠어요.'); }
         try { await this.#connect(); } catch (e) { await kept?.drop(); throw e; }
         if (!this.ai) { if (this.platform.left) return undefined; await kept?.drop(); return this.speaker.say('AI가 연결되지 않아서, 공유하신 사진은 보지 않고 지웠어요.'); }
       }
       await kept?.drop();
-      if (!(await this.confirm('공유하신 사진을 AI 회사로 보내서 설명해 드릴까요? 사진 속 얼굴과 글자도 함께 가요.'))) return this.speaker.say('네, 보내지 않고 지웠어요.');
+      if (!(await this.confirm('공유하신 사진을 AI 회사로 보내서 설명해 드릴까요? 직접 공유하신 것이 아니면 아니요라고 하세요. 사진 속 얼굴과 글자도 함께 가요.'))) return this.speaker.say('네, 보내지 않고 지웠어요.');
       return this.#describe(shared.image, '이 사진을 설명해 줘.');
     });
     if (shared.text) return this.#guard(async () => {
@@ -686,13 +690,13 @@ export class Mallo {
     if (!talk?.canReply && this.platform.trial) return say(this.platform.trial.friend);
     if (!talk?.canReply && !(await this.#needPhone())) return;
     if (!(await this.confirm(`${talk?.group ? `여러 명이 있는 ${to} 방에` : `${to}에게`} ${how === '문자' ? '문자로' : `${how}으로`}, ${body}, 이렇게 보낼까요?`))) return say('네, 보내지 않았어요.');
-    if (talk?.canReply) { try { await L.reply(talk.id, body); this.platform.signal('done'); return say(`${to}${talk.group ? ' 방에' : '에게'} 보냈어요.${this.platform.trial?.sent ?? ''}`); } catch (e) { this.platform.log?.(String(e)); if (talk.kind !== 'kakao') return say('답장할 수 있는 시간이 지났어요. 보내지 못했어요.'); if (!(await this.#needPhone())) return; } }
+    const n = this.stops, check = () => { if (this.stops !== n) throw new Cancelled(); }; // 답장이 안 되어 다른 길로 가는 동안의 그만도 그만이다
+    if (talk?.canReply) { try { await L.reply(talk.id, body); this.platform.signal('done'); return say(`${to}${talk.group ? ' 방에' : '에게'} 보냈어요.${this.platform.trial?.sent ?? ''}`); } catch (e) { this.platform.log?.(String(e)); if (talk.kind !== 'kakao') return say('답장할 수 있는 시간이 지났어요. 보내지 못했어요.'); check(); if (!(await this.#needPhone())) return; check(); } }
     if (talk && talk.kind !== 'kakao') return say('이 문자에는 답장할 수 없게 되어 있어요. 보내지 않았어요.');
-    const n = this.stops, check = () => { if (this.stops !== n) throw new Cancelled(); }; // 안내하는 동안의 그만도 그만이다
     this.#state('working', '카카오톡을 열고 있어요'); await this.speaker.say('카카오톡을 열어서 보낼게요. 잠깐만 기다려 주세요.', { remember: false, show: false });
     check();
     let x; try { x = await kakaoSend(this.platform.phone, to, body, { check, press: () => { this.pressed = true; } }); }
-    catch (e) { if (e instanceof Cancelled && this.pressed) return say('도중에 멈췄어요. 보내졌는지 확실하지 않으니 카카오톡에서 한 번 확인해 주세요.'); throw e; }
+    catch (e) { if (this.pressed) return say('도중에 멈췄어요. 보내졌는지 확실하지 않으니 카카오톡에서 한 번 확인해 주세요.'); throw e; }
     finally { this.pressed = false; await this.platform.phone.finish?.(); }
     if (x.ok) { this.platform.signal('done'); return say(`${to}에게 보냈어요.`); }
     this.platform.signal('error');
@@ -739,7 +743,9 @@ export class Mallo {
     const again = () => { if (r.every != null && r.at <= this.now()) r.at = alarms.next(r.at, r.every, this.now()); }; again(); // 되풀이는 여쭙는 사이 때가 지나도 다음 때부터 울린다
     const pf = this.platform, now = this.now(), due = () => `지금이 알려 달라고 하신 시간이에요. ${r.run ? '' : r.say}`.trim();
     if (r.every == null && r.at <= now + 3000) return { text: due() }; // 하던 일을 기다리는 동안 때가 됐다
-    if ((await this.#alarmList()).l.length >= 20) return { text: '알림은 스무 개까지 맞출 수 있어요. 필요 없는 것을 먼저 지워 주세요.' };
+    const { l } = await this.#alarmList(), same = l.find((a) => String(a.every) === String(r.every ?? null) && (a.say ?? '') === (r.say ?? '') && (a.run ?? null) === (r.run ?? null) && Math.abs(a.at - r.at) < 60000);
+    if (same) return { text: `${alarms.label(same, now)} 알려 드리는 알림은 이미 맞춰져 있어요.` };
+    if (l.length >= 20) return { text: '알림은 스무 개까지 맞출 수 있어요. 필요 없는 것을 먼저 지워 주세요.' };
     if (!(await this.confirm(`${alarms.label(r, now)} ${r.wake ? '깨워' : '알려'} 드릴까요?${r.wake ? ' 알람처럼 계속 울리지 않고, 알림 소리가 한 번 나요.' : ''}`))) return { text: '네, 맞추지 않았어요. 시간이 다르면 오전이나 오후를 붙여서 다시 말씀해 주세요.' };
     again(); if (r.at <= this.now()) return { text: due() };
     const at = alarms.when(r, now), d = new Date(r.at), full = r.every == null ? `${d.getMonth() + 1}월 ${d.getDate()}일 ${at.replace(/^(오늘|내일|모레|\d+월 \d+일)\s?/, '')}` : at;
@@ -755,8 +761,9 @@ export class Mallo {
   }
   /** 하던 일이 끝나면, 기다리던 부탁을 차례로 한다 */
   #drain() {
-    if (!this.queue.length || this.busy || this.pending || this.agent) return;
-    setTimeout(async () => { if (this.busy || this.pending || this.agent || !this.queue.length) return; const q = this.queue.shift(); if (q.say) await this.#guard(() => this.speaker.say(q.say)); else await this.hear(q.text, undefined, { later: true, at: q.at }); this.#drain(); }, 0);
+    if (this.askedRing && !this.agent) { const a = this.askedRing; this.askedRing = null; if (!this.queue.some((x) => x.text === a.text)) this.queue.push(a); }
+    if (!this.queue.length || this.busy || this.pending || this.agent || this.speaker.hush) return; // 소리를 막아 둔 틈에 꺼내면 알림이 말없이 사라진다
+    setTimeout(async () => { if (this.speaker.hush || this.busy || this.pending || this.agent || !this.queue.length) return; const q = this.queue.shift(); if (q.say) await this.#guard(() => this.speaker.say(q.say)); else await this.hear(q.text, undefined, { later: true, at: q.at }); this.#drain(); }, 0);
   }
 
   // ── 기억하기 ──────────────────────────────
@@ -804,7 +811,7 @@ export class Mallo {
     this.worker ??= new Agent({
       ai: this.ai, platform: this.#agentPlatform(), services: this.services, now: this.now, about: this.about,
       ui: { progress: (t) => this.#progress(t), ask: (q, l) => this.ask(q, { hint: (l ?? []).map((x) => x.replace(/\s*,\s*/g, ' ').trim()).filter(Boolean).join(', ') }), remember: (t) => this.#remember(t),
-        alarm: this.platform.alarms && (async (a) => { const r = alarms.made(a, this.now()); if (!r) return '때가 맞지 않습니다. time은 지금보다 뒤의 YYYY-MM-DD HH:mm 이어야 합니다.'; const o = await this.#setAlarm(r); return o.done ? `알림을 맞췄습니다. 사용자에게 이렇게 전하세요: ${o.text}` : `알림을 맞추지 않았습니다. ${o.text}`; }), confirm: (q) => this.confirm(q), handoff: (w, where) => this.#handoff(w, where),
+        alarm: this.platform.alarms && (async (a) => { this.askedRing = null; const r = alarms.made(a, this.now()); if (!r) return '때가 맞지 않습니다. time은 지금보다 뒤의 YYYY-MM-DD HH:mm 이어야 합니다.'; const o = await this.#setAlarm(r); return o.done ? `알림을 맞췄습니다. 사용자에게 이렇게 전하세요: ${o.text}` : `알림을 맞추지 않았습니다. ${o.text}`; }), confirm: (q) => this.confirm(q), handoff: (w, where) => this.#handoff(w, where),
         message: (who, t) => this.#sendFor(who, t),
         look: async () => (this.paper && this.now() - this.paper.at < 600000 ? this.paper : await this.#look())?.lines ?? null },
     });
@@ -851,7 +858,7 @@ export class Mallo {
   async #freeBlocked() {
     const q = '오픈라우터 설정에서 무료 AI가 꺼져 있어요.';
     if (!this.platform.openUrl) return this.speaker.say(`${q} 오픈라우터에 로그인해서 개인정보 설정으로 들어간 뒤, 무료 모델을 허용하는 스위치를 켜 주세요.`);
-    if (await this.confirm(`${q} 그 설정 화면을 열어 드릴까요?`)) { if (this.platform.link) { await this.speaker.say('화면의 설정 화면 열기 버튼을 누르세요. 영어 화면이 열려요. 프리 모델이라고 읽는 스위치를 켜고 돌아와서, 방금 하신 부탁을 다시 말씀해 주세요.'); return this.emit({ type: 'link', label: '설정 화면 열기', url: 'https://openrouter.ai/settings/privacy' }); }
+    if (await this.confirm(`${q} 그 설정 화면을 열어 드릴까요?`)) { if (this.platform.link) { this.emit({ type: 'link', label: '설정 화면 열기', url: 'https://openrouter.ai/settings/privacy' }); return this.speaker.say('화면의 설정 화면 열기 버튼을 누르세요. 영어 화면이 열려요. 프리 모델이라고 읽는 스위치를 켜고 돌아와서, 방금 하신 부탁을 다시 말씀해 주세요.'); }
       await this.speaker.say('영어 화면이 열려요. 프리 모델이라고 읽는 스위치를 켜고 돌아와서, 방금 하신 부탁을 다시 말씀해 주세요.'); await this.platform.openUrl('https://openrouter.ai/settings/privacy'); }
     return undefined;
   }

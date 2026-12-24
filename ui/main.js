@@ -75,11 +75,11 @@ function showNow() {
 const announce = (t) => { const a = $('announce'); a.textContent = ''; setTimeout(() => { a.textContent = t; setTimeout(() => { if (a.textContent === t) a.textContent = ''; }, 4000); }, 60); };
 app.on((e) => {
   if (e.type === 'user' && !(QUIET.test(e.text.trim()))) { mine(e.text); $('hints').replaceChildren(); $('acts').hidden = true; if (!app.pending) { trouble = false; lastAsk = e.text; } }
-  if (e.type === 'user') { lead = null; answered = false; $('retry').hidden = true; if (linked) choose([]); }
+  if (e.type === 'user') { lead = null; answered = false; $('retry').hidden = true; if (linked && (!QUIET.test(e.text.trim()) || e.text.trim() === '그만')) choose([]); }
   if (e.type === 'state') {
     root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; onNow = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
     showNow();
-    if (e.state === 'idle' && !app.pending) { if (!linked) choose([]); status(); }
+    if (e.state === 'idle' && !app.pending) { answered = false; if (!linked) choose([]); status(); }
   }
   if (e.type === 'trouble') trouble = true;
   if (e.type === 'voice') { clearTimeout(quiet); if (e.on) { sounding = true; showNow(); } else quiet = setTimeout(() => { sounding = false; showNow(); }, 500); }
@@ -193,7 +193,7 @@ function oops() {
   const b = press('소리가 안 나면 누르세요. 말로 목소리로 듣기', async () => { b.remove(); $('talk').focus({ preventScroll: true }); await app.setVoice('mallo'); speaker.say('네, 이제 제 목소리로 읽을게요. 말하기 버튼을 누르고 말씀하세요.'); });
   b.id = 'oops'; $('log').before(b); const off = app.on((e) => { if (e.type === 'settings' && !speaker.reader) { b.remove(); off(); } });
 }
-addEventListener('mallo-mute', () => { const p = el('p', '이 브라우저에서는 말로 목소리가 나오지 않아요. 크롬이나 사파리에서 열거나, 설정에서 “화면 낭독기로 읽기”를 고르세요.', 'mute'); p.setAttribute('role', 'alert'); $('log').before(p); });
+addEventListener('mallo-mute', () => { const p = el('p', '이 인터넷 앱에서는 말로 목소리가 나오지 않아요. 크롬이나 사파리에서 열거나, 설정에서 “화면 낭독기로 읽기”를 고르세요.', 'mute'); p.setAttribute('role', 'alert'); $('log').before(p); });
 if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); if (speaker.reader) oops(); } }); });
 await Promise.race([app.start({ quiet: !!(platform.lite && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();
