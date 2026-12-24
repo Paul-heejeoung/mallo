@@ -1,0 +1,15 @@
+# 함께 쓰는 다른 분들의 결과물
+
+말로의 코드는 MIT 사용 허락을 따릅니다(LICENSE). 컴퓨터용 말로에는 아래 결과물이 함께 들어 있고, 각자의 사용 허락을 따릅니다.
+
+| 이름 | 만든 곳 | 쓰임 | 사용 허락 |
+|---|---|---|---|
+| SenseVoice (SenseVoiceSmall, int8 변환판) | Alibaba Group, FunASR / FunAudioLLM | 말소리를 글로 바꾸기 | [FunASR Model Open Source License Agreement 1.1](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE), Copyright (C) 2023-2028 Alibaba Group |
+| Silero VAD | Silero Team | 말의 시작과 끝 알아채기 | MIT, Copyright (c) 2020-present Silero Team |
+| sherpa-onnx | k2-fsa / Next-gen Kaldi | 위 두 모델을 기기 안에서 돌리기 | Apache License 2.0 |
+| ONNX Runtime | Microsoft Corporation | 위 계산 엔진 | MIT |
+| Electron, Chromium | OpenJS Foundation 외 | 컴퓨터용 앱의 틀 | MIT 외(설치 폴더의 LICENSES.chromium.html) |
+
+정보를 가져오는 곳: 날씨 [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), 새 소식 연합뉴스 RSS.
+
+위 회사와 단체는 말로를 만들거나 보증하지 않았습니다.

@@ -12,7 +12,11 @@
     "test": "node --test tests/*.test.mjs",
     "test:ui": "node tests/ui.e2e.mjs",
     "test:desktop": "npm run bundle && node tests/desktop.e2e.mjs",
-    "start": "npm run bundle && electron ."
+    "start": "npm run bundle && electron .",
+    "icon": "node tools/icon.mjs",
+    "build:mac": "npm run bundle && node tools/native.mjs darwin-arm64 darwin-x64 && electron-builder --mac --publish never",
+    "build:win": "npm run bundle && node tools/native.mjs win-x64 && electron-builder --win --publish never",
+    "build:apk": "bash tools/build-apk.sh"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -23,5 +27,115 @@
   },
   "dependencies": {
     "sherpa-onnx-node": "^2.0.4"
+  },
+  "author": "Mallo",
+  "build": {
+    "appId": "kr.mallo.app",
+    "productName": "Mallo",
+    "electronLanguages": [
+      "ko",
+      "en"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "desktop/assets"
+    },
+    "artifactName": "mallo-${version}-${os}-${arch}.${ext}",
+    "files": [
+      "desktop/**/*",
+      "build/app/**/*",
+      "package.json",
+      "NOTICE.md",
+      "LICENSE",
+      "!**/*.map",
+      "!node_modules/sherpa-onnx-*/**"
+    ],
+    "asarUnpack": [
+      "**/node_modules/sherpa-onnx-*/**"
+    ],
+    "extraResources": [
+      {
+        "from": "models/listen",
+        "to": "models/listen",
+        "filter": [
+          "model.int8.onnx",
+          "tokens.txt",
+          "silero_vad.onnx"
+        ]
+      },
+      {
+        "from": "NOTICE.md",
+        "to": "NOTICE.md"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      },
+      {
+        "from": "node_modules/sherpa-onnx-node",
+        "to": "node_modules/sherpa-onnx-node"
+      }
+    ],
+    "mac": {
+      "icon": "desktop/assets/icon.png",
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "extendInfo": {
+        "CFBundleDisplayName": "말로",
+        "NSMicrophoneUsageDescription": "말씀하시는 부탁을 듣기 위해 마이크를 써요. 소리는 이 컴퓨터 안에서만 글로 바뀌어요.",
+        "NSBluetoothAlwaysUsageDescription": "이어폰을 쓰고 계신지 확인해요.",
+        "CFBundleLocalizations": [
+          "ko"
+        ]
+      },
+      "extraResources": [
+        {
+          "from": "build/native/darwin-${arch}",
+          "to": "node_modules/sherpa-onnx-darwin-${arch}"
+        }
+      ]
+    },
+    "dmg": {
+      "title": "말로 설치"
+    },
+    "win": {
+      "icon": "desktop/assets/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "build/native/win-x64",
+          "to": "node_modules/sherpa-onnx-win-x64"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "shortcutName": "말로",
+      "installerLanguages": [
+        "ko_KR"
+      ],
+      "language": "1042",
+      "createDesktopShortcut": true
+    }
   }
 }

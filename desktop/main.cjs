@@ -2,6 +2,9 @@
 const { app, BrowserWindow, ipcMain, shell, clipboard, safeStorage, globalShortcut, systemPreferences, session, net, Menu } = require('electron');
 const path = require('node:path'), fs = require('node:fs'), http = require('node:http'), { execFile } = require('node:child_process');
 
+// 맥에서 키체인 암호 창이 뜨지 않게 한다 (secrets.cjs 설명 참고)
+if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
+const box = require('./secrets.cjs').makeBox({ dir: () => app.getPath('userData'), safeStorage });
 const testing = !app.isPackaged && process.env.MALLO_TEST === '1' || process.argv.includes('--smoke');
 if (process.env.MALLO_DATA && !app.isPackaged) app.setPath('userData', process.env.MALLO_DATA);
 const res = (...p) => (app.isPackaged ? path.join(process.resourcesPath, ...p) : path.join(__dirname, '..', ...p));
@@ -92,8 +95,8 @@ let claude; const local = () => (claude ??= new LocalClaude(path.join(app.getPat
 const handlers = {
   localOk: () => !!load().plain.devClaude && local().available(), localChat: (o) => { if (!load().plain.devClaude) throw new Error('off'); return local().chat(o); }, localStop: () => claude?.stop(),
   storeGet: (k) => load().plain[k], storeSet: (k, v) => { load().plain[k] = v; save(); },
-  secretGet: (k) => { const v = load().secret[k]; if (!v) return null; try { return v.e ? safeStorage.decryptString(Buffer.from(v.e, 'base64')) : null; } catch { return null; } },
-  secretSet: (k, v) => { if (v == null) delete load().secret[k]; else { if (!safeStorage.isEncryptionAvailable()) throw new Error('안전하게 저장할 수 없습니다'); load().secret[k] = { e: safeStorage.encryptString(v).toString('base64') }; } save(); },
+  secretGet: (k) => box.open(load().secret[k]),
+  secretSet: (k, v) => { if (v == null) delete load().secret[k]; else load().secret[k] = box.seal(v); save(); },
   async http({ url, method = 'GET', headers, body, timeout = 20000 }) {
     if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(url)) throw new Error('안전하지 않은 주소');
     const r = await net.fetch(url, { method, headers, body, signal: AbortSignal.timeout(timeout), credentials: 'omit' });

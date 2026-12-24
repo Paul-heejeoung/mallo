@@ -14,10 +14,10 @@ h2{font-size:1.25rem;margin:2.25rem 0 .75rem;font-weight:800}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;min-height:3rem;padding:.5rem 1rem;border:2px solid var(--edge);border-radius:.35rem;background:var(--soft);font-weight:700}
 :focus-visible{outline:4px solid var(--focus);outline-offset:3px}
-#talk-row{display:grid;grid-template-columns:2fr 1fr;gap:.6rem}
-:root[data-width=slim] #talk-row,:root[data-width=mid] #talk-row{grid-template-columns:1fr}
+#talk-row{display:flex;flex-wrap:wrap;gap:.6rem}#talk-row .go{flex:2 1 11rem}#talk-row .halt{flex:1 1 9rem}
+:root[data-width=slim] #talk-row,:root[data-width=mid] #talk-row{flex-direction:column}
 .block{position:relative;min-height:9.5rem;border:0;border-radius:.5rem;background:var(--go);color:var(--go-ink);font-size:1.9rem;font-weight:800;padding:.5rem;overflow:hidden}
-.block span{position:relative;display:inline-block;background:var(--go);padding:.1em .45em;border-radius:.2em}
+.block span{position:relative;display:inline-block;white-space:nowrap;background:var(--go);padding:.1em .45em;border-radius:.2em}
 .go::before{content:"";position:absolute;inset:.7rem;background:repeating-linear-gradient(90deg,var(--ridge) 0 .7rem,transparent .7rem 2rem);background-position:center;border-radius:.3rem}
 .halt{font-size:1.35rem}
 .halt::before{content:"";position:absolute;inset:.5rem;background:radial-gradient(circle,var(--ridge) 0 .42rem,transparent .47rem) center/1.7rem 1.7rem}
