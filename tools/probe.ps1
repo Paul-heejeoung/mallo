@@ -1,4 +1,4 @@
-# 시험할 윈도우가 어떤 곳인지 적는다 (잠깐 쓰는 것)
+﻿# 시험할 윈도우가 어떤 곳인지 적는다 (잠깐 쓰는 것)
 $ErrorActionPreference = 'Continue'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $ProgressPreference = 'SilentlyContinue'
 New-Item -ItemType Directory -Force probe-out | Out-Null
 function T($n) { "`n===== $n =====" }
