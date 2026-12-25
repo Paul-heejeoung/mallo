@@ -7,7 +7,12 @@ import { plain } from './words.js';
 const NTH = ['', '첫', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
 /** 사람이 보낸 메시지는 번호만 가려서는 안 된다. 통째로 가린다. 은행이나 공단의 답장할 수 없는 안내 문자는 금액과 번호만 가리고 읽는다 */
 const ORG = /은행|뱅크|카드|농협|신협|수협|금고|우체국|공단|연금|보험|증권|페이|택배|관리사무소|구청|시청|군청|주민센터|세무서|전력|가스|수도/;
-const whole = (it) => !!it.talk && !(it.talk.canReply === false && ORG.test(it.talk.who ?? '') && !isHealth(it.text));
+/** 빚 이야기는 금액을 가려도 곁에서 들으면 난처하시다 */
+const DEBT = /연체|체납|미납|독촉|압류|추심|대출|대부|채무|파산|회생|부결/;
+/** 문자 앱은 은행 문자에도 답장 버튼을 달아 둔다. 그래서 문자는 통신사가 맨 앞에 붙이는 [Web발신]으로 알아본다. 사람이 손으로 쓴 글에는 붙지 않는다 */
+const BULK = /^\s*\[Web발신\](?!\s*\[국제발신\])/i;
+const notice = (k) => { const l = k.kind === 'sms' ? (k.items ?? []).filter((x) => x.from !== '나').slice(-5).map((x) => x.text) : [], bulk = l.length > 0 && l.every((t) => BULK.test(t)); return (k.canReply === false || bulk) && (ORG.test(k.who ?? '') || bulk && l.every((t) => ORG.test(t.slice(0, 60)))); };
+const whole = (it) => !!it.talk && !(notice(it.talk) && !isHealth(it.text) && !DEBT.test(it.text));
 export class Speaker {
   /** @param {{platform, gate, emit:(e)=>void, askPrivacy:(why:string, route)=>Promise<'earphones'|'alone'|'company'>}} o */
   constructor({ platform, gate, emit, askPrivacy }) {

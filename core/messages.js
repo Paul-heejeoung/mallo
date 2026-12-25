@@ -146,7 +146,7 @@ export const hidden = (t) => t.items.length > 0 && t.items.filter((x) => x.from 
 export function tell(t, since, now) {
   let l = t.items.filter((x) => x.from !== '나' && x.time > since); if (!l.length) l = t.items.filter((x) => x.from !== '나').slice(-1);
   const cut = l.length > 5 ? `앞의 ${l.length - 5}개는 건너뛰고, ` : ''; l = l.slice(-5);
-  let last = null; const body = l.map((x) => { const head = t.group && x.from !== last ? `${josa(x.from, '이/가')}, ` : ''; last = x.from; return `${head}${x.text}`; }).join('. ');
+  let last = null; const body = l.map((x) => { const head = t.group && x.from !== last ? `${josa(x.from, '이/가')}, ` : ''; last = x.from; return `${head}${x.text.replace(/^\s*\[Web발신\]\s*/i, '')}`; }).join('. '); // [Web발신]은 은행이나 가게 문자마다 붙어 있어서, 들으실 때마다 걸린다
   return `${t.group ? `${t.who} 방` : t.who}, ${ago(l.at(-1).time, now)}. ${cut}${body}${body.match(/[.?!]$/) ? '' : '.'}${suspect(l.map((x) => x.text).join(' ')) ? ` ${suspect(l.map((x) => x.text).join(' '))}` : ''}`;
 }
 

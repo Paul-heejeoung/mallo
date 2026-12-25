@@ -24,8 +24,9 @@ test('혼자라는 말이 들어 있어도 누가 왔거나 바라는 말이면 
 });
 test('다른 분이 계시면 번호가 든 메시지도 통째로 가리고, 종이의 고객번호도 소리 내지 않는다', async () => {
   const { p, m } = await mk({ talks: [talk('a', '엄마', '010-1234-5678로 전화해. 이혼 서류 접수했어', 3)] }); await all(m, '손님 오셨어', '카톡 읽어 줘'); assert.doesNotMatch(p.all(), /이혼|접수|1234/); assert.equal(m.speaker.held.length, 1);
-  for (const [who, canReply, text, open] of [['행복은행', false, '국민연금 612,000원이 입금되었습니다', true], ['김철수', false, '계좌로 612,000원 입금했어 이혼 얘기는 나중에', false], ['행복은행 김대리', true, '대출 612,000원 승인됐어요', false], ['건강보험공단', false, '당뇨 진단 결과 문의 010-1234-5678', false]]) {
-    const x = await mk({ talks: [{ ...talk('b', who, text, 3), kind: 'sms', app: '문자', canReply }] }); await all(x.m, '손님 오셨어', '문자 읽어 줘'); assert.doesNotMatch(x.p.all(), /612,000|1234/, who); assert.equal(/입금|승인|이혼|당뇨/.test(x.p.all()), open, who); }
+  for (const [who, canReply, text, open] of [['행복은행', false, '국민연금 612,000원이 입금되었습니다', true], ['김철수', false, '계좌로 612,000원 입금했어 이혼 얘기는 나중에', false], ['행복은행 김대리', true, '대출 612,000원 승인됐어요', false], ['건강보험공단', false, '당뇨 진단 결과 문의 010-1234-5678', false],
+    ['행복은행', true, '[Web발신]\n[행복은행] 국민연금 612,000원 입금. 잔액 1,840,500원', true], ['1588-0000', true, '[Web발신]\n행복카드 승인 612,000원 입금 취소', true], ['행복은행', true, '어제 말씀드린 612,000원 입금 건이에요', false], ['010-9999-0000', true, '[Web발신] 이혼 상담 예약 612,000원', false], ['행복은행', true, '[Web발신][국제발신] 612,000원 입금', false], ['행복은행', true, '[Web발신] 연체 안내 612,000원 입금 바랍니다', false], ['행복은행', false, '연체 안내 612,000원 입금 바랍니다', false]]) {
+    const x = await mk({ talks: [{ ...talk('b', who, text, 3), kind: 'sms', app: '문자', canReply }] }); await all(x.m, '손님 오셨어', '문자 읽어 줘'); assert.doesNotMatch(x.p.all(), /612,000|1234/, who); assert.doesNotMatch(x.p.all(), /1,840,500|Web발신/, who); assert.equal(/입금|승인|이혼|당뇨|연체/.test(x.p.all()), open, `${who} ${text}`); }
   assert.doesNotMatch(mask('납기일 1월 20일. 고객번호 0123456789').text, /0123456789/); assert.match(mask('고객번호 문의는 1588-1234').text, /1588/);
 });
 test('듣다가 손님이 오셔서 끊긴 메시지는 읽은 것으로 치지 않고, 가린 것으로 다시 들으신다', async () => {
