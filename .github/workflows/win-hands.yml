@@ -26,7 +26,7 @@ jobs:
     # 윈도우 10과 같은 뿌리의 서버 2022, 윈도우 11과 같은 뿌리의 서버 2025, 그리고 진짜 윈도우 11
     strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025, windows-11-arm] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -36,9 +36,14 @@ jobs:
         timeout-minutes: 6
         continue-on-error: true
         run: $ProgressPreference = 'SilentlyContinue'; Add-WindowsCapability -Online -Name 'Language.OCR~~~ko-KR~0.0.1.0' | Out-Null
-      - name: 처음 켤 때 묻는 화면 치우기
-        shell: powershell
-        run: Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0
+      # 낭독기를 켜고 듣는 도구는 가지 win-lab의 것을 그 커밋에서 빌려 쓴다. 두 가지를 합친 뒤에는 이 단계를 빼면 된다
+      - uses: actions/checkout@v4
+        with: { ref: 8926312d5e1fd8fdc84a306ae47602d1d2214a12, path: lab, sparse-checkout: tests/nvda }
+      - name: 시험할 자리 차리기 (정식 엔브이디에이를 풀고, 앞을 가리는 첫 설정 창을 닫는다)
+        shell: pwsh
+        timeout-minutes: 8
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: Copy-Item lab/tests/nvda/* tests/nvda -Recurse -Force; ./tests/nvda/ready.ps1
       - name: 시험 (실제와 같게 보통 권한으로)
         shell: bash
         run: build/hands/hands-app.exe medium node tests/hands-win.e2e.mjs

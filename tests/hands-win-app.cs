@@ -39,7 +39,7 @@ static class App {
     static readonly Dictionary<string, object> state = new Dictionary<string, object>();
     static readonly List<string> log = new List<string>();
     static object Tell(string[] q, Form f) {
-        if (q[0] == "sly") return sly = q[1] == "켜기"; if (q[0] == "caret") { var t = (TextBoxBase)f.Controls.Find(q[1], true)[0]; t.Focus(); t.Select(int.Parse(q[2]), int.Parse(q[3])); return true; }
+        if (q[0] == "sly") return sly = q[1] == "켜기"; if (q[0] == "syrup") return syrup.Enabled = q[1] == "켜기"; if (q[0] == "caret") { var t = (TextBoxBase)f.Controls.Find(q[1], true)[0]; t.Focus(); t.Select(int.Parse(q[2]), int.Parse(q[3])); return true; }
         foreach (var t in All(f).OfType<TextBoxBase>()) state[t.Name] = t.Text;
         state["active"] = f.ActiveControl?.Name; return Take();
     }
@@ -89,7 +89,8 @@ static class App {
 
     // ── 일을 시키면 10초 동안 멈추는 창. 한 번 눌렀는지 두 번 눌렀는지 센다 ──
     static bool sly; // 켜면 이름을 물을 때마다 늦게 답한다
-    static void Nap(string why) { log.Add(why); Thread.Sleep(10000); log.Add("깸"); }
+    static readonly System.Windows.Forms.Timer syrup = new System.Windows.Forms.Timer { Interval = 1 }; // 켜면 무엇을 물어도 1.3초씩 늦게 답한다
+    static void Nap(string why) { log.Add(why); Thread.Sleep(14000); log.Add("깸"); }
     sealed class Slug : Control { protected override AccessibleObject CreateAccessibilityInstance() => new Slow1(this); sealed class Slow1 : ControlAccessibleObject { public Slow1(Control c) : base(c) { } public override string Name { get { if (sly) Thread.Sleep(3300); return "느린 이름"; } set { } } public override AccessibleRole Role => AccessibleRole.StaticText; } }
     sealed class Lazy : ListBox { protected override void WndProc(ref Message m) { if (sly && (m.Msg == 0x115 || m.Msg == 0x197 || m.Msg == 0x20A)) { sly = false; Nap("넘김"); } base.WndProc(ref m); } }
     sealed class Still : Form { protected override void WndProc(ref Message m) { if (sly && m.Msg == 0) Thread.Sleep(2000); base.WndProc(ref m); } }
@@ -97,7 +98,7 @@ static class App {
         var f = new Still { Text = "느린 창", ClientSize = new Size(500, 400), StartPosition = FormStartPosition.Manual, Location = new Point(180, 120), KeyPreview = true }; f.KeyDown += (s, e) => { if (e.KeyCode == Keys.F9) Nap("키"); };
         var b = new Button { Text = "보내기", Bounds = new Rectangle(20, 20, 100, 28) }; b.Click += (s, e) => Nap("보냄"); f.Controls.Add(b);
         var t = new TextBox { Name = "who", AccessibleName = "받는 사람", Bounds = new Rectangle(140, 22, 200, 24) }; t.TextChanged += (s, e) => { if (t.Text != "") Nap("씀"); }; f.Controls.Add(t);
-        var tree = new TreeView { Bounds = new Rectangle(20, 60, 200, 100) }; tree.Nodes.Add("그대로"); var d = tree.Nodes.Add("서류함"); d.Nodes.Add("속"); tree.AfterSelect += (s, e) => { if (e.Node == d) Nap("고름"); }; tree.AfterExpand += (s, e) => log.Add("펼침"); f.Controls.Add(tree);
+        var c = new Button { Text = "세기", Bounds = new Rectangle(20, 60, 100, 28) }; c.Click += (s, e) => log.Add("셈"); f.Controls.Add(c); syrup.Tick += (s, e) => Thread.Sleep(1300);
         var l = new Lazy { Name = "lazy", AccessibleName = "긴 목록", Bounds = new Rectangle(240, 60, 200, 100) }; for (int i = 1; i < 500; i++) l.Items.Add($"{i}번"); f.Controls.Add(l);
         for (int i = 0; i < 4; i++) { var p = new Panel { Bounds = new Rectangle(20, 180 + i * 40, 300, 34) }; p.Controls.Add(new Slug { Bounds = new Rectangle(4, 4, 200, 24) }); f.Controls.Add(p); }
         return f;
@@ -130,6 +131,7 @@ static class App {
             case "select": return SendMessageW(Edit(H()), 0xB1, new IntPtr(long.Parse(q[2])), new IntPtr(long.Parse(q[3]))).ToInt64();
             case "close": return PostMessageW(H(), 16, IntPtr.Zero, IntPtr.Zero);
             case "fold": return ShowWindow(H(), 6);
+            case "nudge": keybd_event(13, 0, 0, IntPtr.Zero); keybd_event(13, 0, 2, IntPtr.Zero); return true;
             case "lock": return LockWorkStation();
             case "peek": return Peek(H());
             case "shot": var r = SystemInformation.VirtualScreen; using (var i = new Bitmap(r.Width, r.Height)) { using (var g = Graphics.FromImage(i)) g.CopyFromScreen(r.Location, Point.Empty, r.Size); i.Save(q[1]); } return true;
@@ -173,6 +175,7 @@ static class App {
     [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32")] static extern bool ShowWindow(IntPtr h, int how);
     [DllImport("user32")] static extern bool LockWorkStation();
+    [DllImport("user32")] static extern void keybd_event(byte vk, byte scan, uint f, IntPtr x);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);

@@ -17,7 +17,7 @@ Run $tlb "$env:WINDIR\System32\UIAutomationCore.dll" /namespace:UIA "/out:$out\U
 Run $csc @flags @base "/link:$out\UIA.dll" "/r:$winmd" "/r:$ref\Facades\System.Runtime.dll" "/r:$ref\Facades\System.Runtime.InteropServices.WindowsRuntime.dll" "/r:$ref\Facades\System.Threading.Tasks.dll" "/r:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\System.Runtime.WindowsRuntime.dll" "/out:$out\mallo-hands.exe" desktop\hands\win\Hands.cs
 if ($Test) { Run $csc @flags @base "/r:$ref\System.Windows.Forms.dll" "/r:$ref\PresentationFramework.dll" "/r:$ref\PresentationCore.dll" "/r:$ref\WindowsBase.dll" "/r:$ref\System.Xaml.dll" "/link:$out\UIA.dll" "/out:$out\hands-app.exe" tests\hands-win-app.cs }
 # 켜져 있는 엔브이디에이에게 말을 시키는 정식 창구(NV Access, LGPL 2.1). 고치지 않은 그대로 exe 옆에 둔다
-$url = 'https://download.nvaccess.org/releases/2026.3.3/nvda_2026.3.3_controllerClient.zip'; $sha = 'SHA'
+$url = 'https://download.nvaccess.org/releases/2026.3.3/nvda_2026.3.3_controllerClient.zip'; $sha = 'B15FC9EB7B17A27A52F4B5999D6E116ED7A7299AFF5370EE275B2CC99191FD4F'
 $zip = "$out\nvda.zip"; $ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest $url -OutFile $zip -UseBasicParsing
 if ((Get-FileHash $zip).Hash -ne $sha) { throw "엔브이디에이 창구의 확인 번호가 다름: $((Get-FileHash $zip).Hash)" }
 Expand-Archive $zip "$out\nvda" -Force; Copy-Item "$out\nvda\x64\nvdaControllerClient.dll" $out -Force; Copy-Item "$out\nvda\license.txt" "$out\nvdaControllerClient-license.txt" -Force; Remove-Item $zip, "$out\nvda" -Recurse -Force
