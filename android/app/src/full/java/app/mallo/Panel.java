@@ -22,7 +22,7 @@ import org.json.JSONObject;
 
 /** 다른 앱을 쓰는 동안 위쪽에 떠서 말로의 말을 보여 주는 판. 톡백은 이 글로 와서 읽고, 옆으로 넘기면 대답 버튼이 나온다. */
 final class Panel {
-    private final Context c;
+    final Context c; // 이 판을 띄운 접근성 서비스
     private final WindowManager wm;
     private final LinearLayout box;
     private final TextView msg;
@@ -87,4 +87,6 @@ final class Panel {
     /** 화면을 찍거나 손가락으로 누르는 동안 비켜 준다 */
     void away(boolean a) { away = a; if (up) box.setVisibility(a ? View.INVISIBLE : View.VISIBLE); }
     boolean up() { return up; }
+    /** 이 자리를 가리고 있는지 */
+    boolean covers(android.graphics.Rect r) { if (!up || away) return false; int[] at = new int[2]; box.getLocationOnScreen(at); return r.intersects(at[0], at[1], at[0] + box.getWidth(), at[1] + box.getHeight()); }
 }

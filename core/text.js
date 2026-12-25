@@ -23,7 +23,7 @@ export function clock(h, m) {
 /** 은/는, 이/가, 을/를, 으로/로 */
 export function josa(word, pair) {
   const [a, b] = pair.split('/');
-  const last = [...word.trim()].pop() ?? '';
+  const unit = word.match(/\d\s?(kg|g|mg|ml|l|cm|mm|m|km|gb|mb|kb|kcal|wh|w|v|%)$/i)?.[1].toLowerCase(), last = unit ? (/^(?:kg|g|mg)$/.test(unit) ? '램' : unit === 'kcal' ? 'l' : '터') : [...word.trim()].pop() ?? ''; // "사과 1kg"는 킬로그램으로 읽는다
   const c = last.charCodeAt(0) - 0xac00;
   let batchim, rieul = false;
   if (c >= 0 && c < 11172) { batchim = c % 28 > 0; rieul = c % 28 === 8; }

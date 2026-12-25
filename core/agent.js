@@ -4,6 +4,7 @@ import { checkTap, checkType, checkKey, checkSubmit, checkService } from './guar
 import { josa } from './text.js';
 import { SECRET_APP } from './photo.js';
 import { safe, same } from './recipes.js';
+import { spotOf } from './aim.js';
 
 const MAX_STEPS = 40, KEEP = 900000; // 멈춘 일은 15분까지 이어 할 수 있다
 const ABOUT = '예매, 주문, 보내기, 삭제처럼 되돌리기 어려운 버튼일 때만: 누르면 무엇이 되는지 화면에서 확인한 내용 한 문장. 예: 내일 아침 7시 10분 부산행 기차 한 장을 예매해요';
@@ -23,7 +24,7 @@ export function toolsFor(platform, services) {
     }, ['summary', 'private']),
     fn('ask_user', '꼭 필요한 것이 빠졌을 때만 한 가지를 묻는다.', { question: S('한 가지 질문. 고를 것이 있으면 무엇이 다른지 붙여 셋까지 말로 알려 준다.'), choices: { type: 'array', items: { type: 'string' }, description: '고를 것이 있으면 버튼으로 보일 짧은 이름 둘에서 넷. 예: 아침 7시 기차' } }, ['question']),
     fn('remember', '다음에도 쓸 만한 취향이나 습관을 기억해 둔다. 사용자에게 자동으로 여쭌다. 번호, 건강, 돈 이야기는 안 된다.', { text: S('한 문장. 예: 기차는 늘 창가 자리로 고르세요') }, ['text']),
-    fn('handoff', '로그인, 비밀번호, 결제, 로봇 방지처럼 사용자가 직접 해야 할 때 넘긴다. 끝나면 이어서 한다.', { what: S('사용자가 할 일. 화면을 못 보는 분께 버튼 이름으로 설명한다.') }, ['what']),
+    fn('handoff', '로그인, 비밀번호, 결제, 로봇 방지처럼 사용자가 직접 해야 할 때 넘긴다. 끝나면 이어서 한다.', { what: S('사용자가 할 일. 화면을 못 보는 분께 버튼 이름으로 설명한다.'), id: { type: 'number', description: '사용자가 직접 눌러야 할 버튼이나 채워야 할 칸이 지금 화면에 있으면 그 번호. 화면 낭독기를 거기로 옮겨 드린다.' } }, ['what']),
   ];
   if (platform.web) t.push(
     fn('web_search', '인터넷에서 찾는다. 결과 화면을 돌려준다.', { query: S('찾을 말') }, ['query']),
@@ -256,10 +257,10 @@ export class Agent {
     return e;
   }
 
-  async #permit(verdict, what) {
+  async #permit(verdict, what, e, where) {
     if (verdict === 'ok') return null;
     this.#seal(); // 여쭙거나 넘긴 뒤의 길은 외우지 않는다
-    if (verdict === 'handoff') { await this.ui.handoff(what); return '이 버튼은 사용자가 직접 해야 해서 넘겼고, 사용자가 끝났다고 했습니다. 화면을 다시 읽으세요.'; }
+    if (verdict === 'handoff') { await this.ui.handoff(what, where, e && where === this.dev ? spotOf(e) : null); return '이 버튼은 사용자가 직접 해야 해서 넘겼고, 사용자가 끝났다고 했습니다. 화면을 다시 읽으세요.'; }
     const yes = await this.ui.confirm(what);
     this.#check();
     return yes ? null : '사용자가 하지 말라고 했습니다. 다른 방법을 묻거나 끝내세요.';
@@ -278,7 +279,7 @@ export class Agent {
     const e = this.#el(where, id);
     const name = e.label ? `'${short(e.label)}' 버튼을` : '이름이 없는 버튼을';
     const s = this.screens[where], v = checkTap(e, s.title);
-    const no = await this.#permit(v, v === 'handoff' ? `${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.${amounts(s)}` : `${about ? `${this.vault.restore(about).replace(/[.\s]+$/, '')}.` : ''}${BUY.test(e.label ?? '') ? amounts(s) || ' 금액은 화면에서 찾지 못했어요.' : ''} ${name} 누를까요?`.trim(), e);
+    const no = await this.#permit(v, v === 'handoff' ? `${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.${amounts(s)}` : `${about ? `${this.vault.restore(about).replace(/[.\s]+$/, '')}.` : ''}${BUY.test(e.label ?? '') ? amounts(s) || ' 금액은 화면에서 찾지 못했어요.' : ''} ${name} 누를까요?`.trim(), e, where);
     if (no) return no;
     if (where === this.dev && this.path && !this.sealed) { if (safe(e, s.title) && same(s.items, e)) this.path.push({ do: 'tap', label: e.label, role: e.role, app: s.app }); else this.#seal(); }
     this.mid = pressed(e.label, this.callId);
@@ -290,7 +291,7 @@ export class Agent {
     const e = this.#el(where, a.id);
     const v = checkType(e, a.text);
     const kinds = this.vault.kindsIn(a.text);
-    const no = await this.#permit(v, v === 'handoff' ? `${short(e.label) || '비밀번호'} 칸은 직접 넣어 주셔야 해요.` : `${josa(kinds[0] ?? '개인정보', '을/를')} '${short(e.label) || '이름 없는'}' 칸에 넣을까요?`, e);
+    const no = await this.#permit(v, v === 'handoff' ? `${short(e.label) || '비밀번호'} 칸은 직접 넣어 주셔야 해요.` : `${josa(kinds[0] ?? '개인정보', '을/를')} '${short(e.label) || '이름 없는'}' 칸에 넣을까요?`, e, where);
     if (no) return no;
     if (a.submit) { const n2 = await this.#permit(checkSubmit(e), `'${short(e.label) || '이름 없는'}' 칸의 내용을 보낼까요?`, e); if (n2) return n2; }
     this.#seal(); if (a.submit) this.mid = pressed(e.label, this.callId, '칸에 쓰고 보내기를 이미 눌렀어요.');
@@ -330,7 +331,8 @@ export class Agent {
       case 'remember': return this.ui.remember ? this.ui.remember(a.text ?? '') : '기억할 수 없습니다.';
       case 'handoff': {
         this.#seal();
-        await this.ui.handoff(this.vault.restore(a.what), this.lastWhere);
+        const at = this.lastWhere === D && a.id != null ? this.screens[D]?.items.find((x) => x.id === Number(a.id)) : null;
+        await this.ui.handoff(this.vault.restore(a.what), this.lastWhere, at ? spotOf(at) : null);
         const w = this.lastWhere ?? (phone ? D : 'web');
         return `사용자가 끝났다고 했습니다.\n${this.#screen(w, await this.platform[w].look())}`;
       }

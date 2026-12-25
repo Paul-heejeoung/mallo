@@ -22,7 +22,9 @@ final class Mark {
     private final WindowManager wm;
     private View v;
     private long at;
-    private final Runnable end = this::hide;
+    /** 톡백이 머물러 있는 동안에는 치우지 않는다. 치우면 초점이 다른 버튼으로 튀어, 두 번 탭이 엉뚱한 것을 누른다. 그래도 2분을 넘기지는 않는다 */
+    private final Runnable end = this::over;
+    private void over() { if (held() && SystemClock.uptimeMillis() - at < 120000) App.core().main.postDelayed(end, 3000); else hide(); }
 
     Mark(Hands h) { this.h = h; wm = h.getSystemService(WindowManager.class); }
     private int dp(float n) { return Math.round(n * h.getResources().getDisplayMetrics().density); }

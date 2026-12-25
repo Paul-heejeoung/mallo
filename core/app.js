@@ -604,11 +604,11 @@ export class Mallo {
   // ── 지금 쓰시는 창과 화면 ─────────────────────
   /** 한 일이 있으면 true. 말씀하신 창이나 칸이 없으면 false */
   async #onScreen(w, text) {
-    const pf = this.platform, dev = pf.phone, opt = { pc: !!pf.pc, mac: pf.os === 'darwin' }, ui = { confirm: (q) => this.confirm(q), clip: pf.pc && pf.clipboard ? () => pf.clipboard.read() : null };
+    const pf = this.platform, dev = pf.phone, opt = { pc: !!pf.pc, mac: pf.os === 'darwin' }, ui = { confirm: (q) => this.confirm(q), reader: this.speaker.reader, clip: pf.pc && pf.clipboard ? () => pf.clipboard.read() : null };
     if (w.do === 'see' ? !(await this.#needSee()) : !(await this.#needPhone())) return true;
     if (w.do === 'dictate') return this.#dictate();
     this.#state('working', '화면을 보고 있어요');
-    const n = this.stops; let r;
+    const n = this.stops; let r; ui.stopped = () => n !== this.stops;
     try {
       r = await this.#slowly({
         read: async () => screen.describe(await dev.look(), opt), see: async () => screen.describe(await dev.see(), opt), press: () => skills.press(pf, w.text ?? text, ui),
@@ -622,12 +622,17 @@ export class Mallo {
     if (n !== this.stops) throw new Cancelled();
     if (!r) return false;
     if (w.part) r = { ...r, details: ['말씀하신 것만 골라서 들으시거나 여러 단계를 맡기시려면 AI를 연결해야 해요. AI 연결해 줘라고 하세요.', ...(r.details ?? [])] };
+    if (r.pick) { // 비슷한 버튼이 여럿이면 어느 것인지 여쭌다
+      const a = await this.ask(r.summary, { hint: r.pick.names[0] }), to = r.pick.to(a); if (!to) { if (/^(됐|아니|안\s?해|싫|나중|몰라|모르|그만)/.test(a)) return !!(await this.speaker.say('네, 옮기지 않았어요.')) || true; this.queue.push({ text: a, at: this.now() }); return true; }
+      r = to;
+    }
+    if (r.aim && dev.mark) dev.mark(r.aim.id).catch(() => {}); // 함께 보시는 분은 말이 끝나기 전에 자리를 아신다
     await this.speaker.present(r); if (r.aim) await this.#point(r.aim); return true;
   }
   /** 답을 다 들으신 뒤, 화면 낭독기의 초점을 그 버튼에 대 놓는다. 누르는 것은 본인이 하신다 */
-  async #point(a) {
+  async #point(a, stay = false) {
     const n = this.stops, pf = this.platform; await this.speaker.settled(); if (n !== this.stops) throw new Cancelled();
-    this.emit({ type: 'aimed' }); const bad = await aim.go(pf.phone, a, { pc: !!pf.pc }); if (n !== this.stops) throw new Cancelled();
+    this.emit({ type: 'aimed', stay }); const bad = await aim.go(pf.phone, a, { pc: !!pf.pc, stay }); if (n !== this.stops) throw new Cancelled();
     if (bad) await this.speaker.say(bad); else await pf.store.set('aimed', ((await pf.store.get('aimed')) ?? 0) + 1);
   }
   /** 컴퓨터의 카카오톡: 창을 열어 보이는 것을 읽는다. 보내기는 AI가 창을 보며 하고, 보내기 전에 여쭙는다 */
@@ -1074,7 +1079,7 @@ export class Mallo {
     this.worker ??= new Agent({
       ai: this.ai, platform: this.#agentPlatform(), services: this.services, now: this.now, about: this.about,
       ui: { progress: (t) => this.#progress(t), ask: (q, l) => this.ask(q, { hint: (l ?? []).map((x) => x.replace(/\s*,\s*/g, ' ').trim()).filter(Boolean).join(', ') }), remember: (t) => this.#remember(t),
-        alarm: this.platform.alarms && (async (a) => { const r = alarms.made(a, this.now()); if (!r) return '때가 맞지 않습니다. time은 지금보다 뒤의 YYYY-MM-DD HH:mm 이어야 합니다.'; const same = (q, asked) => q?.text && alarms.twin(alarms.parse(q.text, q.at), r, asked); if (same(this.askedRing, true)) this.askedRing = null; this.queue = this.queue.filter((q) => !same(q)); /* 같은 것을 두 번 여쭙지 않는다 */ const o = await this.#setAlarm(r); return o.done ? `알림을 맞췄습니다. 사용자에게 이렇게 전하세요: ${o.text}` : `알림을 맞추지 않았습니다. ${o.text}`; }), confirm: (q) => this.confirm(q), handoff: (w, where) => this.#handoff(w, where),
+        alarm: this.platform.alarms && (async (a) => { const r = alarms.made(a, this.now()); if (!r) return '때가 맞지 않습니다. time은 지금보다 뒤의 YYYY-MM-DD HH:mm 이어야 합니다.'; const same = (q, asked) => q?.text && alarms.twin(alarms.parse(q.text, q.at), r, asked); if (same(this.askedRing, true)) this.askedRing = null; this.queue = this.queue.filter((q) => !same(q)); /* 같은 것을 두 번 여쭙지 않는다 */ const o = await this.#setAlarm(r); return o.done ? `알림을 맞췄습니다. 사용자에게 이렇게 전하세요: ${o.text}` : `알림을 맞추지 않았습니다. ${o.text}`; }), confirm: (q) => this.confirm(q), handoff: (w, where, spot) => this.#handoff(w, where, spot),
         message: (who, t) => this.#sendFor(who, t),
         look: async () => (this.paper && this.now() - this.paper.at < 600000 ? this.paper : await this.#look())?.lines ?? null },
     });
@@ -1142,7 +1147,7 @@ export class Mallo {
     this.#state('working', t);
     if (Date.now() - this.lastSpoke > 9000 && !this.pending) { this.lastSpoke = Date.now(); this.speaker.say(t, { remember: false, show: false }); }
   }
-  async #handoff(what, where) {
+  async #handoff(what, where, spot) {
     if (where !== 'phone' && this.platform.web?.show && this.speaker.reader) { // 인터넷 창이 말로를 덮으므로, 할 일을 먼저 듣고 여신다
       await this.ask(`직접 하실 차례예요. ${what} 열기를 누르면 그 화면이 나와요. 끝나면 맨 위에 있는 돌아가기를 누르세요.`, { hint: '열기' });
       await this.platform.web.show(); await this.ask('', { mute: true }); await this.platform.web.hide?.(); this.lastSpoke = Date.now(); return;
@@ -1152,6 +1157,10 @@ export class Mallo {
       const a = await this.ask(q, { hint: '그 창으로 가기, 다 했어요' });
       if (/가기|그\s?창|이동/.test(a)) { await this.platform.home?.(); await this.ask('', { mute: true, hint: '다 했어요' }); }
       this.lastSpoke = Date.now(); return;
+    }
+    if (where === 'phone' && spot && this.platform.phone?.aim) { // 직접 누르실 버튼에 톡백을 대 놓고, 다 하실 때까지 마이크를 켜지 않고 기다린다
+      await this.speaker.say(`직접 하실 차례예요. ${what} ${this.speaker.reader ? '톡백을 거기로 옮길게요.' : `${spot.at ? `${spot.at}에 ` : ''}테두리를 둘러 놓을게요.`} 끝나면 다 했어요라고 말씀해 주세요.`);
+      const done = this.ask('', { mute: true, hint: '다 했어요' }); done.catch(() => {}); await this.#point(spot, true); await done; this.lastSpoke = Date.now(); return;
     }
     if (where !== 'phone') await this.platform.web?.show?.();
     await this.ask(`직접 하실 차례예요. ${what} 끝나면 다 했어요라고 말씀해 주세요.`, { hint: '다 했어요' });
