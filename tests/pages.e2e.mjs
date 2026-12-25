@@ -129,7 +129,7 @@ const jobs = {
   },
   '쇼핑몰: 찾고 담고 약관에 동의하기까지 대신하고, 결제는 직접 하시게 넘긴다': async (d) => {
     const r = await play(d, '두부 하나 담아서 주문해 줘', [['web_open', { url: U(`shop.html?${d.kind}`) }], on('오늘 그만 보기'), put(/^찾으시는/, '두부', true), on('낮은 가격순'), on(/^국산콩 두부 300g 장바구니 담기/), on(/^장바구니 1/), on('수량 늘리기'), on('수량 줄이기'), on(/주문하기$/), on('약관 모두 동의'), put('쿠폰 번호', 'A1', true), on('적용'), on(/^(다음|.*결제하기)$/)]);
-    assert.deepEqual(r.asked, ["'5,980원 주문하기' 버튼을 누를까요?", "'약관 모두 동의' 버튼을 누를까요?"]); assert.deepEqual(r.handed, ['5,980원 결제하기 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요. 총액은 5,980원이에요.']); assert.ok(!did(d.kind).includes('결제'), did(d.kind).join()); assert.ok(did(d.kind).includes('담기'));
+    assert.deepEqual(r.asked, ["'5,980원 주문하기' 버튼을 누를까요?", "'약관 모두 동의' 버튼을 누를까요?"]); assert.deepEqual(r.handed, ['5,980원 결제하기 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요. 총액은 5,980원이라고 적혀 있어요.']); assert.ok(!did(d.kind).includes('결제'), did(d.kind).join()); assert.ok(did(d.kind).includes('담기'));
     assert.match(r.out[4], /글 "장바구니에 담았어요"/); assert.ok(!/위에 뜬 창"\n\[\d+\] 버튼 "홈"/.test(r.out.join('\n'))); // 다시 그린 아래쪽 메뉴는 뜬 창이 아니다
   },
   '병원 예약: 달력과 시각을 고르고, 마지막 창과 줄마다 있는 취소는 무엇인지 말하며 여쭌다': async (d) => {
