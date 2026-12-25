@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디지털 어시스턴트 서비스는 안드로이드 12부터만 켠다(values-v31). 그 아래에서는 고르는 순간 휴대폰 전체의 받아쓰기가 말로 것으로 바뀐다. -->
+<resources><bool name="asst">false</bool></resources>

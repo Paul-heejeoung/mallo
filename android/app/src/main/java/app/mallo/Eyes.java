@@ -50,13 +50,16 @@ final class Eyes {
             default -> re.fail("없는 기능");
         }
     }
-    private static Bitmap turned(Bitmap b, int deg) { if (deg == 0) return b; Matrix m = new Matrix(); m.postRotate(deg); return Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true); }
+    static Bitmap turned(Bitmap b, int deg) { if (deg == 0) return b; Matrix m = new Matrix(); m.postRotate(deg); return Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true); }
     private static int light(Bitmap b) { int c = b.getPixel(b.getWidth() / 2, b.getHeight() / 2); return c & 255; }
+
+    /** 카메라로 보는 몇십 초 동안 화면이 꺼지면 카메라도 멈춘다 */
+    private void awake(boolean on) { core.main.post(() -> core.brainView().setKeepScreenOn(on)); }
 
     @SuppressLint("MissingPermission")
     private void open(Core.Reply re) throws Exception {
-        if (test != null) { re.ok(true); return; }
-        close(); int mine = ++no;
+        if (test != null) { awake(true); re.ok(true); return; }
+        close(); int mine = ++no; awake(true);
         CameraManager m = core.app.getSystemService(CameraManager.class); String id = null; CameraCharacteristics ch = null;
         for (String s : m.getCameraIdList()) { CameraCharacteristics c = m.getCameraCharacteristics(s); Integer f = c.get(CameraCharacteristics.LENS_FACING); if (id == null || f != null && f == CameraCharacteristics.LENS_FACING_BACK) { id = s; ch = c; if (f != null && f == CameraCharacteristics.LENS_FACING_BACK) break; } }
         StreamConfigurationMap map = id == null ? null : ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP); if (map == null) { re.fail("카메라가 없습니다."); return; }
@@ -115,10 +118,24 @@ final class Eyes {
             if (!r.isSuccessful()) { re.fail("글자를 읽지 못했습니다."); return; }
             try {
                 JSONArray l = new JSONArray();
-                for (Text.TextBlock b : r.getResult().getTextBlocks()) for (Text.Line x : b.getLines()) { Rect q = x.getBoundingBox(); if (q == null) continue; l.put(new JSONObject().put("t", x.getText()).put("x", q.left / w).put("y", q.top / t).put("w", q.width() / w).put("h", q.height() / t).put("a", x.getAngle()).put("c", x.getConfidence())); }
-                re.ok(new JSONObject().put("light", light).put("lines", l));
+                for (Text.TextBlock b : r.getResult().getTextBlocks()) for (Text.Line x : b.getLines()) put(l, x, w, t);
+                re.ok(new JSONObject().put("light", light).put("r", t / w).put("lines", l));
             } catch (Exception e) { re.fail("글자를 읽지 못했습니다."); }
         });
+    }
+    /** 버튼판에서는 나란한 버튼 이름들이 한 줄로 붙어 읽힌다. 낱말마다의 자리가 있어야 다시 나눌 수 있다 */
+    private static JSONObject words(Text.Line x, double w, double t) throws Exception {
+        JSONObject o = new JSONObject(); if (x.getElements().size() < 2) return o; JSONArray e = new JSONArray();
+        for (Text.Element k : x.getElements()) { Rect q = k.getBoundingBox(); if (q != null) e.put(new JSONArray().put(k.getText()).put(q.left / w).put(q.top / t).put(q.width() / w).put(q.height() / t)); }
+        return o.put("e", e);
+    }
+    private static void put(JSONArray l, Text.Line x, double w, double t) throws Exception { Rect q = x.getBoundingBox(); if (q != null) l.put(words(x, w, t).put("t", x.getText()).put("x", q.left / w).put("y", q.top / t).put("w", q.width() / w).put("h", q.height() / t).put("a", x.getAngle()).put("c", x.getConfidence())); }
+    /** 공유로 받은 사진. pic: 글이 똑바로 서게 돌린 사진, lines: 카메라로 읽을 때와 같은 모양의 글자들 */
+    static final class Seen { Bitmap pic; JSONArray lines; }
+    Seen seen(Bitmap b) throws Exception {
+        List<Text.Line> l = lines(b); double c = 0, s = 0; for (Text.Line x : l) { double r = Math.toRadians(x.getAngle()); int n = x.getText().length(); c += Math.cos(r) * n; s += Math.sin(r) * n; }
+        int a = (int) Math.round(Math.atan2(s, c) * 2 / Math.PI) * 90; if (a != 0) { b = turned(b, -a); l = lines(b); } // 종이를 옆으로 놓고 찍은 사진
+        Seen o = new Seen(); o.pic = b; o.lines = new JSONArray(); for (Text.Line x : l) put(o.lines, x, b.getWidth(), b.getHeight()); return o;
     }
     /** 화면을 찍은 그림의 글자와 자리. 기기 안에서만 읽는다 */
     List<Text.Line> lines(Bitmap b) throws Exception {
@@ -127,7 +144,7 @@ final class Eyes {
         return l;
     }
     void close() {
-        no++; if (want != null) { want.fail("멈췄습니다."); want = null; }
+        no++; awake(false); if (want != null) { want.fail("멈췄습니다."); want = null; }
         try { if (session != null) session.close(); } catch (Exception e) { /* 이미 닫힘 */ } try { if (cam != null) cam.close(); } catch (Exception e) { /* 이미 닫힘 */ }
         session = null; cam = null; ImageReader o = out; out = null; HandlerThread th = thread; Handler hh = h; thread = null; h = null;
         if (hh != null) hh.postDelayed(() -> { if (o != null) o.close(); th.quitSafely(); }, 1500);

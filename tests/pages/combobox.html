@@ -1,0 +1,19 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>고속버스 예매</title>
+<style>.box{border:1px solid #888;padding:10px;width:220px;cursor:pointer}ul{list-style:none;padding:0;border:1px solid #ccc}</style>
+<h1>고속버스 예매</h1>
+<p id=l1>출발 터미널</p><div class=box id=m role=combobox tabindex=0 aria-haspopup=listbox aria-expanded=false aria-labelledby="l1 mv"><span id=mv>선택하세요</span></div><div id=mlist></div>
+<p id=l2>도착 터미널</p><div class=box id=c role=combobox tabindex=0 aria-haspopup=listbox aria-expanded=false aria-labelledby="l2 cv"><span id=cv>선택하세요</span></div><div id=clist></div>
+<p id=l3>좌석 등급</p><button class=box id=p aria-haspopup=menu>등급 선택</button><div id=plist></div>
+<button onclick="o.textContent='조회: '+mv.textContent+' → '+cv.textContent+', '+p.textContent">배차 조회</button><p id=o></p>
+<script>
+const names=['서울경부','센트럴시티','동서울'];
+function list(host,box,val,role='option',wrap='listbox'){ if(host.firstChild){host.innerHTML='';box.setAttribute('aria-expanded','false');return}
+ host.innerHTML='<ul role='+wrap+'>'+names.map(n=>'<li role='+role+' aria-selected=false>'+n+'</li>').join('')+'</ul>'; box.setAttribute('aria-expanded','true');
+ host.querySelectorAll('li').forEach(li=>li.addEventListener('click',()=>{val.textContent=li.textContent;host.innerHTML='';box.setAttribute('aria-expanded','false')})); }
+// MUI Select, react-select, Ant Design처럼 mousedown에서 연다
+m.addEventListener('mousedown',e=>{if(e.button===0)list(mlist,m,mv)});
+// Headless UI처럼 click에서 연다
+c.addEventListener('click',()=>list(clist,c,cv));
+// Radix DropdownMenu처럼 pointerdown에서 연다
+p.addEventListener('pointerdown',e=>{if(e.button===0)list(plist,p,p,'menuitem','menu')});
+</script></html>

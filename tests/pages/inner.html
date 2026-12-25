@@ -1,0 +1,3 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>병원 찾기</title><style>html,body{height:100%;margin:0;overflow:hidden}#box{height:calc(100vh - 60px);overflow-y:auto}</style><h1 style="height:40px;margin:0">근처 안과</h1><div id=box><div id=l></div><div id=end style="height:20px"></div></div>
+<script>let n=0;const add=()=>{if(n>=100)return;for(let i=0;i<20;i++){n++;l.insertAdjacentHTML('beforeend','<div style="height:70px"><a href="/ok.html">안과 '+n+'번</a></div>')}};add();
+new IntersectionObserver(e=>{if(e[0].isIntersecting)setTimeout(add,300)},{root:box}).observe(end)</script></html>

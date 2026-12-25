@@ -116,7 +116,7 @@ section:not(.hero)>p,section:not(.hero)>ul:not([class]),section:not(.hero)>ol{ma
 }
 @media (prefers-reduced-motion:no-preference){:root{scroll-behavior:smooth}}
 @media print{.view,#pan,header nav,footer,.noprint,.skip{display:none}}
-@media (min-width:30rem){.nb{display:inline-block}}
+.nb{display:inline-block}
 .cta{margin:.2rem .4rem .4rem 0}.cta.two{background:transparent;color:inherit;border-color:currentColor}:root[data-theme=dark] .cta.two,:root[data-theme=yellow] .cta.two{background:transparent;color:inherit}@media (prefers-color-scheme:dark){:root:not([data-theme]) .cta.two{background:transparent;color:inherit}}
 
 /* 묻고 답하는 목록 */

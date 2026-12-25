@@ -66,9 +66,9 @@ test('눈앞 보기: 찍고 나서도 여쭙고, 그만하면 바로 멈춘다',
   const p = seeing(null); let m = await withAi(p); let d = m.hear('앞에 뭐가 있어'); await until(() => m.pending); assert.match(p.all(), /방금 찍은 사진/); assert.equal(p.sent.length, 0);
   p.http = () => new Promise(() => {}); await m.hear('네'); await until(() => !m.pending && m.busy); await m.hear('그만'); await d; assert.equal(m.busy, null); assert.match(p.all(), /멈췄어요/);
 });
-test('사진: AI가 없으면 연결해 드릴지 묻고, 기본판에서는 카메라를 권한다', async () => {
+test('사진: AI가 없으면 연결해 드릴지 묻고, 기본판에서는 공유로 보내는 길을 말한다', async () => {
   let p = seeing({ image: 'x' }); let m = await boot(p); m.autoListen = false; const d = m.hear('사진 설명해 줘'); await until(() => m.pending); assert.match(p.all(), /AI를 연결해야/); await m.hear('아니요'); await d;
-  p = seeing(null); delete p.phone; p.full = false; m = await boot(p); await m.hear('사진 설명해 줘'); assert.match(p.all(), /기본판이라/);
+  p = seeing(null); delete p.phone; p.full = false; m = await boot(p); await m.hear('사진 설명해 줘'); assert.equal(p.all(), '말로 기본판은 다른 앱의 사진을 바로 보지 못해요. 그 사진을 크게 연 뒤 공유 버튼을 누르고, 목록에서 말로를 고르세요. 그러면 글자를 읽고 설명해 드려요.');
 });
 
 test('연습: 한 번씩 해 보면 끝까지 간다', async () => {

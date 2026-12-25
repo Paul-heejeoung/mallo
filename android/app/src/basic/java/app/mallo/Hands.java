@@ -17,5 +17,9 @@ final class Hands extends android.content.ContextWrapper {
     Object type(int id, String text, boolean enter) throws Exception { throw none(); }
     Object scroll(String dir, int id) throws Exception { throw none(); }
     Object back() throws Exception { throw none(); }
+    Object aim(int id, String label, boolean stay) throws Exception { throw none(); }
+    Object mark(int id) throws Exception { throw none(); }
+    Object focused(Eyes e) throws Exception { throw none(); }
+    Object leave() throws Exception { throw none(); }
     private static Exception none() { return new Exception("기본판에는 없는 기능"); }
 }

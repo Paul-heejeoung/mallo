@@ -1,0 +1,4 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>보건소</title><h1>보건소 안내</h1><p>예방 접종은 평일 오전 9시부터 11시 30분까지입니다</p><p>전화는 031-228-5000입니다</p>
+<button onclick="setTimeout(()=>window.open('/got?late=1','pop','width=400,height=300'),1200)">접종 신청서 보기</button><button onclick="document.getElementById('o').textContent='적는 중'">의견 적기</button><p id=o></p>
+<a href="/got?next=1">다음 쪽</a>
+<script>window.open('/got?notice=1','notice','width=400,height=500');addEventListener('beforeunload',(e)=>{if(o.textContent)e.preventDefault()})</script></html>

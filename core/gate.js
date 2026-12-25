@@ -40,7 +40,7 @@ export class PrivacyGate {
 
   /** 사용자가 대답했을 때 */
   async confirm(how, route) {
-    const span = how === 'alone' ? Math.min(ALONE_MAX, this.hours * H) : how === 'company' ? 2 * H : this.hours * H;
+    const span = how === 'alone' || how === 'earphones' && route.headphones == null /* 빠진 것을 알 수 없는 기기 */ ? Math.min(ALONE_MAX, this.hours * H) : how === 'company' ? 2 * H : this.hours * H;
     this.trust = { how, device: route.name ?? '', until: this.now() + span, hadHeadphones: route.headphones === true };
     const d = new Date(this.now());
     if (how === 'earphones' && route.headphones === true && route.name) {

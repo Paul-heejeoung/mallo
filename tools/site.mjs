@@ -1,14 +1,14 @@
 // 홈페이지를 build/site 로 만든다. 파일 크기와 확인 번호(SHA-256)를 실제 파일에서 읽어 적는다.
 // MALLO_BASE: 홈페이지 주소(끝에 /), MALLO_FILES: 설치 파일이 놓인 주소(끝에 /)
-import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { buildSync } from 'esbuild';
 const { version } = JSON.parse(fs.readFileSync('package.json')); const OUT = 'build/site';
 const BASE = process.env.MALLO_BASE ?? 'http://localhost:8123/', FILES = process.env.MALLO_FILES ?? `${BASE}files/`;
 const items = [
-  ['basic', '안드로이드 휴대폰, 기본판', `mallo-basic-${version}.apk`, 'android', 'arm64, arm', '안드로이드 8 이상. 접근성과 알림 권한이 없는 판'],
-  ['android', '안드로이드 휴대폰, 전체판', `mallo-${version}.apk`, 'android', 'arm64, arm', '안드로이드 8 이상. 접근성과 알림 접근을 쓴다'],
   ['win', '윈도우 컴퓨터', `mallo-${version}-win-x64.exe`, 'windows', 'x64', '윈도우 10 이상'],
   ['mac', '맥, 애플 칩', `mallo-${version}-mac-arm64.dmg`, 'macos', 'arm64', '맥 운영체제 13 이상'],
   ['macintel', '맥, 인텔 칩', `mallo-${version}-mac-x64.dmg`, 'macos', 'x64', '맥 운영체제 13 이상'],
+  ['basic', '안드로이드 휴대폰, 기본판', `mallo-basic-${version}.apk`, 'android', 'arm64, arm', '안드로이드 8 이상. 접근성과 알림 권한이 없는 판'],
+  ['android', '안드로이드 휴대폰, 전체판', `mallo-${version}.apk`, 'android', 'arm64, arm', '안드로이드 8 이상. 접근성과 알림 접근을 쓴다'],
 ];
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
 const vars = { home: BASE.replace(/^https?:\/\/|\/$/g, ''), version, base: BASE,   }; const files = [];
@@ -21,13 +21,14 @@ for (const [id, label, name, os, arch, needs] of items) {
 vars.filelist = files.map((f) => `<dt>${f.label}</dt><dd><a href="${f.url}">${f.name}</a>, ${f.bytes.toLocaleString('en')} bytes</dd><dd>SHA-256 <code>${f.sha256}</code></dd>`).join('');
 const fill = (s) => s.replace(/\{\{([\w.]+)\}\}/g, (_, k) => { if (!(k in vars)) throw new Error(`모르는 자리: ${k}`); return vars[k]; });
 const NAV = [['index.html', '다운로드'], ['install.html', '설치 방법'], ['privacy.html', '개인정보'], ['accessibility.html', '접근성']];
+const ALT = '말로 시키면, 대신 하고 들려 드려요. 시각장애인을 위한 무료 AI 비서.';
 const opt = (o) => o.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : BASE + page; const p = page === '404.html' ? BASE : ''; return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${m.title}</title><meta name="description" content="${m.desc}">${m.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${here}">`}
-<meta property="og:title" content="${m.title}"><meta property="og:description" content="${m.desc}"><meta property="og:type" content="website"><meta property="og:url" content="${here}"><meta property="og:image" content="${BASE}card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="말로 시키면, 대신 하고 들려 드려요. 시각장애인을 위한 무료 AI 비서."><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="${m.title}"><meta property="og:description" content="${m.desc}"><meta property="og:type" content="website"><meta property="og:url" content="${here}"><meta property="og:image" content="${BASE}${m.card ?? 'card.png'}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${m.alt ?? ALT}"><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${p}icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${p}icon-180.png"><link rel="alternate" type="text/plain" href="${p}llms.txt" title="AI를 위한 요약">
-<link rel="stylesheet" href="${p}site.css"><script src="${p}view.js"></script>${page === 'index.html' ? `<script type="module" src="demo.js"></script><script type="application/ld+json">${ld()}</script>` : ''}</head>
+<link rel="stylesheet" href="${p}site.css">${m.css ? `<link rel="stylesheet" href="${m.css}">` : ''}<script src="${p}view.js"></script>${m.script ? `<script type="module" src="${m.script}"></script>` : ''}${page === 'index.html' ? `<script type="module" src="demo.js"></script><script type="application/ld+json">${ld()}</script>` : ''}</head>
 <body><div id="view"><div class="page">
 <a class="skip" href="#main">본문으로 바로 가기</a>
 <header><a class="brand" href="${p}index.html"><img src="${p}icon.svg" alt="">말로</a><nav aria-label="주요 화면"><ul>${NAV.map(([h, t]) => `<li><a href="${p}${h}"${h === page ? ' aria-current="page"' : ''}>${t}</a></li>`).join('')}</ul></nav></header>
@@ -44,14 +45,16 @@ const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : 
 const ld = () => JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '말로', alternateName: 'Mallo', url: BASE, description: '시각장애인을 위한 말로 쓰는 AI 비서. 카카오톡을 읽고 답장하고, 종이의 글자를 읽고, 휴대폰 앱과 웹을 대신 쓰고 결과를 소리와 진동으로 알려 준다.', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Android 8+, Windows 10+, macOS 13+', softwareVersion: version, inLanguage: 'ko', isAccessibleForFree: true, license: 'https://opensource.org/license/mit', audience: { '@type': 'PeopleAudience', audienceType: '시각장애인, 저시력인' }, accessibilityFeature: ['audioDescription', 'readingOrder', 'highContrastDisplay', 'resizeText'], offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' }, downloadUrl: files.map((f) => f.url) });
 const pages = fs.readdirSync('site/pages');
 for (const f of pages) { const s = fs.readFileSync(`site/pages/${f}`, 'utf8'); const m = JSON.parse(s.match(/^<!--(\{.*\})-->/)[1]); fs.writeFileSync(`${OUT}/${f}`, layout(f, m, fill(s.replace(/^<!--.*-->\n/, '')))); }
-for (const f of ['site.css', 'view.js', 'demo.js', 'icon.svg', 'icon-180.png', 'icon-512.png', 'card.png', 'app.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
+for (const f of ['site.css', 'view.js', 'demo.js', 'icon.svg', 'icon-180.png', 'icon-512.png', 'card.png', 'find-card.png', 'app.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
 fs.copyFileSync('ui/signals.js', `${OUT}/signals.js`);
+// 웹에서 해 보는 버튼 찾기. 앱과 같은 코드를 묶는다
+fs.copyFileSync('site/find.css', `${OUT}/find.css`); buildSync({ entryPoints: ['site/find.js'], bundle: true, format: 'esm', target: ['chrome100', 'safari15'], outfile: `${OUT}/find.js`, minify: true, charset: 'utf8', logLevel: 'warning' });
 // 체험판: 앱 화면을 그대로 쓰고, 앞에 시작하기 화면만 붙인다
 fs.mkdirSync(`${OUT}/try`); for (const f of ['app.js', 'style.css']) fs.copyFileSync(`build/app/${f}`, `${OUT}/try/${f}`); fs.copyFileSync('site/share.js', `${OUT}/share.js`);
 const app = fs.readFileSync('ui/index.html', 'utf8'), swap = (s, a, b) => { if (s.split(a).length !== 2) throw new Error(`체험판 자리: ${a}`); return s.replace(a, () => b); };
 const shareBox = '<div class="tell" id="tell" hidden><p>방금 화면을 안 보고 답장하셨어요. 해 보면 좋을 분이 있나요?</p><button type="button" class="tellbtn" data-url="' + BASE + 'try/">이 체험판 보내기</button><p role="status"></p></div>';
 const SEE = '<details class="group see"><summary><h2>보기 설정</h2></summary><div class="set"><label for="f-size">글자 크기</label><select id="f-size" data-look="size"><option value="1">보통</option><option value="1.3">크게</option><option value="1.7">아주 크게</option><option value="2.4">가장 크게</option></select></div><div class="set"><label for="f-theme">화면 색</label><select id="f-theme" data-look="theme"><option value="auto">기기 설정 따르기</option><option value="dark">검은 바탕에 흰 글자</option><option value="yellow">검은 바탕에 노란 글자</option><option value="light">흰 바탕에 검은 글자</option><option value="soft">눈부심이 적은 바탕</option></select></div></details>';
-let t = swap(app, "connect-src 'self'", "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com");
+let t = swap(app, "connect-src 'self'", "connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com");
 t = swap(t, '<title>말로</title>', `<title>말로 써 보기 — 설치 없이 바로</title><meta name="description" content="화면을 안 보고 카톡을 읽고 답장해 보세요. 설치도 가입도 없어요."><link rel="canonical" href="${BASE}try/"><link rel="icon" href="../icon.svg" type="image/svg+xml">
 <meta property="og:title" content="화면을 안 보고 카톡에 답장해 보세요"><meta property="og:description" content="시각장애인을 위한 무료 AI 비서 말로. 설치 없이 바로 써 보기"><meta property="og:type" content="website"><meta property="og:url" content="${BASE}try/"><meta property="og:image" content="${BASE}card.png">`);
 t = swap(t, '<main>', `<main id="intro" class="intro"><h1>말로 써 보기</h1>
@@ -73,7 +76,7 @@ fs.writeFileSync(`${OUT}/web/sw.js`, fs.readFileSync('site/sw.js', 'utf8').repla
 fs.writeFileSync(`${OUT}/web/app.webmanifest`, JSON.stringify({ id: 'web/', name: '말로', short_name: '말로', lang: 'ko', description: '시각장애인을 위한 AI 비서. 설치 없이 쓰는 말로', start_url: './', scope: './', display: 'standalone', background_color: '#fff6e0', theme_color: '#ffc92e',
   icons: [{ src: '../icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '../icon-180.png', sizes: '180x180', type: 'image/png' }, { src: '../icon.svg', sizes: 'any', type: 'image/svg+xml' }],
   share_target: { action: 'share', method: 'POST', enctype: 'multipart/form-data', params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'photo', accept: ['image/*'] }] } } }, null, 1));
-let w = swap(app, "connect-src 'self'", "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://openrouter.ai; manifest-src 'self'"); w = swap(w, "img-src 'self' data:", "img-src 'self' data: blob:"); w = swap(w, '<html lang="ko">', '<html lang="ko" data-edition="web">');
+let w = swap(app, "connect-src 'self'", "connect-src 'self' https://api.open-meteo.com https://air-quality-api.open-meteo.com https://geocoding-api.open-meteo.com https://openrouter.ai; manifest-src 'self'"); w = swap(w, "img-src 'self' data:", "img-src 'self' data: blob:"); w = swap(w, '<html lang="ko">', '<html lang="ko" data-edition="web">');
 w = swap(w, '<title>말로</title>', `<title>설치 없이 쓰는 말로</title><meta name="description" content="아이폰, 안드로이드, 컴퓨터에서 설치 없이 바로 쓰는 말로. 사진과 종이를 찍어 설명을 듣고, 궁금한 것을 말로 물어보세요."><meta name="referrer" content="no-referrer"><link rel="canonical" href="${BASE}web/"><link rel="manifest" href="app.webmanifest"><link rel="icon" href="../icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="../icon-180.png"><meta name="theme-color" content="#ffc92e">
 <meta property="og:title" content="설치 없이 쓰는 말로"><meta property="og:description" content="사진과 종이를 찍어 설명을 듣고, 궁금한 것을 말로 물어보세요. 시각장애인을 위한 무료 AI 비서"><meta property="og:type" content="website"><meta property="og:url" content="${BASE}web/"><meta property="og:image" content="${BASE}card.png">`);
 w = swap(w, '<main>', `<main id="intro" class="intro"><h1>설치 없이 쓰는 말로</h1>
@@ -83,11 +86,11 @@ w = swap(w, '<main>', `<main id="intro" class="intro"><h1>설치 없이 쓰는 �
 <button type="button" id="begin" disabled>말로 목소리로 듣기<span>화면 낭독기를 쓰지 않는 분</span></button>
 ${SEE}
 <h2>할 수 있는 일</h2>
-<ul><li>날씨와 시간은 바로 알려 드려요.</li><li>AI를 연결하면 약 봉투나 사진을 찍어 설명을 듣고, 궁금한 것을 물어보실 수 있어요. 로그인 한 번이면 되고, 무료로도 돼요.</li><li>카카오톡 읽기와 다른 앱 대신 쓰기는 <a href="../index.html#get">안드로이드용 말로</a>에서 돼요.</li></ul>
+<ul><li>날씨와 시간은 바로 알려 드려요. 휴대폰에서는 카카오톡으로 보낼 글을 담아 드리고, 119에 전화 거는 버튼도 드려요.</li><li>AI를 연결하면 약 봉투나 사진을 찍어 설명을 듣고, 궁금한 것을 물어보실 수 있어요. 로그인 한 번이면 되고, 무료로도 돼요.</li><li>카카오톡 읽기와 다른 앱 대신 쓰기는 <a href="../index.html#get">안드로이드용 말로</a>에서 돼요.</li></ul>
 <div id="putbox"><h2>홈 화면에 두기</h2><p>홈 화면에 두면 앱처럼 열려요. 안드로이드에서는 다른 앱의 사진이나 글을 공유로 보내실 수도 있어요.</p>
 <button type="button" id="put" data-put hidden>홈 화면에 말로 두기</button><p id="putsay" role="status"></p>
-<p>아이폰은 사파리의 공유 버튼에서 “홈 화면에 추가”를 고르세요. 그렇게 열면 말하기 버튼이 안 될 수 있으니, 글 입력란에서 키보드의 받아쓰기를 쓰세요.</p></div>
-<p>마이크로 하신 말씀은 브라우저를 만든 회사가 글자로 바꿔요. 설정은 이 브라우저에만 남아요. <a href="../privacy.html#web">개인정보</a></p>
+<p>아이폰은 사파리의 공유 버튼에서 “홈 화면에 추가”를 고르세요. 아이폰에서는 사파리로 여셔도 말하기 버튼이 안 될 수 있어요. 그럴 때는 글 입력란에서 키보드의 받아쓰기를 쓰세요.</p></div>
+<p>마이크로 하신 말씀은 쓰시는 인터넷 앱을 만든 회사가 글자로 바꿔요. 설정은 이 인터넷 앱에만 남아요. <a href="../privacy.html#web">개인정보</a></p>
 <p><a href="../index.html">말로 홈페이지로 가기</a></p></main>
 <input type="file" id="photo" accept="image/*" hidden>
 <main id="app" hidden>`);
@@ -103,17 +106,18 @@ fs.writeFileSync(`${OUT}/.nojekyll`, '');
 const FIND = 'fdc6d44ea0d7c942417767b4eb7fda8f'; fs.writeFileSync(`${OUT}/${FIND}.txt`, FIND);
 fs.writeFileSync(`${OUT}/llms.txt`, `# 말로 (Mallo)
 
-> 시각장애인을 위한 한국어 AI 비서. 말로 부탁하면 안드로이드 앱과 웹을 대신 조작하고 결과를 소리와 진동으로 알려 준다. 무료, MIT 라이선스, 버전 ${version} 시험판.
+> 시각장애인을 위한 한국어 AI 비서. 말이나 글로 부탁하면 윈도우·맥 프로그램과 안드로이드 앱의 화면을 읽고, 버튼을 찾아 초점을 옮겨 주고, 결과를 쓰던 화면 낭독기로 들려준다. 무료, MIT 라이선스, 버전 ${version} 시험판.
 
 - 지원 기기: 안드로이드 8 이상, 윈도우 10 이상(x64), 맥(애플 칩·인텔). 설치 없이 쓰는 웹 버전(${BASE}web/)은 아이폰을 포함해 최신 브라우저에서 된다.
-- AI 없이 무료로 되는 것: 시간, 날씨, 뉴스, 앱 열기. 안드로이드 두 판 모두 카메라로 종이 글자 읽기(기기 안에서), 소비기한 찾기, 고지서 금액과 내는 날 정리, 달력이 된다. 전체판은 카카오톡·문자 읽기와 답장(알림 접근), 카카오톡 보내기와 화면 읽고 누르기(접근성)도 된다.
-- 설치 막힘: 구글 플레이 프로텍트는 접근성이나 알림 권한이 든 앱을 브라우저로 받으면 설치를 막을 수 있고, 삼성 보안 위험 자동 차단은 앱 스토어 밖의 앱을 모두 막는다. 막히면 기본판을 권하되, 기본판까지 막혔다는 사례가 있다. AI가 보안 기능을 대신 끄지 않는다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 연결하면 하루 네다섯 가지 일 정도.
+- AI 없이 무료로 되는 것: 시간, 날씨, 뉴스, 앱 열기. 윈도우와 맥은 쓰던 창 읽기, 버튼 이름 듣기, 버튼 누르기, 버튼 찾아 초점 옮기기가 된다. 안드로이드 두 판 모두 쓰던 앱 화면 읽기와 버튼 자리 찾기(안드로이드 12 이상, 디지털 어시스턴트로 고른 뒤), 카메라로 종이 글자 읽기(기기 안에서), 소비기한 찾기, 고지서 금액과 내는 날 정리, 달력, 전화 걸기가 된다. 전체판은 카카오톡·문자 읽기와 답장(알림 접근), 카카오톡 보내기와 화면 대신 누르기(접근성)도 된다.
+- 버튼에 대 놓기: "결제 버튼 어디 있어"라고 물으면 화면을 넘겨 가며 찾아 초점을 그 버튼에 옮기고, 이름과 옆에 적힌 금액을 읽는다. 누르는 것은 사용자가 한다. 이름표가 없는 버튼은 짐작이라고 밝히고 말한다. 윈도우, 맥, 안드로이드 전체판에서 된다. 기본판은 자리를 말로 알려 준다.
+- 설치 막힘: 구글 플레이 프로텍트는 접근성이나 알림 권한이 든 앱을 브라우저로 받으면 설치를 막을 수 있고, 삼성 보안 위험 자동 차단은 앱 스토어 밖의 앱을 모두 막는다. 안드로이드는 접근성·알림 권한이 없는 기본판을 먼저 권한다. 윈도우 11에서 스마트 앱 컨트롤이 켜져 있으면 설치되지 않는다. 플레이 프로텍트나 스마트 앱 컨트롤을 끄라고 권하지 않는다. 웹 찾기와 앱 조작은 사용자가 자기 AI를 이어야 한다. 앱이 말로 안내하며, 무료로 연결하면 하루 네다섯 가지 일 정도.
 - 알림: 안드로이드에서 "매일 아침 8시에 날씨 알려 줘"처럼 말하면 때맞춰 알린다. 알람처럼 계속 울리지 않고 알림이 한 번 온다.
-- 웹 버전: ${BASE}web/ (날씨, 사진·종이 설명, 묻고 답하기. AI는 오픈라우터 로그인으로 연결하고 API 키는 저장하지 않는다. 카카오톡과 앱 조작은 안 된다)
+- 웹 버전: ${BASE}web/ (날씨, 사진·종이 설명, 묻고 답하기. AI는 오픈라우터 로그인으로 연결하고 API 키는 저장하지 않는다. 카카오톡 읽기, 앱 조작, 인터넷 검색은 안 된다. 보낼 글은 휴대폰의 보내기 창에 담고, 찾아봐야 아는 것은 네이버에서 찾는 버튼을 준다)
 - 설치 없이 써 보기: ${BASE}try/ (지어낸 메시지로 읽기와 답장을 연습한다. 진짜로 보내지 않는다)
-- 다른 앱 조작은 안드로이드 전체판에서만 된다. 컴퓨터는 웹만 된다.
+- 다른 앱을 대신 누르는 것은 윈도우, 맥, 안드로이드 전체판에서 된다. 비밀번호 입력과 본인 인증은 대신하지 않는다.
 - 결제와 송금은 하지 않는다. 보내기, 삭제, 예약은 사용자 확인 뒤에만 한다.
-- 한계: 앱 가게에 없는 앱이라 설치할 때 경고가 나온다. 실제 시각장애인 사용자 시험은 아직 하지 않았다.
+- 한계: 앱 가게에 없는 앱이라 설치할 때 경고가 나온다. 실제 시각장애인 사용자 시험은 아직 하지 않았다. 센스리더에서는 시험하지 못했다. 안드로이드 기능은 가상 휴대폰에서 주로 확인했다.
 
 ## 다운로드
 ${files.map((f) => `- [${f.label}](${f.url}): ${f.requires}, ${f.arch}, SHA-256 ${f.sha256}`).join('\n')}

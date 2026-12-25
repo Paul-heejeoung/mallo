@@ -31,7 +31,7 @@ test('앱: 소비기한을 찾을 때까지 본다', async () => { const p = fak
 test('이름 없는 버튼은 짐작이라고 밝힌다', () => { assert.equal(guess('btn_send'), '보내기'); assert.equal(guess('ivSearch'), '검색'); assert.equal(guess('resend_code'), null); assert.equal(guess('x'), null); assert.equal(named({ items: [{ tap: true, label: '', hint: 'btn_close', role: '버튼' }] }).items[0].label, '이름 없는 버튼, 아마 닫기'); });
 test('수상한 글은 조심하라고 하고, 보통 글은 그냥 둔다', () => { assert.match(suspect('[국세청] 환급금 확인 https://a.xyz/1'), /조심하세요/); assert.match(suspect('엄마 나 폰 액정 깨졌어 이 계좌로 송금 좀'), /조심하세요/); assert.match(suspect('사진 여기 https://photos.example.com'), /열지 않았어요/); assert.equal(suspect('저녁 먹었니?'), null); assert.equal(suspect('내일 3.5도래'), null); });
 test('기본판: 읽지 못한다고 말하고, 보내기는 카카오톡 화면까지 연다', async () => {
-  const sent = []; const p = fake({ kind: 'android', full: false, share: async (...a) => { sent.push(a); return true; } }); const m = await boot(p); m.autoListen = false; await m.hear('카톡 읽어 줘'); assert.match(p.all(), /기본판이라/);
+  const sent = []; const p = fake({ kind: 'android', full: false, share: async (...a) => { sent.push(a); return true; } }); const m = await boot(p); m.autoListen = false; const q = m.hear('카톡 읽어 줘'); await until(() => m.pending); assert.match(p.all(), /기본판이라 온 카카오톡을 대신 읽지 못해요.*카카오톡을 열어 드릴까요/); await m.hear('아니요'); await q; assert.deepEqual(sent, []); p.clear();
   const h = m.hear('엄마한테 지금 간다고 카톡 보내 줘'); await until(() => m.pending); await m.hear('네'); await h; assert.deepEqual(sent, [['com.kakao.talk', '지금 간다']]); assert.match(p.all(), /엄마를 찾아 고르고/);
 });
 import { wantsCheck, numbers, differ } from '../core/eyes.js';
@@ -45,4 +45,11 @@ test('앱: 다시 봐 달라고 하면 다르게 읽힌 숫자를 말한다', as
   let amt = '52,000'; const p = fake({ kind: 'android', eyes: { open: async () => ({}), close: async () => {}, light: async () => {}, frame: async () => F(L(`납부금액 ${amt}원`, 0.2, 0.2), L('고객번호 7788', 0.2, 0.3)) } });
   const m = await boot(p, { now: () => NOW }); m.autoListen = false; await m.gate.confirm('alone', p.route); await m.hear('종이 읽어 줘'); assert.match(p.all(), /숫자가 같았어요/);
   p.clear(); await m.hear('맞는지 다시 봐 줘'); assert.match(p.all(), /모두 같아요/); p.clear(); amt = '62,000'; await m.hear('맞는지 다시 봐 줘'); assert.match(p.all(), /1개가 다르게/); assert.match(p.all(), /5 ?2 ?0 ?0 ?0/);
+});
+import { wantsToss } from '../core/eyes.js';
+test('버려도 되는지 물으시면 읽어 드리고, 고지서면 버리지 마시라고 먼저 말한다', async () => {
+  for (const t of ['이거 버려도 돼?', '이 고지서 버려도 돼', '이 종이 버려도 되는 거야', '이거 그냥 버려도 될까요', '이 우편물 버려도 되는 종이인지 봐 줘']) assert.ok(wantsToss(t) || /인지/.test(t), t); for (const t of ['이거 버려 줘', '쓰레기 버려도 돼', '김치 버려도 돼', '이거 읽어도 돼']) assert.ok(!wantsToss(t), t);
+  const mk = async (...l) => { const p = fake({ kind: 'android', eyes: eyes([F(...l)]) }), m = await boot(p, { now: () => new Date(2026, 11, 26, 14).getTime() }); m.autoListen = false; await m.gate.confirm('alone', p.route); return { p, m }; };
+  const x = await mk(L('관리비 고지서', 0.2, 0.1), L('납부금액 52,000원', 0.2, 0.2), L('납부기한 2027.01.05', 0.2, 0.3)); await x.m.hear('이거 버려도 돼?'); assert.match(x.p.all(), /돈을 내는 고지서예요\. 내신 것이 확실할 때만 버리세요\. .*52,000원/); assert.doesNotMatch(x.p.all(), /찢어/);
+  const y = await mk(L('겨울 대할인 행사', 0.2, 0.1), L('전 품목 반값', 0.2, 0.2)); await y.m.hear('이 종이 버려도 돼'); assert.match(y.p.all(), /겨울 대할인 행사/); assert.match(y.p.all(), /버리실 때는 이름과 주소가 적힌 곳을 찢어 주세요/); assert.doesNotMatch(y.p.all(), /버려도 돼요|버리셔도/, '버려도 된다고 정해 드리지 않는다');
 });

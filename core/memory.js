@@ -2,8 +2,15 @@
 import { Vault } from './privacy.js';
 const end = '(요)?[.!?]?$';
 export const lines = (t) => (t ?? '').split('\n').map((s) => s.trim()).filter(Boolean);
-/** @returns {{do:'list'|'clear'|'add'|'drop', text?:string}|null} */
-export function wants(t) {
+/** "적어 둔 거 읽어 줘". 종이에 적어 둔 것이면 카메라로 읽을 일이라 받지 않는다 */
+const HEAD = '^(?:(?:말로야|내가|나|아까|방금|어제|오늘|전에|저번에|너한테|말로한테|마트에서|시장에서)\\s)*', TAIL = '\\s?(?:(?:을|를|이|은|는|좀|다|모두|전부)\\s?)*(?:(?:읽어|알려|말해|들려|보여|확인해)\\s?(?:줘|주세요|줄래|봐)|뭐야|뭐지|뭐였지|뭐더라|뭐\\s?있(?:어|지|었지)|있어)';
+const NOTED = new RegExp(`${HEAD}(?:적어|메모해)\\s?(?:둔|놓은|놨던|뒀던|달라고\\s?한|달라고\\s?했던)\\s?(?:거|것|게|걸|내용|메모)${TAIL}${end}`);
+/** "뭐 사야 된다고 했지", "장 볼 거 뭐야" */
+const BUY = new RegExp(`${HEAD}(?:뭐|뭘|뭐뭐|무엇을)\\s?(?:사야|사기로|산다|사\\s?오|살)[가-힣\\s]{0,8}(?:했|그랬)(?:지|더라|어|었지|나)${end}|${HEAD}(?:장\\s?볼|살|사야\\s?(?:할|될|하는|되는))\\s?(?:거|것|게|걸)${TAIL}${end}`);
+/** @returns {{do:'list'|'clear'|'add'|'drop', text?:string, hit?:string[]}|null} ai: AI가 있으면, 적어 둔 것이 없을 때 AI가 찾아보게 넘긴다 */
+export function wants(t, about = '', ai = false) {
+  if (NOTED.test(t.trim())) return about.trim() || !ai ? { do: 'list' } : null;
+  if (BUY.test(t.trim())) { const hit = lines(about).filter((x) => /(^|\s)(사야|사기|사러|사자|사다|사\s?오|살\s?(거|것)|산다|장\s?(을\s?)?(보|볼)|주문|구매)/.test(x)); return hit.length ? { do: 'list', hit } : ai ? null : { do: 'list' }; }
   if (/(편지|답장|카톡|문자|메시지|메일|한테|에게|(?<!함)께)/.test(t) && /(적어|메모해)\s?(줘|주세요)[.!?]?$/.test(t)) return null; // 글을 써 달라는 말이다
   t = t.trim().replace(/\s?(외워|(?<=고\s?)적어|(?<=고\s?)메모해)\s?(둬|놔|두세요|주세요|줘)([.!?]?)$/, ' 기억해 줘$3').replace(/\s?(적어|메모해)\s?(둬|놔|두세요|놓아)([.!?]?)$/, ' 기억해 줘$3').replace(/\s?(까먹지\s?마|잊지\s?마|잊어버리지\s?마|잊지\s?않게\s?해\s?줘)(세요)?([.!?]?)$/, ' 기억해 줘$3');
   if (/기억(해|하고)\s?(놓은|둔|놨던|뒀던)\s?(거|것|게)?\s?(뭐|무엇|있|알려|말해|읽어)|뭐(라고|를)?\s?기억해\s?(달라|뒀|놨|둔)/.test(t)) return { do: 'list' };

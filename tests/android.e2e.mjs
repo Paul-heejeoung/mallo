@@ -186,6 +186,14 @@ try {
     assert.ok(JSON.stringify(r.a).includes('다리 undefined')); assert.ok(!JSON.stringify(r).includes('topsecret')); assert.match(r.b.items[0].label, /부산/); assert.ok(!tree().includes('찾은 것'));
     await page.ev('window.mallo.platform.web.show()'); await wait(800); const t = tree(); assert.ok(t.includes('찾은 것') && t.includes('돌아가기') && !t.includes('말하기 버튼')); shot('5-web'); await page.ev('window.mallo.platform.web.hide()'); await wait(400); assert.ok(!tree().includes('찾은 것')); srv.close();
   });
+  await step('인터넷 창: 홈페이지의 확인창 글을 전하고, 네라고 하신 글에만 확인으로 답한다. 저절로 뜨는 창은 막고, 눌러서 뜨는 창은 연다', async () => {
+    const { serve } = await import('./pages/lib.mjs'), srv = await serve(), port = new URL(srv.url('')).port; adb('reverse', `tcp:${port}`, `tcp:${port}`);
+    const web = (name, ...a) => page.ev(async (name, a) => { const s = await window.mallo.platform.web[name](...a).catch((e) => ({ items: [], err: e.message })); return { said: s.said ?? [], items: s.items, text: [s.err ?? '', ...s.items.map((e) => `${e.role} ${e.label}`)].join('\n') }; }, name, a);
+    const tap = (s, l) => { const e = s.items.find((x) => x.label === l); assert.ok(e, `${l} 없음\n${s.text}`); return web('tap', e.id); }, went = () => srv.hits.filter((h) => h.url.startsWith('/book')).length, q = '12월 26일 오전 10시로 예약하시겠습니까?';
+    let s = await web('open', srv.url('alert.html')); s = await tap(s, '예약하기'); assert.deepEqual(s.said.map((x) => [x.type, x.text, x.ok]), [['confirm', q, false]], s.text); assert.equal(went(), 0);
+    s = await web('again', [q]); assert.equal(s.said[0]?.ok, true, s.text); assert.match(s.text, /예약번호 A1024/); assert.equal(went(), 1);
+    s = await web('open', srv.url('onload.html')); assert.match(s.text, /예방 접종은 평일 오전 9시부터/); s = await tap(s, '접종 신청서 보기'); if (!/late=1/.test(s.text)) s = await web('look'); assert.match(s.text, /late=1/); srv.close();
+  });
   await step('로그인 문: 돌아오는 주소를 받는다', async () => {
     // 바깥 인터넷 앱의 첫 화면은 약관 동의를 묻기도 해서, 돌아오는 주소는 휴대폰 안에서 직접 부른다
     await page.ev(() => { window.oa = window.mallo.platform.oauth(async (cb) => { window.cb = cb; return 'https://example.com/'; }); return 1; });

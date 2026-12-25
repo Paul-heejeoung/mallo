@@ -9,6 +9,9 @@ export function wants(t) {
     || /^(이|요)\s?(약|종이|봉투|상자|캔|통)\s?(이|은|을)?\s?(뭔지|뭐라고\s?(써|적)\S*)\s?(좀\s?)?(읽|봐|알려)/.test(t) || /^(이거|이것|이게|이건|여기|앞에\s?(있는\s?)?(거|글자|글)?|글자|글씨)\s?(좀|에)?\s?(뭐라고\s?(써|적|쓰)|읽어|봐\s?줘)/.test(t) || /^찍어\s?서\s?(좀\s?)?(읽어|알려|봐)/.test(t);
 }
 
+/** "이거 버려도 되는 종이야?" */
+export const wantsToss = (t) => /^(?:말로야?\s?)?(?:이거|이것|이건|(?:이|요)\s?(?:종이|우편물|우편|편지|봉투|고지서|영수증|안내문|전단지|전단|서류))(?:는|은|를|을|도)?\s?(?:그냥\s?|이제\s?)?버려도\s?(?:돼|되나|되니|될까|괜찮아|되는\s?(?:거|것|종이|우편물|편지|서류|건)?\s?(?:야|이야|예요|이에요|지|이지|가|인지\s?(?:봐|알려|읽어)\s?(?:줘|주세요)))(?:요)?[.!?~]*$/.test(t);
+
 const letters = (l) => l.reduce((n, x) => n + x.t.replace(/[^\p{L}\p{N}]/gu, '').length, 0);
 /** 믿을 만한 줄만 */
 export const clean = (l) => l.filter((x) => (x.c == null || x.c >= 0.35) && /[\p{L}\p{N}]/u.test(x.t));
@@ -49,7 +52,7 @@ export const spoken = (n) => (n.length <= 4 ? n : [...n].join(' '));
  * @param {{eyes, say:(t)=>void, tick:()=>void, stopped:()=>boolean, now?:()=>number, limit?:number}} o
  * @returns {Promise<{lines:string[], cut:boolean}|null>}
  */
-export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 40000, gap = 250, enough = null }) {
+export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 40000, gap = 250, enough = null, miss = '날짜가 아직 안 보여요. 포장을 천천히 돌려 보세요. 뚜껑이나 바닥에 있을 때도 많아요.' }) {
   const cam = await eyes.open(); const t0 = now(); /** 눈으로 확인할 수 없는 사람을 대신해, 숫자는 몇 번 더 읽어 맞춰 본다 */
   const twice = async (lines) => { let left = numbers(lines); for (let i = 0; i < 3 && left.length && !stopped(); i++) { await wait(gap); const f = await eyes.frame(turn); const s = new Set(numbers(order(clean(f.lines)))); left = left.filter((x) => !s.has(x)); } return left; };
   let turn = 0, best = null, before = 0, none = 0, lit = false, told = t0 + 1500, tries = 0;
@@ -69,7 +72,7 @@ export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 4
       tick(); const c = cut(l), score = n * (c.length ? 0.7 : 1);
       if (!best || score > best.score) best = { score, l, c };
       const steady = before && Math.abs(n - before) <= Math.max(2, before * 0.15); before = n;
-      if (enough) { tell('날짜가 아직 안 보여요. 포장을 천천히 돌려 보세요. 뚜껑이나 바닥에 있을 때도 많아요.'); if (n >= 4) turn = steady ? (turn + 90) % 360 : turn; await wait(gap); continue; }
+      if (enough) { tell(miss); if (n >= 4) turn = steady ? (turn + 90) % 360 : turn; await wait(gap); continue; }
       if (steady && !c.length || now() - t0 > 15000 && best.score >= 8 && steady) break;
       if (c.length) tell(hint(c, turn)); else if (!steady) tell('글자가 보여요. 그대로 계세요.');
       await wait(gap);
@@ -79,6 +82,16 @@ export async function read({ eyes, say, tick, stopped, now = Date.now, limit = 4
   return best && !stopped() ? { lines: best.lines, cut: best.c.length > 0, doubt: best.doubt } : null;
 }
 
+/** "이 약 이름이 뭐야", "이 약 언제 먹어". AI가 없을 때는 카메라로 봉투를 읽어 드린다 */
+export const wantsPill = (t) => /^(말로야\s|저기\s)?(이|요)\s?(약|봉투|상자|병)(은|이|을|의)?\s?(이름(이|은|을)?\s?)?(뭐야|뭐예요|뭔데|뭐지|무슨\s?약(이야|이에요|이지)?|뭔지\s?(좀\s?)?(알려|봐|읽어)\s?(줘|주세요)|(언제|몇\s?(번|알|개)|하루에\s?몇\s?번|어떻게)\s?(먹어|먹는\s?(거야|거지|건지)|먹어야\s?(돼|되|해)|먹지)|알려\s?줘|뭐라고\s?(써|적혀)\s?있어)(요)?[.!?]*$/.test(t.trim());
+/** "이 돈 얼마야". 통장이나 값을 묻는 말은 아니다 */
+export const wantsMoney = (t) => /^(말로야\s|저기\s)?(이|지금\s?이|손에\s?든|내가\s?(들고|갖고)\s?있는|방금\s?받은)?\s?(돈|지폐|현금)(이|은|는|을|좀)?\s?(얼마(짜리)?|몇\s?원(짜리)?|무슨\s?(돈|지폐))\s?(이?야|이?예요|인지|이?니|인가|이?지)?(요)?(\s?(좀\s?)?(알려|봐|읽어|말해)\s?(줘|줘요|주세요|봐))?[.!?]*$|^(말로야\s)?(이\s?)?(지폐|돈)(를|을)?\s?(좀\s?)?(읽어|봐|구별해|구분해|알아봐)\s?(줘|줘요|주세요)[.!?]*$|^(이거|이게|이건|이\s?돈|이\s?지폐)?\s?얼마짜리\s?(돈|지폐)(이?야|이?예요|이?지)?[.!?]*$|^((이거|이게|이건|이\s?돈|이\s?지폐)\s?)?((오만|만|오천|천)\s?원\s?짜리\s?(이?야|이?예요|맞아|맞나|맞지|이?지)?(요)?\s?){1,2}[.!?]*$/.test(t.trim());
+const NOTE = [['오만 원', /오만원|50000/], ['만 원', /(?<![오\d])만원|(?<!\d)10000(?!\d)/], ['오천 원', /오천원|(?<!\d)5000(?!\d)/], ['천 원', /(?<![오\d])천원|(?<!\d)1000(?!\d)/]];
+/** 한국은행이 찍힌 지폐의 금액들. 값이 적힌 영수증이나 가격표를 돈으로 듣지 않는다. 없으면 null */
+export function money(lines) {
+  const s = lines.join(' ').replace(/[\s,.]+/g, ''); if (!/한국은행|은행권|BANKOFKOREA|KOREA.{0,8}WON/i.test(s)) return null;
+  const w = NOTE.filter(([, re]) => re.test(s)).map(([n]) => n); return w.length ? w : null;
+}
 /** 귀로 듣기 좋은 덩어리로 묶는다 */
 export function pieces(lines, max = 110) {
   const out = []; let b = ''; for (const x of lines) { if (b && b.length + x.length > max) { out.push(b); b = ''; } b += (b ? '. ' : '') + x.replace(/[.,]+$/, ''); } if (b) out.push(b); return out;
@@ -114,5 +127,5 @@ export function billSay(b, doubt) { return `돈 내라는 종이 같아요. ${[b
 /** 숫자를 얼마나 믿어도 되는지. 여러 번 같아도 틀릴 수 있으니 확실하다고 말하지 않는다 */
 export function doubtSay(doubt, b) {
   const key = b ? [b.amount && String(b.amount), b.due && String(b.due.getFullYear())].filter(Boolean) : null, bad = (doubt ?? []).filter((x) => !key || key.includes(x) || b.due && [b.due.getMonth() + 1, b.due.getDate()].some((v) => +x === v));
-  return bad.length ? '숫자가 읽을 때마다 조금 달라요. 맞는지 다시 봐 줘라고 하시거나, 다른 분께 확인해 주세요.' : '여러 번 읽어도 숫자가 같았어요. 그래도 잘못 읽을 수 있어요.';
+  return bad.length ? '숫자가 읽을 때마다 조금 달라요. 맞는지 다시 봐 줘라고 하시거나, 다른 분께 확인해 주세요.' : doubt ? '여러 번 읽어도 숫자가 같았어요. 그래도 잘못 읽을 수 있어요.' : '한 번만 읽은 것이라 숫자가 틀릴 수 있어요. 다른 분께도 확인해 주세요.';
 }

@@ -1,0 +1,38 @@
+/* 진짜 닫기 버튼 찾기 */
+.go{background:var(--go);color:var(--go-ink);border:3px solid var(--go-edge);border-radius:1.4rem;box-shadow:0 .3rem 0 var(--go-edge);min-height:4rem;font-size:1.25rem;font-weight:800}.go:active{transform:translateY(.25rem);box-shadow:none}
+#main>p>.go,section .go,.small,.pair button{width:auto;max-width:100%;min-width:min(100%,15rem)}
+.pair{display:flex;flex-wrap:wrap;gap:.6rem}
+.end{margin:1.6rem 0;padding:1.2rem var(--pad);background:var(--panel);border:3px solid var(--go-edge);border-radius:1.4rem}.end h2{margin:0 0 .4rem}.end h2:focus{outline:none}
+.heard{font-size:1.5rem;font-weight:800;line-height:1.5}
+dialog{border:0;padding:0;margin:auto;width:min(100vw,27rem);max-width:none;max-height:100dvh;overflow:auto;border-radius:1.5rem;background:var(--ground);color:var(--ink);font-size:1rem}
+#ad{margin-top:max(0px,min(4vh,2rem))}/* 답이 나와도 광고가 움직이지 않게 위에 붙인다 */
+dialog::backdrop{background:rgba(10,12,28,.78)}
+.in{padding:.8rem min(.9rem,14px) 1rem}.in p{margin:.3rem 0}.in button{font-size:1.1rem}
+.tag{font-size:.9rem;color:var(--ink2);text-align:center}
+/* 광고: 일부러 흔한 광고처럼 만들었다. 이름표가 없고, 진짜 X는 아주 작다 */
+.ad{background:#fff;color:#222;border-radius:10px;overflow:clip;font-size:16px}
+.ad button{border:0;border-radius:0;min-height:0;padding:0;background:none;display:block}.ad svg{display:block;width:100%;height:auto}
+.ad .ad_image{width:100%}
+.strip{display:flex;justify-content:space-between;align-items:center;padding:3px 10px;background:#f3f3f5;color:#686872;font-size:9px;line-height:1}
+.ad .ad_close{position:relative;width:14px;height:14px;flex:none}
+.row{display:flex;align-items:center;gap:8px;padding:8px 12px}.ad .ad_like,.ad .ad_share{width:44px;height:44px;padding:9px;flex:none}.ad .ad_more{flex:1;background:#c8102e;border-radius:8px;padding:8px}
+/* 말로가 대 놓은 자리 */
+.aimed{outline:none!important;box-shadow:0 0 0 5px #ffc92e,0 0 0 9px #171a2c!important;border-radius:.6rem;position:relative;z-index:2}
+.ad .ad_close.aimed{box-shadow:none!important;outline:none}.ad .ad_close.aimed::after{content:"";position:absolute;inset:-15px;border-radius:50%;box-shadow:0 0 0 5px #ffc92e,0 0 0 9px #171a2c}
+.ad:has(.aimed){overflow:visible}
+.bubble{background:var(--panel);border:2px solid var(--edge);border-radius:1.3rem 1.3rem 1.3rem .3rem;padding:.7rem 1rem;font-weight:700;font-size:1.1rem;line-height:1.55}
+.status{font-weight:700}.status:empty{display:none}
+.in .quit{margin-top:.6rem;background:none}
+.in .go{margin:.5rem 0 .3rem}.who{display:block;font-size:.9rem;font-weight:700}
+#shop .in{display:flex;flex-direction:column;height:min(100dvh,54rem);padding:0}
+.sheet{flex:1 0 min(14rem,50dvh);overflow:auto;padding:.6rem min(1rem,16px) 1rem;background:var(--panel)}.sheet h3{margin:1.3rem 0 .3rem}.sheet p{margin:.35rem 0}.sheet button{margin:.5rem 0}.sheet label{display:flex;align-items:center;gap:.7rem;min-height:3rem;font-weight:600}.sheet input{width:1.5rem;height:1.5rem;flex:none;accent-color:var(--link)}.sheet .pay{min-height:3.6rem;background:#171a2c;color:#fff;font-weight:800}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:.6rem}.bar h2{margin:.2rem 0;font-size:1.4rem}.bar h2:focus{outline:none}.sheet .btn_cart{width:3rem;height:3rem;flex:none;padding:.5rem}
+#shop .ask{flex:none;padding:.7rem min(1rem,16px) 1rem;border-top:2px solid var(--line)}.ask label{font-weight:700}
+.line{display:flex;gap:.4rem;margin:.2rem 0 .5rem}.line input{flex:1 1 0;min-width:0;font:inherit;color:inherit;min-height:3rem;padding:.35rem .8rem;border:2px solid var(--edge);border-radius:.8rem;background:var(--panel)}.line button{flex:none;width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem}.chips button{width:auto;flex:1 1 auto;border-radius:1.5rem}.in .chips .go{margin:0;min-height:3rem;font-size:1.1rem;box-shadow:none}
+:root[data-theme=dark] .sheet .pay,:root[data-theme=yellow] .sheet .pay{background:var(--ink);color:var(--ground)}
+@media (prefers-color-scheme:dark){:root:not([data-theme]) .sheet .pay{background:var(--ink);color:var(--ground)}}
+/* 크게 확대하셨을 때: 창은 이미 화면과 함께 커져 있다. 옆으로 밀지 않으시게 화면 너비에 맞춰 다시 늘어놓고, 아주 좁으면 그때만 옆으로 민다 */
+:root[data-zoom] dialog{width:calc(100vw / var(--zoom));height:calc(100dvh / var(--zoom));max-height:none;margin:0;border-radius:0}:root[data-zoom] #ad{margin:0}:root[data-zoom] dialog .in{min-width:16rem}:root[data-zoom] #shop .in{height:auto}:root[data-zoom] .sheet{flex:none;height:calc(70dvh / var(--zoom))}
+@media (prefers-reduced-motion:no-preference){.aimed:not(.ad_close),.ad_close.aimed::after{animation:land .45s cubic-bezier(.2,.9,.3,1.15)}@keyframes land{from{transform:scale(2.4);opacity:0}}.sheet .aimed{animation-name:land2}@keyframes land2{from{box-shadow:0 0 0 24px transparent}}}
+@media (forced-colors:active){.aimed,.ad .ad_close.aimed::after{outline:6px solid Highlight!important;outline-offset:3px}}

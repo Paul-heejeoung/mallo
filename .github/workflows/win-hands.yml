@@ -1,0 +1,56 @@
+# 컴퓨터 손(mallo-hands.exe)을 진짜 윈도우에서 만들고 시험한다
+name: 윈도우 손
+on:
+  push: { branches: [desk-07, main], paths: ['desktop/hands/win/**', 'tests/hands-win*', 'tools/build-hands.ps1', '.github/workflows/win-hands.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: win-hands, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: exe 만들기
+        shell: pwsh
+        run: ./tools/build-hands.ps1 -Test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mallo-hands
+          if-no-files-found: error
+          path: |
+            build/hands/*.exe
+            build/hands/nvdaControllerClient*
+  test:
+    needs: build
+    # 윈도우 10과 같은 뿌리의 서버 2022, 윈도우 11과 같은 뿌리의 서버 2025, 그리고 진짜 윈도우 11
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025, windows-11-arm] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: mallo-hands, path: build/hands }
+      - name: 한국어 글자 읽기 넣기 (오래 걸리면 그만두고 영어로 길만 본다)
+        shell: powershell
+        timeout-minutes: 6
+        continue-on-error: true
+        run: $ProgressPreference = 'SilentlyContinue'; Add-WindowsCapability -Online -Name 'Language.OCR~~~ko-KR~0.0.1.0' | Out-Null
+      # 낭독기를 켜고 듣는 도구는 가지 win-lab의 것을 그 커밋에서 빌려 쓴다. 두 가지를 합친 뒤에는 이 단계를 빼면 된다
+      - uses: actions/checkout@v4
+        with: { ref: 8926312d5e1fd8fdc84a306ae47602d1d2214a12, path: lab, sparse-checkout: tests/nvda }
+      - name: 시험할 자리 차리기 (정식 엔브이디에이의 새 판과 옛 판을 풀고, 앞을 가리는 첫 설정 창을 닫는다)
+        shell: pwsh
+        timeout-minutes: 12
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: Copy-Item lab/tests/nvda/* tests/nvda -Recurse -Force; ./tests/nvda/ready.ps1; New-Item old -ItemType Directory | Out-Null; Push-Location old; ../tests/nvda/ready.ps1 -Version 2025.3.3; Pop-Location
+      - name: 시험 (바탕 화면과 설정. 이 컴퓨터는 이 둘을 관리자 권한으로 띄우므로 시험도 그 높이에서)
+        shell: bash
+        run: chcp.com 65001 > /dev/null; node tests/hands-win.e2e.mjs --shell
+      - name: 시험 (나머지 모두. 실제와 같게 보통 권한으로. 끝에 화면을 잠그므로 맨 나중에)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: chcp.com 65001 > /dev/null; build/hands/hands-app.exe medium node tests/hands-win.e2e.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'hands-out-${{ matrix.os }}', path: hands-out }

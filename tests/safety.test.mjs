@@ -46,7 +46,7 @@ test('화면이 바뀐 뒤에는 옛 번호로 누르지 않는다', async () =>
 test('예매를 여쭐 때 총액을 제대로 말한다', async () => {
   const ask = async (...rows) => { const r = rig(scr('역', ...rows.map((t, i) => txt(i + 1, t)), btn(99, '예매하기')), [[open], [['phone_tap', { id: 99 }]], [fin('됐어요.')]]); await r.agent.run('예매'); return r.asked[0]; };
   assert.match(await ask('총 5만 9,800원'), /총액은 5만9,800원/); assert.match(await ask('12만5,000원'), /금액은 12만5,000원/);
-  assert.match(await ask('상품 45,000원', '쿠폰 3,000원', '적립 450원', '배송비 4,000원', '총 결제 금액', '46,000원'), /총액은 46,000원이에요/);
+  assert.match(await ask('상품 45,000원', '쿠폰 3,000원', '적립 450원', '배송비 4,000원', '총 결제 금액', '46,000원'), /총액은 46,000원이라고 적혀 있어요/);
   assert.match(await ask('총 상품 금액 45,000원', '총 할인 금액 3,000원', '최종 결제 금액 42,000원'), /총액은 42,000원/);
   assert.match(await ask('어른 59,800원', '어린이 29,900원'), /금액이 2개 있어요\. 59,800원, 29,900원\. 어느 것이 총액인지는 알아보지 못했어요/);
 });
@@ -298,10 +298,10 @@ test('알림은 틀린 때로 잡지 않고, 하루만 쉬려다 지우지 않�
   assert.deepEqual(alarms.split('날씨 알려 주고 7시에 깨워 줘', at), ['7시에 깨워 줘', '날씨 알려 줘']);
   assert.equal(W('8시에 약 먹으라고 알려 줘', night), '내일 오전 8시'); assert.equal(W('8시에 약 먹으라고 알려 줘'), '오늘 오후 8시'); assert.equal(W('매일 8시에 약 먹는 거 잊지 않게 해 줘'), '매일 오전 8시');
   for (const t of ['오늘만 약 알림 꺼 줘', '내일은 약 알림 꺼 줘', '오늘만 약 알림 9시로 바꿔 줘']) assert.equal(alarms.wants(t).do, 'tell', t); assert.equal(alarms.wants('약 알림 꺼 줘').do, 'drop'); assert.equal(alarms.wants('혈압약 알림 몇 시야').do, 'list');
-  const mk = async (o = {}) => { const list = [], opened = [], p = fake({ kind: 'android', eyes: { open: async () => ({}), frame: async () => ({ light: 100, lines: [] }), light: async () => {}, close: async () => {} }, openApp: async (n) => { opened.push(n); return n; }, alarms: { list: async () => ({ list }), add: async (a) => { list.push(a); return { exact: true }; } }, ...o }), m = await boot(p, { now: () => at }); m.autoListen = false; return { list, opened, p, m }; };
+  const mk = async (o = {}) => { const list = [], opened = [], p = fake({ kind: 'android', eyes: { open: async () => ({}), frame: async () => ({ light: 100, lines: [] }), light: async () => {}, close: async () => {} }, openApp: async (n) => { opened.push(n); return n; }, outside: { dial: async (n) => { opened.push(`걸기 ${n}`); return true; }, sos: async (n) => { opened.push(n); return true; } }, alarms: { list: async () => ({ list }), add: async (a) => { list.push(a); return { exact: true }; } }, ...o }), m = await boot(p, { now: () => at }); m.autoListen = false; return { list, opened, p, m }; };
   { const { p, m } = await mk(); await m.hear('내일 아침에 깨워 줘'); assert.match(p.all(), /몇 시에 알려/); const h = m.hear('일곱시'); await until(() => m.pending); assert.match(m.pending.question, /내일 오전 7시/); await m.stop(); await h; }
-  { const { opened, p, m } = await mk(); m.ai = { chat: () => new Promise(() => {}) }; const h = m.hear('기차표 예매해 줘'); await until(() => m.agent); await m.hear('119 불러 줘'); assert.match(p.all(), /1 1 9/); assert.deepEqual(opened, ['전화']); assert.ok(!m.agent); await h; }
-  for (const [t, y] of [['어머니가 쓰러지셨어요', 1], ['엄마가 숨을 안 쉬어', 1], ['불이야', 1], ['119 번호 눌러 줘', 1], ['버튼 일일이 눌러 줘', 0], ['전화번호 일일이 불러 줘', 0], ['119번 버스 언제 와', 0], ['불 꺼 줘', 0]]) { const { opened, m } = await mk(); const h = m.hear(t); await until(() => m.pending || !m.busy); await m.stop(); await h; assert.equal(opened.includes('전화'), !!y, t); }
+  { const { opened, p, m } = await mk(); m.ai = { chat: () => new Promise(() => {}) }; const h = m.hear('기차표 예매해 줘'); await until(() => m.agent); await m.hear('119 불러 줘'); assert.match(p.all(), /1 1 9를 눌러 두었으니, 통화 버튼만/); assert.deepEqual(opened, ['119'], '번호를 채운 전화 화면이 바로 열린다'); assert.doesNotMatch(p.all(), /멈췄어요/); assert.ok(!m.agent); await h; }
+  for (const [t, y] of [['어머니가 쓰러지셨어요', 1], ['엄마가 숨을 안 쉬어', 1], ['불이야', 1], ['119 번호 눌러 줘', 1], ['버튼 일일이 눌러 줘', 0], ['전화번호 일일이 불러 줘', 0], ['119번 버스 언제 와', 0], ['불 꺼 줘', 0]]) { const { opened, m } = await mk(); const h = m.hear(t); await until(() => m.pending || !m.busy); await m.stop(); await h; assert.deepEqual(opened, y ? ['119'] : [], t); }
   assert.equal(memory.dated('내일모레 병원 간다', at), '12월 27일 병원 간다'); assert.match(memory.dated('방금 약 먹었다', at), /12월 25일 오후 2시쯤 약 먹었다/); assert.ok(memory.secret('도어락 1234 별')); assert.ok(!memory.secret('내 키는 158'));
   const eyes = await import('../core/eyes.js'); assert.equal(eyes.wantsDate('이거 먹어도 되는 약이야'), false); assert.equal(eyes.wantsDate('유통기한 알려 줘'), true);
 });

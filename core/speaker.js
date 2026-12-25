@@ -26,38 +26,40 @@ export class Speaker {
   }
 
   /** 안내 말. 혹시 번호가 섞여도 언제나 가린다. */
-  async say(text, { remember = true, show = true, keepTerms = false } = {}) {
+  async say(text, { remember = true, show = true, keepTerms = false, keep = false } = {}) { // keep: 다른 화면이 먼저 덮어 못 들으셨을 수 있는 말. 돌아오시면 다시 읽는다
     if (this.hush) { if (remember && !/\?$/.test(text)) this.missed.push({ say: text }); return 'stopped'; }
     const { text: safe } = mask(text);
     const out = speakable(keepTerms ? safe : plain(safe));
     if (remember) this.last = { text, private: false, guide: true };
     if (show) this.emit({ type: 'say', text: out });
-    if (this.reader) { if (show) this.#lead(out); else this.emit({ type: 'announce', text: out }); return 'done'; }
+    if (this.reader) { if (show) { this.kept ||= keep; this.#lead(out); } else this.emit({ type: 'announce', text: out }); return 'done'; }
     return this.#voice(out);
   }
   /** 잇달아 올라온 글은 한 덩어리로 모아, 초점을 한 번만 옮긴다 */
-  #lead(text) {
-    this.fresh += ` ${text}`; clearTimeout(this.leading);
+  #lead(text, away = false) {
+    this.fresh += ` ${text}`; this.away = away; clearTimeout(this.leading);
     this.leading = setTimeout(() => this.#flush(), Math.max(140, this.readyAt - Date.now()));
   }
-  #flush() { clearTimeout(this.leading); if (!this.fresh) return 0; const n = this.fresh.length; this.fresh = ''; this.unread = n; this.emit({ type: 'focus' }); return n; }
+  #flush() { clearTimeout(this.leading); if (!this.fresh) return 0; const n = this.away ? 0 : this.fresh.length; this.fresh = ''; this.unread = n; this.emit({ type: 'focus', ...(this.away ? { away: true } : {}), ...(this.kept ? { keep: true } : {}) }); this.away = this.kept = false; return n; }
   /** 화면 낭독기가 방금 올린 글을 다 읽을 때까지 기다린다. 다른 화면을 열거나 마이크를 켜기 전에 부른다 */
   async settled() {
     if (!this.reader) return;
     const late = this.readyAt - Date.now(); if (this.fresh && late > 0) await wait(late);
     this.#flush(); const n = this.unread ?? 0; this.unread = 0; if (!n) return;
-    const guess = Math.min(15000, 700 + n * 95);
+    const guess = this.platform.os === 'darwin' ? Math.min(20000, 700 + n * 125) : Math.min(15000, 700 + n * 95); // 맥 보이스오버의 처음 빠르기는 한 글자에 0.12초쯤이다
     let off = false; const over = (async () => { while (!off && !this.hush) await wait(40); })(); // 다음 부탁을 하시면 더 기다리지 않는다
     await Promise.race([this.platform.reader?.quiet ? this.platform.reader.quiet(guess) : wait(guess), over]); off = true;
   }
 
-  /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. */
-  async present({ summary, details = [], private: priv = false, first = false }) {
-    if (this.hush) { this.missed.push({ show: { summary, details, private: priv, first } }); return 'stopped'; }
+  /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. moved: 컴퓨터에서 다른 창이 앞에 떠서, 화면 낭독기가 그 창을 읽고 있다 */
+  /** open: 누구나 보는 웹 글만 찾아보고 한 답(agent.js). 연금 금액이나 장애 정도 같은 낱말만으로는 가리지 않는다. 번호는 그래도 가린다 */
+  async present({ summary, details = [], private: priv = false, first = false, moved = false, open = false }) {
+    if (this.hush) { this.missed.push({ show: { summary, details, private: priv, first, moved, open } }); return 'stopped'; }
     // 글 대신 {text: 함수, done}도 받는다. "3분 전"처럼 때에 따라 바뀌는 글은 들려드리는 순간에 만든다
-    const items = [summary, ...details].filter((t) => t && (t.text || String(t).trim())).map((t) => (t.text ? { get text() { return t.text(); }, private: priv, done: t.done, talk: t.talk } : { text: String(t), private: priv }));
+    const items = [summary, ...details].filter((t) => t && (t.text || String(t).trim())).map((t) => (t.text ? { get text() { return t.text(); }, private: priv, done: t.done, talk: t.talk } : { text: String(t), private: priv, open: open && !priv }));
     if (!items.length) return;
     this.deck = { items, at: 0, t: this.gate.now(), first }; // first: 결론이 첫 항목을 품고 있다. 다음 것이 두 번째다
+    if (this.reader && moved && this.platform.pc) return this.#leave(items[0]);
     if (this.reader) return this.#lay(items);
     this.emit({ type: 'answer', items: items.map((it) => ({ text: this.#covered(it), private: this.#level(it) > 0 })) });
     this.platform.signal(this.#level(items[0]) ? 'private' : 'done');
@@ -77,7 +79,12 @@ export class Speaker {
   }
   #heard(...l) { for (const x of l) { x.heard = true; x.done?.(); } this.held = this.held.filter((x) => !l.includes(x)); }
 
-  #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text); return m.spans.length && !whole(it) ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
+  #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text, it.open); return m.spans.length && !whole(it) ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
+  /** 새로 뜬 창은 화면 낭독기가 스스로 읽는다. 한 일만 대화에 적어 두고 초점은 빼앗지 않는다 */
+  #leave(it) {
+    this.last = it; it.heard = true; this.platform.signal('done');
+    this.emit({ type: 'answer', items: [{ text: speakable(plain(mask(it.text).text)) }] }); this.#lead(it.text, true); return 'done';
+  }
   /** 화면 낭독기용: 물어볼 것을 먼저 묻고, 결론과 자세한 내용을 한꺼번에 올린다. 넘기는 것은 화면 낭독기의 손짓이 한다 */
   async #lay(items) {
     this.last = items[0];
@@ -154,8 +161,8 @@ export class Speaker {
   }
 
   #level(item) {
-    const spans = detect(item.text);
-    return Math.max(0, ...spans.map((s) => s.level), item.private || isHealth(item.text) ? 1 : 0);
+    const spans = detect(item.text, item.open);
+    return Math.max(0, ...spans.map((s) => s.level), item.private || isHealth(item.text, item.open) ? 1 : 0);
   }
 
   /** 읽어도 되는지. 모르면 묻는다. 'full' 그대로, 'mask' 가리고, null 대답을 못 들음 */
@@ -163,7 +170,7 @@ export class Speaker {
     let route = await this.platform.audioRoute();
     const d = this.gate.decide(level, route);
     if (d.action === 'ask') {
-      const kinds = kindsOf(detect(item.text));
+      const kinds = kindsOf(detect(item.text, item.open));
       const how = await this.askPrivacy(kinds.length ? kinds.slice(0, 2).join(', ') : '개인적인 내용', route);
       if (!how) return null;
       route = await this.platform.audioRoute();
@@ -192,7 +199,7 @@ export class Speaker {
       return r;
     }
     this.#keep(item);
-    const m = mask(item.text);
+    const m = mask(item.text, item.open);
     const hidden = whole(item) || m.spans.length === 0; // 번호는 없지만 내용 자체가 개인적인 경우
     const text = hidden ? '개인적인 내용이라 읽지 않고 보관했어요.' : speakable(plain(m.text));
     this.emit({ type: 'result', text, at: this.deck?.items.indexOf(item) });

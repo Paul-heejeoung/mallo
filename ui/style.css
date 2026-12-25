@@ -66,7 +66,8 @@ button:active{transform:translateY(2px)}
 #picks{display:flex;flex-wrap:wrap;gap:.6rem;padding:.8rem 0 .9rem}
 #hints,#acts{display:contents}
 #choices{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:.6rem}
-#choices button{flex:1 1 8rem;min-height:4rem;font-size:1.25rem;border:3px solid var(--ink)}
+#choices button,#choices a{flex:1 1 8rem;min-height:4rem;font-size:1.25rem;border:3px solid var(--ink)}
+#choices a{display:flex;align-items:center;justify-content:center;max-width:100%;padding:.55rem min(1rem,18px);border-radius:.8rem;background:var(--panel);color:inherit;font-weight:700;line-height:1.35;text-align:center;text-decoration:none;touch-action:manipulation}
 #hints button,#acts button{border-radius:999px;font-weight:600}
 #again::before{content:"";display:inline-block;width:.95em;height:.95em;margin-right:.4em;vertical-align:-.1em;background:currentColor;-webkit-mask:var(--again) center/contain no-repeat;mask:var(--again) center/contain no-repeat}
 #site-links a{display:flex;align-items:center;min-height:3.4rem;color:inherit;font-weight:700;text-underline-offset:.2em}#site-links a+a,#site-links a+button{border-top:1px solid var(--line)}#site-links h2{padding-top:.9rem;margin:0}#site-links button{margin:.6rem 0}
@@ -105,7 +106,7 @@ button:active{transform:translateY(2px)}
 :root[data-big] #write{padding:.6rem 0 max(.75rem,env(safe-area-inset-bottom))}
 :root[data-big] .turn p{scroll-margin-bottom:min(14rem,34vh)}
 :root[data-big] .turn p.ask{font-size:min(1.1rem,11vw);line-height:1.4;padding:0}:root[data-big] #log{padding-top:.4rem}:root[data-big] .turn{margin:0}:root[data-big] #picks{padding:min(.5rem,10px) 0;gap:min(.6rem,10px)}
-:root[data-big] #choices{gap:min(.6rem,10px)}:root[data-big] #choices button{flex:1 1 auto;min-height:min(2.6rem,12vh);padding:.2rem min(.6rem,12px);font-size:min(1.15rem,8.5vw)}
+:root[data-big] #choices{gap:min(.6rem,10px)}:root[data-big] #choices button,:root[data-big] #choices a{flex:1 1 auto;min-height:min(2.6rem,12vh);padding:.2rem min(.6rem,12px);font-size:min(1.15rem,8.5vw)}
 @media (max-height:26em){#ask-bar,:root[data-big] #pads{position:static}}
 
 .page{padding:.8rem 0 4rem}.page h1{margin:1.1rem 0 .4rem;font-size:1.6rem}.page h1::before{content:none}.page>p{margin:0 0 1rem;color:var(--ink2)}
@@ -115,6 +116,29 @@ button:active{transform:translateY(2px)}
 #easy div{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,10rem),1fr));gap:.6rem}
 #easy button{min-height:3.8rem;text-align:left}
 :root[data-reader] .own{display:none!important}
+
+/* 가전 버튼판: 화면 한 장이 기계의 버튼판이다. 넘기지 않고 손가락으로 짚어 볼 수 있어야 하므로, 글자를 아주 크게 쓰셔도 한 화면에 들어오게 한다.
+   누르는 자리는 빈틈없이 맞닿고, 눈에는 버튼 모양이 떨어져 보인다 */
+#pad{display:flex;flex-direction:column;gap:min(.6rem,12px);min-height:100vh;min-height:100dvh;padding:min(.6rem,12px) 0 max(min(.6rem,12px),env(safe-area-inset-bottom))}
+:root[data-width=slim] main:has(#pad:not([hidden])){max-width:20rem} /* 칸이 손가락보다 좁아지지 않게 */
+#pad h1{flex:none;margin:0;font-size:min(1.3rem,6.4vw,34px);line-height:1.25}
+#pad-rows{flex:1 1 0;min-height:calc(var(--n,3)*48px);display:grid;grid-template-rows:repeat(var(--n,3),minmax(48px,1fr));margin:0 -3px}
+.keys{display:flex}.keys i{flex:1 1 0}
+.keys button{position:relative;flex:1 1 0;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:none}
+@media (hover:hover){.keys button:hover{background:none!important}.keys button:hover span{border-color:var(--ink)}}
+.keys button:active{transform:none}.keys button:active span{background:var(--soft)}
+.keys span{position:absolute;inset:3px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15em;padding:2px;border:2px solid var(--edge);border-radius:min(1rem,16px);background:var(--panel);font-size:min(1.3rem,5.6vw,34px);line-height:1.15;font-weight:800;text-align:center}
+.keys small{font-size:.72em;font-weight:600;color:var(--ink2)}
+.keys .blank span{border-style:dashed;background:none}
+.keys .mark span{border-width:4px;border-color:var(--go-edge)}
+.keys .here span{background:var(--go);color:var(--go-ink);border-color:var(--go-edge);border-width:4px}.keys .here small{color:inherit}
+.keys button:focus-visible{outline-offset:-4px;z-index:1}
+#pad-note{flex:none;margin:0;font-size:min(.95rem,4.4vw,24px);line-height:1.4}
+.pad-bar{flex:none;display:flex;gap:min(.6rem,12px)}
+.pad-bar button{flex:1 1 0;min-width:0;min-height:min(3.4rem,72px);padding:.3rem min(.6rem,12px);font-size:min(1.1rem,4.8vw,30px)}
+#pad-ask{background:var(--go);color:var(--go-ink);border-color:var(--go-edge)}
+@media (hover:hover){#pad-ask:hover{background:var(--go)!important;text-decoration:underline}}
+:root[data-state=listening] #pad-ask{box-shadow:0 0 0 3px var(--panel),0 0 0 7px var(--ink)}
 
 .row{display:flex;gap:.5rem;min-width:0}.wrap{flex-wrap:wrap}
 label{display:block;font-weight:700;margin-bottom:.35rem}
@@ -131,7 +155,7 @@ summary::after{content:"";flex:none;width:.6rem;height:.6rem;margin-right:.3rem;
 #on-list{list-style:none;margin:0;padding:0 0 .3rem}#on-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem 1rem;min-height:3.9rem;padding:.4rem 0;border-top:1px solid var(--line)}#on-list b{font-weight:700}
 .set{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem;padding:.7rem 0;border-top:1px solid var(--line)}
 .set label{flex:1 1 min(9rem,100%);margin:0}.set select{flex:1 1 min(13rem,100%);width:auto;min-width:0;max-width:100%}
-.set textarea{flex:1 1 100%}.set p{flex:1 1 100%;margin:0;color:var(--ink2)}
+.set textarea{flex:1 1 100%}.set p{flex:1 1 100%;margin:0;color:var(--ink2)}.set label .note{display:block;font-weight:400;color:var(--ink2)}.set label .note[hidden]{display:none}
 
 :root[data-width=slim] .group{padding-inline:.5rem}:root[data-width=slim] .set select{flex-basis:100%;padding-left:.5rem}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -142,4 +166,4 @@ summary::after{content:"";flex:none;width:.6rem;height:.6rem;margin-right:.3rem;
   :root[data-state=listening] #talk{border:6px double Highlight}
 }
 
-#oops{display:block;width:100%;margin:0 0 1rem}.mute{margin:0 0 1rem;padding:.9rem 1rem;border:2px solid currentColor;border-radius:14px;font-weight:700}
+#oops,#to-reader{display:block;width:100%;margin:0 0 1rem}.mute{margin:0 0 1rem;padding:.9rem 1rem;border:2px solid currentColor;border-radius:14px;font-weight:700}

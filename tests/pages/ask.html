@@ -1,0 +1,9 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>문화센터</title><h1>문화센터</h1>
+<p>요가 교실, 화요일 오전 10시</p>
+<button onclick="send('cart').then(()=>{n.textContent=++count+'개 담김';confirm('장바구니에 담았습니다. 장바구니로 이동하시겠습니까?')&&(location='/got?cart=1')})">장바구니 담기</button>
+<button onclick="if(confirm('요가 교실을 신청하시겠습니까?'))send('apply').then(()=>{o.textContent='신청되었습니다';alert('신청되었습니다.');confirm('신청 내역을 확인하시겠습니까?')&&(location='/got?list=1')})">강좌 신청하기</button>
+<button onclick="send('check').then(()=>{if(confirm('화요일 오전 10시로 예약하시겠습니까?'))send('reserve').then(()=>o.textContent='예약번호 B2048')})">상담 예약하기</button>
+<button onclick="o.textContent='자리 3개 남음';setTimeout(()=>confirm('로그인 시간이 곧 끝납니다. 연장하시겠습니까?'),300)">자리 조회</button>
+<button onclick="const x=new XMLHttpRequest();x.open('POST','/quick?who='+location.search.slice(1),false);x.send();if(confirm('신청 내역으로 이동하시겠습니까?'))location='/got?quick=1'">바로 신청하기</button>
+<button onclick="send('slow').then(()=>setTimeout(()=>{if(confirm('수요일 오전 9시로 예약하시겠습니까?'))send('late').then(()=>o.textContent='예약번호 C4096')},2600))">방문 예약하기</button>
+<p id=n>0개 담김</p><p id=o>아직</p><script>let count=0;const send=(k)=>fetch('/'+k+'?who='+location.search.slice(1))</script></html>

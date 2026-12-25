@@ -1,0 +1,3 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>상품 목록</title><h1>두부 검색 결과</h1><div id=l></div><div id=end style="height:20px"></div>
+<script>let n=0;const per=+(new URLSearchParams(location.search).get('per')||30),max=per*8;const add=()=>{if(n>=max)return;for(let i=0;i<per;i++){n++;l.insertAdjacentHTML('beforeend','<div style="height:70px"><a href="/ok.html">두부 '+n+'번, '+(1000+n)+'원</a></div>')}};add();
+new IntersectionObserver(e=>{if(e[0].isIntersecting)setTimeout(add,300)}).observe(end)</script></html>

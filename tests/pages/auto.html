@@ -1,0 +1,13 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>역 찾기</title>
+<h1>승차권 조회</h1>
+<label>출발역 <input id=a autocomplete=off placeholder="역 이름"></label><ul id=al></ul>
+<label>도착역 <input id=b autocomplete=off placeholder="역 이름"></label><ul id=bl></ul>
+<button onclick="if(!A||!B){alert('출발역과 도착역을 목록에서 골라 주세요.');return} o.textContent='조회 '+A+'에서 '+B">열차 조회</button><p id=o>조회 전</p>
+<script>
+let A='',B='';const st={서울:'0001',서대구:'0506',부산:'0020',부전:'0190'};
+const show=(ul,q,pick,ev)=>{ul.innerHTML='';if(!q)return;Object.keys(st).filter(k=>k.startsWith(q[0])).forEach(k=>{const li=document.createElement('li');li.textContent=k;li.addEventListener(ev,()=>{pick(k);ul.innerHTML=''});ul.append(li)})};
+// 옛 사이트처럼 keyup에서만 목록을 띄운다
+a.addEventListener('keyup',()=>show(al,a.value,k=>{a.value=k;A=st[k]},'click'));
+// 새 사이트처럼 input에서 띄우고, 칸이 초점을 잃기 전에 mousedown에서 고른다
+b.addEventListener('input',()=>show(bl,b.value,k=>{b.value=k;B=st[k]},'mousedown'));
+</script></html>

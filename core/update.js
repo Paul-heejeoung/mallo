@@ -24,6 +24,8 @@ export async function check(platform) {
 
 const OURS = '(말로\\s?(를|을)?\\s?|앱\\s?(을)?\\s?|이\\s?앱\\s?(을)?\\s?)?(좀\\s)?';
 /** 'now' 받기, 'off' 알림 끄기, 'on' 켜기, 'which' 지금 판. 다른 앱을 업데이트해 달라는 말은 아니다 */
+/** 인터넷이 정말 열리는지. 홈페이지의 작은 파일 하나를 받아 본다 */
+export async function reach(platform) { try { const r = await platform.http({ url: LIST, method: 'GET', timeout: 6000 }); return r.status >= 200 && r.status < 500; } catch { return false; } }
 export function wants(t) {
   t = t.trim().replace(/[.?!~]+$/, '');
   if (/^(새\s?(판|버전)|업데이트)\s?(을|를|은|는)?\s?(확인|알림|알려\s?주지|찾지)\s?(하지|은|을)?\s?(마|말아\s?줘|마세요|꺼\s?줘|꺼)$/.test(t)) return 'off';

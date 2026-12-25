@@ -59,6 +59,7 @@ final class Core {
     private final Door door;
     private final Eyes eyes;
     private final Secrets secrets;
+    final Outside outside;
     final Reader reader;
     private boolean over; // 다른 앱 위에서 부르셨으면, 끝난 뒤에도 그 앱에 그대로 둔다
     private final SharedPreferences store;
@@ -67,7 +68,9 @@ final class Core {
     private Activity activity;
     private FrameLayout root;
     boolean visible, ready;
-    private boolean listenWhenReady; private String alarmWhenReady;
+    volatile Peek peek; // 측면 버튼으로 불려 다른 앱 위에 떠 있는 창. 떠 있을 때만 있다
+    private boolean listenWhenReady; private String alarmWhenReady, runWhenReady;
+    private boolean arriving; private JSONObject sharedWhenReady; private Reply readyWait;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     Core(Context c) {
@@ -78,6 +81,7 @@ final class Core {
         ears = new Ears(this);
         door = new Door(this);
         eyes = new Eyes(this);
+        outside = new Outside(this);
         reader = new Reader(this);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         wrap = new MutableContextWrapper(c);
@@ -100,6 +104,7 @@ final class Core {
             @JavascriptInterface public boolean mic() { return has(Manifest.permission.RECORD_AUDIO); }
             @JavascriptInterface public boolean reader() { return reader.on(); }
             @JavascriptInterface public boolean full() { return BuildConfig.FULL; }
+            @JavascriptInterface public boolean up() { return peek != null; }
             @JavascriptInterface public void call(int id, String name, String args) { main.post(() -> run(id, name, args)); }
         }, "MalloAndroid");
         web = new Web(this);
@@ -129,7 +134,7 @@ final class Core {
     }
     void detach(Activity a) {
         if (activity != a) return;
-        root.removeAllViews(); take(web.view()); wrap.setBaseContext(app); web.useContext(app); activity = null; root = null; visible = false;
+        root.removeAllViews(); take(web.view()); wrap.setBaseContext(app); web.useContext(app); activity = null; root = null; visible = false; faced = 0;
     }
     static void take(View v) { if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v); }
     Eyes eyes() { return eyes; }
@@ -139,16 +144,37 @@ final class Core {
     void js(String code) { main.post(() -> brain.evaluateJavascript(code, null)); }
     /** 알림을 누르셨다. 두뇌가 읽거나 일을 시작한다 */
     void alarm(String o) { if (ready) js("window.mallo.alarm(" + o + ")"); else alarmWhenReady = o; }
+    /** 공유하신 사진을 받고 있다. 두뇌가 막 켜졌으면 다 받을 때까지 인사를 미룬다 */
+    void arriving() { arriving = true; if (ready) js("window.mallo.platform.signal('heard')"); }
+    void shared(JSONObject o) { main.post(() -> {
+        arriving = false; JSONObject x = new JSONObject(); try { x.put("shared", o); } catch (org.json.JSONException e) { return; }
+        if (readyWait != null) { readyWait.ok(x); readyWait = null; } else if (ready) js("window.mallo.arrive(" + x + ")"); else sharedWhenReady = x;
+    }); }
     void listenNow() { over = !visible; if (ready) js("window.mallo.listen()"); else listenWhenReady = true; }
+    /** 두뇌가 켜지면 하게 한다 */
+    void tell(String code) { if (ready) js(code); else runWhenReady = code; }
     /** 이어폰 버튼이나 떠 있는 판의 말하기. 듣는 중에 또 누르면 듣기를 끝낸다 */
-    void press() { if (ready) { if (!visible && !Hands.panelUp()) over = true; js("window.mallo.press()"); } else listenNow(); }
+    void press() { if (peek != null && peek.locked) { peek.still(); return; } if (ready) { if (!visible && !panelUp()) over = true; js("window.mallo.press()"); } else listenNow(); }
     void front(boolean on) {
         visible = on;
-        if (on) { over = false; Notice.clear(this); Hands.panelHide(); reader.check(); js("window.__malloFront&&window.__malloFront()"); }
+        due = on; if (on) { over = false; Notice.clear(this); Hands.panelHide(); reader.check(); outside.back(); }
         buttons();
     }
+    private boolean due; private long faced; // 말로 창이 앞에 선 때. 0이면 다른 창(잠금 화면, 알림창, 권한을 묻는 창)이 앞에 있다
+    /** 못 들으신 답으로 톡백을 옮기는 일은 말로 창이 정말 앞에 섰을 때 한다. 잠금 화면이 걷히기 전에 옮기면 톡백은 잠금 화면의 시계에 남는다 */
+    void faced(boolean on) { faced = on ? android.os.SystemClock.uptimeMillis() : 0; if (on && due) { due = false; js("window.__malloFront&&window.__malloFront()"); } }
+    /** 앞에 선 지 반 초는 지나야 톡백이 이 창을 안다. 화면을 나누어 쓰실 때는 앞에 서지 않아도 보인다 */
+    private void hold(long until, Reply re) {
+        if (!visible) { re.ok(false); return; }
+        long now = android.os.SystemClock.uptimeMillis(); boolean here = faced > 0 && now - faced > 500 || activity != null && activity.isInMultiWindowMode();
+        if (!here && now < until) { main.postDelayed(() -> hold(until, re), 60); return; }
+        if (!here) due = true; else if (!brain.hasFocus()) brain.requestFocus();
+        re.ok(here);
+    }
     private boolean working;
-    void buttons() { main.post(() -> reader.button(visible || working || Hands.panelUp())); } // 그 밖에는 음악 앱의 것이다
+    void buttons() { main.post(() -> { if (visible && peek != null) peek.hide(); reader.button(visible || working || panelUp()); }); } // 그 밖에는 음악 앱의 것이다
+    /** 다른 앱 위의 판이 떠 있는지. 접근성이 켜져 있으면 덧창에, 아니면 측면 버튼으로 불린 창에 그린다 */
+    boolean panelUp() { return Hands.panelUp() || peek != null; }
     private int node; // 마지막으로 초점을 준 글의 번호. 새 글의 번호는 늘 더 크다
     /**
      * 톡백 초점을 말로 화면 속의 글로 옮긴다. 웹 화면은 톡백이 그 안에 있을 때만 스스로 초점을 옮겨 주어서,
@@ -175,17 +201,29 @@ final class Core {
     void bringFront() {
         try { app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); }
         catch (Exception e) { log(e.getClass().getSimpleName()); }
+        Peek p = peek; if (p != null) main.postDelayed(() -> { if (!visible && peek == p) try { p.panel(new JSONObject().put("text", "말로 화면이 열리지 않았어요. 홈 화면에서 말로를 열어 주세요.").put("state", "idle").put("focus", true)); } catch (Exception e) { /* 판이 닫혔다 */ } }, 1500);
     }
+    /** 말로 화면이 앞에 나오면. 끝내 안 나와도 부른 쪽이 멈춰 있지 않게 한다 */
+    void whenFront(Runnable then) { whenFront(then, android.os.SystemClock.uptimeMillis() + 2500); }
+    private void whenFront(Runnable then, long until) { if (visible || android.os.SystemClock.uptimeMillis() > until) main.postDelayed(then, visible ? 300 : 0); else main.postDelayed(() -> whenFront(then, until), 100); }
     /** 화면을 벗어나면 카메라도 끈다 */
     void shut() { eyes.close(); }
     static void log(String s) { if (BuildConfig.DEBUG) Log.d("mallo", s); }
 
     // ── 허락 ──
     boolean has(String p) { return app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
-    void ask(Runnable then, String... perms) {
+    void ask(Runnable then, String... perms) { ask(peek != null && !visible, then, perms); }
+    private void ask(boolean bring, Runnable then, String... perms) {
         boolean all = true; for (String p : perms) all &= has(p);
+        if (!all && bring) { bringFront(); whenFront(() -> ask(false, then, perms)); return; } // 다른 앱 위에 뜬 창에서는 허용을 물을 수 없다. 말로 화면을 열고 그 자리에서 묻는다
         if (all || activity == null || !visible) { then.run(); return; }
         int n = askNo++; asked.put(n, then); activity.requestPermissions(perms, n);
+    }
+    /** 휴대폰이 묻는 창을 말로 화면 위에 열고, 닫히면 이어서 한다. 무엇을 고르셨는지는 부른 쪽이 스스로 다시 본다 */
+    void popup(Intent i, Runnable then) { if (activity == null || i == null) { then.run(); return; } activity.startActivityForResult(i, 0x3a11); long now = android.os.SystemClock.uptimeMillis(); closed(then, false, now + 2500, now + 180000); }
+    private void closed(Runnable then, boolean open, long soon, long until) {
+        long now = android.os.SystemClock.uptimeMillis(); boolean here = activity != null && activity.hasWindowFocus(); open |= !here;
+        if (now > until || here && (open || now > soon)) then.run(); else { boolean o = open; main.postDelayed(() -> closed(then, o, soon, until), 250); }
     }
     void permissionResult(int code) { Runnable r = asked.remove(code); if (r != null) r.run(); }
 
@@ -209,13 +247,15 @@ final class Core {
 
     private void route(String name, JSONArray a, Reply re) throws Exception {
         if (name.startsWith("phone.")) { phone(name.substring(6), a, re); return; }
+        if (name.startsWith("peek.")) { peek(name.substring(5), a, re); return; }
         if (name.startsWith("web.")) { web.call(name.substring(4), a, re); return; }
+        if (name.startsWith("out.")) { outside.call(name.substring(4), a, re); return; }
         if (name.equals("see.open")) { ask(() -> { if (!has(Manifest.permission.CAMERA)) re.fail("카메라를 쓸 수 있는 권한이 없습니다."); else try { eyes.call("open", a, re); } catch (Exception e) { re.fail("카메라를 켜지 못했습니다."); } }, Manifest.permission.CAMERA); return; }
         if (name.startsWith("see.")) { eyes.call(name.substring(4), a, re); return; }
         switch (name) {
-            case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } re.ok(alarmWhenReady == null ? null : new JSONObject(alarmWhenReady)); alarmWhenReady = null; break;
+            case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } if (runWhenReady != null) { String s = runWhenReady; runWhenReady = null; main.postDelayed(() -> js(s), 600); } if (arriving) { readyWait = re; break; } if (sharedWhenReady != null) { re.ok(sharedWhenReady); sharedWhenReady = null; break; } re.ok(alarmWhenReady == null ? null : new JSONObject(alarmWhenReady)); alarmWhenReady = null; break;
             case "alarm.list": Alarm.sync(app, false); re.ok(new JSONObject().put("list", Alarm.list(app)).put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())); break;
-            case "alarm.add": { JSONObject o = a.getJSONObject(0); Runnable go = () -> { try { Alarm.add(app, o); re.ok(new JSONObject().put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())); } catch (Exception e) { re.fail(String.valueOf(e.getMessage())); } }; if (Build.VERSION.SDK_INT >= 33) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
+            case "alarm.add": { JSONObject o = a.getJSONObject(0); Runnable go = () -> { try { Alarm.add(app, o); re.ok(new JSONObject().put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()).put("ringer", Alarm.ringer(app))); } catch (Exception e) { re.fail(String.valueOf(e.getMessage())); } }; if (Build.VERSION.SDK_INT >= 33) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
             case "notice.allowed": re.ok(Notice.allowed(this)); break;
             case "notice.allow": { Runnable go = () -> re.ok(Notice.allowed(this)); if (Build.VERSION.SDK_INT >= 33) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
             case "notice": { boolean q = a.getString(0).equals("ask"); main.postDelayed(() -> re.ok(Notice.show(this, q)), 1500); break; } // 일을 마치고 말로가 앞으로 나오는 틈을 기다린다
@@ -226,9 +266,9 @@ final class Core {
             case "state": { String s = a.getString(0); working = !s.equals("idle"); buttons(); WorkService.state(this, s); re.ok(null); break; }
             case "reader.hush": reader.hush(); re.ok(null); break;
             case "reader.quiet": reader.quiet(a.optLong(0), re); break;
-            case "reader.hold": if (visible && !brain.hasFocus()) brain.requestFocus(); re.ok(visible); break;
+            case "reader.hold": hold(android.os.SystemClock.uptimeMillis() + 2000, re); break;
             case "reader.land": land(a.getString(0), android.os.SystemClock.uptimeMillis() + 1600, re); break;
-            case "panel": if (!visible) { Hands.panel(this, a.getJSONObject(0)); buttons(); } re.ok(!visible); break;
+            case "panel": if (!visible) { if (peek != null) peek.panel(a.getJSONObject(0)); else Hands.panel(this, a.getJSONObject(0)); buttons(); } re.ok(!visible); break;
             case "tts.speak": voice.speak(a.getString(0), (float) a.optDouble(1, 1), (float) a.optDouble(2, 1), a.optString(3, ""), re); break;
             case "tts.voices": voice.voices(re); break;
             case "tts.stop": voice.stop(); re.ok(null); break;
@@ -264,6 +304,17 @@ final class Core {
         ask(() -> { if (has(Manifest.permission.READ_CALENDAR) && has(Manifest.permission.WRITE_CALENDAR)) bg(pool, re, j); else re.fail("달력을 볼 수 있는 권한이 없습니다."); }, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR);
     }
 
+    private void peek(String name, JSONArray a, Reply re) throws Exception {
+        switch (name) {
+            case "ready": re.ok(Asst.ready(this)); return;
+            case "openSettings": re.ok(Asst.settings(this)); return;
+            case "allow": Asst.allow(this, re); return;
+            case "front": listenWhenReady = false; bringFront(); re.ok(null); return;
+            case "hide": if (peek != null) peek.hide(); re.ok(null); return;
+        }
+        if (peek == null) re.fail("말로가 다른 앱 위에 떠 있지 않습니다."); else peek.call(name, a, re);
+    }
+
     private void phone(String name, JSONArray a, Reply re) throws Exception {
         if (name.equals("ready")) { re.ok(Hands.self != null); return; }
         if (name.equals("openSettings")) { start(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); re.ok(null); return; }
@@ -283,11 +334,16 @@ final class Core {
             case "type" -> h.type(a.getInt(0), a.getString(1), a.optBoolean(2));
             case "scroll" -> h.scroll(a.getString(0), a.isNull(1) ? -1 : a.getInt(1));
             case "back" -> h.back();
+            case "leave" -> { over = true; Object r = h.leave(); if (r == Boolean.FALSE) over = false; yield r; } // 말로를 열고 다른 앱의 버튼을 물으셨으면 그 앱으로 돌아가고, 찾은 뒤에도 거기에 그대로 둔다
+            case "aim" -> h.aim(a.getInt(0), a.optString(1), a.optBoolean(2));
+            case "mark" -> h.mark(a.getInt(0));
+            case "focused" -> h.focused(eyes);
             default -> throw new Exception("없는 기능");
         });
     }
 
-    void start(Intent i) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); (activity != null ? activity : Hands.self != null ? Hands.self : app).startActivity(i); }
+    /** 측면 버튼으로 불린 창에서 다른 화면을 열었으면, 그 화면을 바로 쓰시게 창은 닫는다 */
+    void start(Intent i) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); Peek p = peek; (p != null ? app : activity != null ? activity : Hands.self != null ? Hands.self : app).startActivity(i); if (p != null) { p.leaving = true; p.hide(); } }
     private void openOutside(String url) {
         Uri u = Uri.parse(url);
         if (!"https".equals(u.getScheme()) && !"localhost".equals(u.getHost())) throw new IllegalArgumentException("안전하지 않은 주소");
