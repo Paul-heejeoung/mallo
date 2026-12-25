@@ -71,6 +71,7 @@ const jobs = {
   },
   '카드 링크 안의 버튼과 그림 버튼의 이름': async (d) => {
     let s = await d.web.open(U('card.html')); shows(s, /^링크 국산콩 두부 300g 2,980원/, '버튼 담기'); s = await d.web.tap(s.items.filter((e) => e.label === '담기')[1].id); shows(s, '글 부침 두부를 담았습니다');
+    assert.deepEqual(list(s).slice(list(s).indexOf('제목 찾은 글') + 1), ['링크 두부 고르는 법', '링크 새 창 열림']); // 그림 링크는 같은 곳으로 가는 이름 있는 링크가 있으면 읽지 않는다
     s = await d.web.open(U('imgbtn.html')); hides(s, /btn_order/); assert.equal(s.items.filter((e) => e.label === '결제하기' && e.tap).length, 3); shows(s, '링크 주문하기'); assert.ok(s.items.filter((e) => e.tap && !e.label).length >= 4);
   },
   '전화 링크에는 번호가 붙고, 여기서 못 여는 링크는 까닭을 말한다': async (d) => {
@@ -93,6 +94,16 @@ const jobs = {
     r = await play(d, '자리 있어?', [open, tap('자리 조회')]); assert.deepEqual(r.asked, []); assert.match(r.out[1], /확인창 "로그인 시간이 곧 끝납니다/); assert.match(r.out[1], /자리 3개 남음/);
     r = await play(d, '바로 신청해 줘', [open, tap('바로 신청하기')]); assert.equal(r.asked.length, 1); assert.equal(went('quick'), 1); assert.match(r.out[1], /또 누르지 말고[\s\S]*신청 내역으로 이동하시겠습니까\?" \(취소로 답함\)/); // 됐다는 말 없이 묻기만 해도, 이미 보낸 뒤면 다시 누르지 않는다
     r = await play(d, '방문 예약해 줘', [open, tap('방문 예약하기'), async () => { await new Promise((k) => setTimeout(k, 1200)); return ['web_look', {}]; }]); assert.match(r.asked[1], /'수요일 오전 9시로 예약하시겠습니까\?' 확인을/); assert.equal(went('late'), 1); assert.match(r.out.join('\n'), /예약번호 C4096/); // 한참 뒤에 묻는 창
+  },
+  '표 태그 없이 세운 요일별 칸과 글이 긴 표에도, 어느 날의 것인지 머리글이 붙는다': async (d) => {
+    const s = await d.web.open(U('week.html')), l = list(s), at = l.indexOf('글 19시');
+    assert.deepEqual(l.slice(at, at + 12), ['글 19시', '글 05 분 <12.24.(목)>', '링크 복권 추첨 <12.24.(목)>', '글 40 분 <12.24.(목)>', '링크 저녁 뉴스 <12.24.(목)>', '글 05 분 <12.25.(금)오늘>', '링크 가족 이야기 <12.25.(금)오늘>', '글 40 분 <12.25.(금)오늘>', '링크 저녁 뉴스 <12.25.(금)오늘>', '글 55 분 <12.26.(토)>', '링크 저녁 뉴스 <12.26.(토)>', '글 20시']);
+    shows(s, '글 오전 <월요일>', '글 쉼 <화요일>', '링크 두부 1호', '글 1,000원', /^글 사건 파일 재미있는 .* <목요일>$/, /^글 우리 동네 재미있는 .* <금요일>$/); assert.ok(!l.some((x) => /두부.*</.test(x))); // 상품 위의 정렬 버튼은 머리글이 아니다
+  },
+  '표 태그 대신 역할만 적은 표와 달력도 한 줄로 읽고, 누르는 날에는 요일이 붙는다': async (d) => {
+    let s = await d.web.open(U('week.html')); const l = list(s), at = l.indexOf('제목 AI 답');
+    assert.deepEqual(l.slice(at + 1, at + 9), ['글 출발 | 도착 | 열차 종류 | 요금', '글 05:03 | 06:02 | KTX-산천 | 21,600원', '글 05:13 | 06:12 | KTX | 빈칸', '제목 12월', '글 금 | 토 | 일', '버튼 25 <금>', '버튼 26 <토>', '버튼 27 <일> (못 누름)']);
+    s = await d.web.tap(find(s, '26', '버튼')); shows(s, '글 26일 고름');
   },
   '같은 이름의 버튼이 여럿이면 그 줄의 글을 붙여 여쭌다': async (d) => {
     const r = await play(d, '아침 기차 예매해 줘', [['web_open', { url: U('same.html') }], (x) => ['web_tap', { id: x.s.items.filter((e) => e.label === '예매')[1].id, about: '서울에서 부산 가는 기차를 예매해요' }], ['web_open', { url: U('merged.html') }], (x) => ['web_tap', { id: x.s.items.filter((e) => e.label === '예약')[1].id, about: '진료를 예약해요' }]]);

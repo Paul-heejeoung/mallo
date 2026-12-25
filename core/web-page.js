@@ -59,8 +59,18 @@ const page = function () {
     if (i.length || [d, ...d.querySelectorAll('*')].some((x) => css(x).backgroundImage !== 'none' || !/^(none|normal|"\s*")$/.test(css(x, '::before').content))) return '그림'; // 뜻이 있는 표시인데 읽을 수 없다. 빈칸이라고 하면 틀린 말이 된다
     const p = d.querySelector(PRESS); return p ? roleOf(p) ?? '' : '빈칸';
   };
+  const TABLE = 'table,[role=table],[role=grid],[role=treegrid]', ROW = 'tr,[role=row]', CELL = '[role=cell],[role=gridcell],[role=columnheader],[role=rowheader]';
+  /** 표 태그 없이 역할만 적은 표(검색 맨 위의 AI 답, 달력) */
+  const loose = (t) => {
+    const rows = new Map(), head = []; let body = false, wide = 0;
+    for (const r of t.querySelectorAll('[role=row]')) {
+      if (r.tagName === 'TR' || r.closest(TABLE) !== t) continue; const l = [...r.querySelectorAll(CELL)].filter((d) => d.closest(ROW) === r && css(d).display !== 'none').map((d, at) => ({ d, at }));
+      if (!body && l.length && l.every((x) => x.d.getAttribute('role') === 'columnheader')) l.forEach((x, i) => { const s = clean(x.d.innerText); if (s) (head[i] ??= []).push(s); }); else body = true; rows.set(r, l); wide = Math.max(wide, l.length);
+    }
+    return wide > 1 && rows.size > 1 ? { rows, col: (i) => (head[i] ?? []).join(' ') } : null;
+  };
   const grid = (t) => {
-    if (/^(none|presentation)$/.test(t.getAttribute('role') ?? '') || t.rows.length < 2 || t.querySelector('table')) return null;
+    if (t.tagName !== 'TABLE') return loose(t); if (/^(none|presentation)$/.test(t.getAttribute('role') ?? '') || t.rows.length < 2 || t.querySelector('table')) return null;
     const th = !!t.querySelector('th'), rows = new Map(), hold = [], head = []; let body = false, wide = 0;
     for (const r of t.rows) {
       const l = [], own = [...r.cells].filter((d) => css(d).display !== 'none'); let c = 0; const fill = () => { for (; hold[c]?.n > 0; c++) { hold[c].n--; l[c] = hold[c].x; } };
@@ -73,19 +83,38 @@ const page = function () {
 
   M.look = (from) => {
     const top = from === 'here' ? 0 : -1e9, items = [], tables = new Map(), seen = new Set(), empty = new Set(); M.els = []; M.last = null; let id = 0, chars = 0, more = false, text = null, mute = 0, glue = 0, col = '';
-    const push = (it, e) => { items.push({ id: ++id, ...it, ...(col && it.tap ? { col } : {}) }); M.els[id] = e; chars += it.label.length + 8; };
+    const push = (it, e) => { items.push({ id: ++id, ...it, ...(col ? { col } : {}) }); M.els[id] = e; chars += it.label.length + 8 + (col ? col.length + 6 : 0); };
     // 체크박스 옆의 이름표처럼 방금 낸 칸의 이름과 같은 글만 버린다. 표나 목록의 같은 값은 버리면 자리가 밀린다
     const flush = () => { if (!text) return; const s = clean(text.s), was = items.at(-1); if (s && !(was?.tap && was.label === s && /체크|라디오|스위치|입력칸|선택 상자/.test(was.role))) for (let r = s; r;) { const k = r.length > 500 ? r.lastIndexOf(' ', 500) : -1, m = k > 300 ? k : 500; push({ role: text.h ? '제목' : '글', label: r.slice(0, m) }, text.e); r = r.slice(m).trim(); } text = null; }; // 긴 문단은 끊어 버리지 않고 나눠 낸다
     const add = (s, e) => { if (mute) return; text ??= { s: '', e, h: !!e.closest('h1,h2,h3,h4,[role=heading]') }; text.s += ` ${s}`; };
     const row = (n) => {
-      const g = tables.get(n.closest('table')), l = g?.rows.get(n); if (!l || n.querySelector(FIELD)) return false;
-      const line = l.map((x) => (x.t ??= cell(x.d))).join(' | '); if (line.length > 400) { for (const x of l) if (x.t === '빈칸' && g.col(x.at)) empty.add(x.d); return false; } // 글이 긴 칸은 따로따로 읽는다
+      const g = tables.get(n.closest(TABLE)), l = g?.rows.get(n); if (!l || n.querySelector(FIELD)) return false;
+      const line = l.map((x) => (x.t ??= cell(x.d))).join(' | '); if (line.length > 400) { for (const x of l) { names.set(x.d, g.col(x.at)); if (x.t === '빈칸' && g.col(x.at)) empty.add(x.d); } return false; } // 글이 긴 칸은 따로따로 읽는다
       if (box(n).bottom <= top) return true; flush();
-      const own = [...new Set(l)].filter((x) => x.d.parentElement === n), hit = own.filter((x) => x.d.querySelector(PRESS) || roleOf(x.d)), me = n.hasAttribute('onclick') || n.getAttribute('role') === 'button' || n.getAttribute('tabindex') === '0' || !all && hand(n) && !hand(n.parentElement);
+      const own = [...new Set(l)].filter((x) => x.d.closest(ROW) === n), hit = own.filter((x) => x.d.querySelector(PRESS) || roleOf(x.d)), me = n.hasAttribute('onclick') || n.getAttribute('role') === 'button' || n.getAttribute('tabindex') === '0' || !all && hand(n) && !hand(n.parentElement);
       if (me || !hit.length || own.some((x) => !hit.includes(x) && x.t !== '빈칸')) push(me ? { role: '버튼', label: line, tap: true } : { role: '글', label: line }, n); // 날마다 누르는 달력처럼 모두 누르는 칸이면 줄 글은 겹친다
       mute++; for (const x of hit) { col = g.col(x.at); walk(x.d); } mute--; col = ''; return true;
     };
+    // 표 태그 없이 나란히 세운 칸(요일별 편성표, 진료 시간표): 칸 위에 적힌 머리글을 붙여 읽는다. 그냥 이어 읽으면 어제 것을 오늘 것이라고 하게 된다
+    const names = new Map(), lanes = new Map(), DAY = /(^|\()[월화수목금토일](요일)?(\)|$)|\d{1,2}\s?[./월]\s?\d{1,2}/, SIDE = /^(시간|시각|구분|교시|요일|날짜|과목|진료\S{0,3})$/;
+    const heads = (n, r) => {
+      let top = box(n).top; for (let a = up(n); a; a = up(a)) if (/auto|scroll|hidden/.test(css(a).overflowY)) top = Math.max(top, box(a).top); // 안쪽에서 넘기는 상자면 머리글은 그 상자 위에 있다
+      for (let a = n.parentElement, i = 0; a && a !== document.documentElement && i < 7; a = a.parentElement, i++) {
+        const l = [...a.querySelectorAll('a,button,li,dt,div,span,strong,em,b,p,th,td')].filter((e) => { if (e.textContent.length > 60 || !(n.compareDocumentPosition(e) & 2) || e.contains(n)) return false; const b = box(e); return b.width > 1 && b.bottom <= top + 8 && b.bottom > top - 160; }).map((e) => ({ b: box(e), t: clean(e.innerText) })).filter((x) => x.t && x.t.length <= 20);
+        const hit = r.map((c) => l.filter((x) => Math.abs(x.b.left + x.b.right - c.left - c.right) < c.width * 0.4 && x.b.width <= c.width + 8).sort((x, y) => y.b.bottom - x.b.bottom || y.b.width - x.b.width)[0]), h = hit.slice(hit[0] ? 0 : 1), y = h.map((x) => x?.b.top);
+        if (h.length < 2 || !h.every(Boolean) || Math.max(...y) - Math.min(...y) > 8 || new Set(h.map((x) => x.t)).size < h.length) continue;
+        if (!hit[0] ? clean(n.children[0].innerText).length <= 12 : SIDE.test(hit[0].t) || h.filter((x) => DAY.test(x.t)).length >= h.length / 2) return r.map((c, j) => ({ l: c.left, r: c.right, t: j || SIDE.test(hit[0]?.t) || DAY.test(hit[0]?.t) ? hit[j]?.t ?? '' : '' })); // 맨 앞의 시각 칸 위에 우연히 놓인 버튼은 머리글이 아니다
+      }
+      return null;
+    };
+    const lane = (n) => {
+      const p = n.parentElement, m = n.children.length; if (!p || p.children.length < 3 || m < 3 || m > 40 || (lanes.get(p) ?? 0) === 2) return;
+      const k = [...n.children].filter(big), r = k.map(box); if (k.length < 3 || k.length > 12 || r.some((x, i) => i && (x.left < r[i - 1].right - 4 || Math.abs(x.top - r[0].top) > 6))) return;
+      let h = lanes.get(p); if (!h?.length) { h = heads(n, r); lanes.set(p, h ?? (lanes.get(p) ?? 0) + 1); } if (h) k.forEach((x, i) => { const c = (r[i].left + r[i].right) / 2; names.set(x, h.find((y) => c > y.l && c < y.r)?.t ?? ''); }); // 첫 줄이 머리글일 때도 있어 두 줄까지 찾아본다
+    };
     // 옆에 숨겨 둔 전체 메뉴, 접어 둔 메뉴는 펼치기 전에는 읽지 않는다. 읽으면 본문이 밀려난다. 옆으로 넘기는 칸(저녁 편성표)은 링크만 있는 것이 아니라서 읽는다
+    // 검색 결과마다 붙은 그림 링크는 이름이 '새 창 열림'뿐이고, 같은 곳으로 가는 이름 있는 링크가 옆에 있다. 자리만 차지하니 하나만 읽는다
+    const NEW = /\s*[([]?\s*새\s?(창|탭)(에서|으로)?\s?(열림|열기|열립니다)?\s*[)\]]?$/, named = () => (M.named ??= new Set([...document.querySelectorAll('a[href]')].filter((a) => (clean(a.textContent) || clean(a.getAttribute('aria-label'))).replace(NEW, '') && vis(a)).map((a) => a.href))); M.named = null;
     const menu = (n, fix) => { const l = [...n.querySelectorAll('a[href],button')]; return l.length > (fix ? 2 : 8) && (fix || l.reduce((k, x) => k + clean(x.textContent).length, 0) > clean(n.textContent).length * 0.8); };
     const walk = (n) => {
       if (more || seen.has(n)) return;
@@ -104,8 +133,9 @@ const page = function () {
         const r = box(n), fix = c.position === 'fixed', far = (fix || c.position === 'absolute') && r.width > 1 && (r.right <= 0 || r.left >= innerWidth || fix && (r.bottom <= 0 || r.top >= innerHeight)), shut = (r.height < 2 || r.width < 2) && /hidden|clip/.test(c.overflow);
         if ((far || shut) && menu(n, fix)) return;
       }
+      if (names.has(n)) { flush(); const was = col; col = names.get(n); names.delete(n); walk(n); flush(); col = was; return; }
       seen.add(n); if (empty.has(n)) { flush(); push({ role: '글', label: '빈칸' }, n); return; }
-      if (n.tagName === 'TABLE') tables.set(n, grid(n)); else if (n.tagName === 'TR' && row(n)) return;
+      if (n.matches(TABLE)) tables.set(n, grid(n)); else if (n.matches(ROW) && row(n)) return;
       const role = roleOf(n);
       if (role && !(role === '버튼' && !/^(BUTTON|INPUT|SUMMARY)$/.test(n.tagName) && (n.querySelector(PRESS) || clean(n.innerText).length > 160))) { // 버튼처럼 만든 큰 상자는 안의 것을 하나씩 읽는다
         if (box(n).bottom <= top) return;
@@ -119,7 +149,7 @@ const page = function () {
         const ex = n.getAttribute('aria-expanded'); if (ex) it.open = ex === 'true'; else if (n.tagName === 'SUMMARY') it.open = !!n.parentElement?.open;
         if (off(n)) it.disabled = true;
         if (n.tagName === 'A') { if (/^tel:/i.test(n.protocol)) { const no = dial(n); if (no && !it.label.replace(/\D/g, '').includes(no.replace(/\D/g, ''))) it.label = `${it.label} ${no}`.trim(); } else if (/^https?:$/.test(n.protocol) && !n.hasAttribute('onclick') && n.href.split('#')[0] !== location.href.split('#')[0]) it.go = true; }
-        push(it, n);
+        const t = role === '링크' ? it.label.replace(NEW, '') : it.label; if (t) it.label = t; if (t || !it.go || !named().has(n.href)) push(it, n);
         if (/^(링크|체크|라디오)$/.test(role) && !/^INPUT$/.test(n.tagName)) { mute++; for (const x of n.querySelectorAll('a[href],button,input[type=button],input[type=submit],[role=button]')) if (x !== ctl) walk(x); mute--; } // 카드 링크 안의 담기 버튼, 동의 이름표 안의 전문 보기
         return;
       }
@@ -135,7 +165,7 @@ const page = function () {
         if (d?.body) { walk(d.body); flush(); } else if (r.width > 120 && r.height > 60 && r.bottom > top && !/doubleclick|syndication|adservice|adnxs|criteo|taboola|dable|mobon|^ads?\d*\./i.test(host) && !/^(광고|advertisement)/i.test(t)) push({ role: '못 읽는 창', label: t || (/postcode/.test(n.src) ? '우편번호 찾기' : /captcha|turnstile|challenges/i.test(n.src) ? '사람인지 확인하는 창' : /youtube/.test(host) ? '유튜브 영상' : '다른 회사의 화면') }, n);
         return;
       }
-      const put = n.tagName === 'SLOT' ? n.assignedNodes({ flatten: true }) : []; for (const x of put.length ? put : (n.shadowRoot ?? n).childNodes) walk(x);
+      lane(n); const put = n.tagName === 'SLOT' ? n.assignedNodes({ flatten: true }) : []; for (const x of put.length ? put : (n.shadowRoot ?? n).childNodes) walk(x);
       if (one) glue--; if (pair && text) text.dt = true; else if (cut) flush();
     };
     // 위에 뜬 창부터 읽는다. 역할 표시가 없으면 화면 가운데에 떠 있는 고정 상자나, 어두운 막 위의 상자를 찾는다
@@ -158,10 +188,10 @@ const page = function () {
   M.row = (i) => {
     const e = M.els[i], me = M.items.find((x) => x.id === i); if (!e?.isConnected || !me) return ''; const twins = M.items.filter((x) => x !== me && x.tap && x.label === me.label && x.role === me.role).map((x) => M.els[x.id]).filter(Boolean); if (!twins.length) return '';
     const bare = (t) => clean(t.replace(/\s+/g, ' ').replace(me.label, '')), cut = (l) => { let s = ''; for (const x of l) { if (s && s.length + x.length > 110) break; s += `${s ? ', ' : ''}${x}`; } return s.slice(0, 110); };
-    const d = e.closest('td,th'), tr = d?.parentElement, g = tr && grid(tr.closest('table')), l = g?.rows.get(tr);
+    const d = e.closest(`td,th,${CELL}`), tr = d?.closest(ROW), g = tr && grid(tr.closest(TABLE) ?? tr), l = g?.rows.get(tr);
     if (l) { const c = l.find((x) => x.d === d), own = bare(d.innerText); return cut([...[...new Set(l)].filter((x) => x.d !== d && !x.d.querySelector(PRESS) && !roleOf(x.d)).map((x) => cell(x.d)).filter((s) => !/^(빈칸|그림)$/.test(s)), ...(c && g.col(c.at) ? [`${g.col(c.at)} 칸`] : []), ...(own ? [own] : [])]); }
     const say = (p) => p.innerText.split('\n').map(clean).filter((x) => x && x !== me.label).map((x) => (x.endsWith(me.label) ? clean(x.slice(0, -me.label.length)) : x)); let p = e; while (p.parentElement && p !== document.body && !twins.some((t) => p.parentElement.contains(t))) p = p.parentElement;
-    if (p !== e && say(p).length) return cut(say(p)); // 이 버튼만 든 상자의 글
+    if (p !== e && say(p).length) return cut([...(me.col ? [`${me.col} 칸`] : []), ...say(p)]); // 이 버튼만 든 상자의 글
     while (p.parentElement && p !== document.body && !say(p).length) p = p.parentElement; const near = [e, ...twins].filter((t) => p.contains(t)).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1)); return p === document.body ? '' : cut([...say(p).slice(0, 3), `${near.indexOf(e) + 1}번째`]);
   };
 
@@ -242,6 +272,7 @@ const why = (r) => { const [k, ...x] = String(r ?? 'gone').split(':'), v = x.joi
 export function easy(url) {
   let u; try { u = new URL(url); } catch { return url; }
   if (!/(^|\.)map\.naver\.com$/.test(u.hostname)) return url;
+  const train = /^\/p\/train\/?$/.test(u.pathname) && u.searchParams.get('trainPath'); if (/^end-train\//.test(train || '')) return `https://pt.map.naver.com/${train}`; // 기차 조회의 더보기
   const id = u.pathname.match(/\/(?:place|restaurant|hospital)\/(\d{5,})/)?.[1] ?? ['pinId', 'placeId', 'id'].map((k) => u.searchParams.get(k)).find((x) => /^\d{5,}$/.test(x ?? '')); if (id) return `https://m.place.naver.com/place/${id}/home`;
   const q = u.pathname.match(/\/search\/([^/]+)/)?.[1] ?? (/^\/search\/?$/.test(u.pathname) && u.hostname === 'm.map.naver.com' ? null : u.searchParams.get('query')); return q ? `https://m.map.naver.com/search?query=${encodeURIComponent(decodeURIComponent(q))}` : url;
 }

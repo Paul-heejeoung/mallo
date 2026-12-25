@@ -8,11 +8,11 @@ const said = (l, items = [btn(1, '예약하기')], more = {}) => page([...l.map(
 
 /** 정해 둔 도구를 차례로 부른다. answer: 여쭘에 하시는 대답 */
 async function play(web, plan, { answer = true, ...platform } = {}) {
-  const asked = [], handed = [], out = [], got = new Set(), again = []; let n = 0;
+  const asked = [], handed = [], out = [], notes = [], got = new Set(), again = []; let n = 0;
   const w = { open: async () => page([btn(1, '예약하기'), btn(2, '조회')]), look: async () => page([txt(1, '다시 읽은 화면')]), again: async (yes, id) => { again.push([[...yes], id]); return web.then?.(yes) ?? page([txt(1, '됐습니다')]); }, ...web };
   const ai = { chat: async (msgs) => { for (const m of msgs) if (m.role === 'tool' && !got.has(m.tool_call_id)) { got.add(m.tool_call_id); out.push(m.content); } const [name, a] = plan[n++] ?? ['finish', { summary: '끝.', private: false }]; return { tool_calls: [{ id: `c${n}`, function: { name, arguments: JSON.stringify(a ?? {}) } }] }; } };
-  const agent = new Agent({ ai, platform: { web: w, ...platform }, ui: { progress() {}, ask: async (q) => { asked.push(q); return '네'; }, confirm: async (q) => { asked.push(q); return typeof answer === 'function' ? answer(q) : answer; }, handoff: async (t, at) => { handed.push([t, at]); } } });
-  const end = await agent.run('해 줘'); return { asked, handed, out, again, end, done: agent.done };
+  const agent = new Agent({ ai, platform: { web: w, ...platform }, ui: { progress: (t) => notes.push(t), ask: async (q) => { asked.push(q); return '네'; }, confirm: async (q) => { asked.push(q); return typeof answer === 'function' ? answer(q) : answer; }, handoff: async (t, at) => { handed.push([t, at]); } } });
+  const end = await agent.run('해 줘'); return { asked, handed, out, notes, again, end, done: agent.done };
 }
 const OPEN = ['web_open', { url: 'https://a.kr' }], TAP = ['web_tap', { id: 1, about: '내일 10시 진료를 예약해요' }], LOOK = ['web_tap', { id: 2 }];
 
@@ -75,12 +75,15 @@ test("앞부분만 보고 '없어요', '다섯 편이에요'라고 하면 한 �
 
 test('지침: 기기에서 되는 것만 권하고, 찾는 법과 시각장애인용 제도를 알린다', () => {
   const at = new Date(2026, 11, 26, 10).getTime(), web = {}, mac = systemPrompt({ web }, at), phone = systemPrompt({ web, eyes: {}, kind: 'android' }, at), lite = systemPrompt({ lite: {}, camera: {} }, at);
-  for (const t of [mac, phone]) { assert.match(t, /서울역 대전역 기차 시간표처럼 역 이름으로/); assert.match(t, /시각장애인이 쓰는 곳이 따로 있는지 먼저/); assert.match(t, /제가 골랐어요라고 밝힌다/); }
+  for (const t of [mac, phone]) { assert.match(t, /서울역 대전역 기차 시간표처럼 역 이름으로/); assert.match(t, /시각장애인이 쓰는 곳이 따로 있는지 먼저/); assert.match(t, /장애인 콜택시라고 하셔도 검색말에 시각장애인을 넣어/); assert.match(t, /때를 말씀하셨으면 출발 시각도 고른/); assert.match(t, /제가 골랐어요라고 밝힌다/); }
   assert.match(mac, /종이는 여기서 읽지 못한다[^\n]*휴대폰 말로에서 종이 읽어 줘라고/); assert.ok(!/종이는/.test(phone)); assert.match(lite, /종이 읽어 줘라고 하면 사진을 찍어/); assert.ok(!/기차 조회 칸|알림창/.test(lite)); assert.match(mac, /web_look을 또 부르지 않는다/);
   const names = (p) => toolsFor(p).map((x) => x.function.name); assert.ok(names({ web }).includes('web_look')); assert.ok(!names({ lite: {} }).includes('web_look'));
   const f = toolsFor({ web }).find((x) => x.function.name === 'finish'); assert.ok(!/다섯 편/.test(JSON.stringify(f))); // 좋은 예가 개수를 말하게 부추기지 않는다
+  assert.match(f.function.parameters.properties.summary.description, /여럿이면 셋까지만/); assert.match(toolsFor({ web }).find((x) => x.function.name === 'web_search').function.parameters.properties.query.description, /서울 시각장애인 콜택시/);
 });
+test('하고 있는 일을 알리는 말도 쉬운 말로 바뀐다', async () => { const r = await play({}, [['web_open', { url: 'https://a.kr', note: '공식 누리집에서 번호를 보고 있어요' }]]); assert.deepEqual(r.notes, ['공식 홈페이지에서 번호를 보고 있어요']); });
 test('네이버 지도는 글로 읽을 수 있는 주소로 바꿔 연다', () => {
   assert.equal(easy('https://map.naver.com/p/entry/place/38291391?c=15.00,0,0,0,dh'), 'https://m.place.naver.com/place/38291391/home'); assert.equal(easy('https://map.naver.com/p/search/수원역 약국'), `https://m.map.naver.com/search?query=${encodeURIComponent('수원역 약국')}`);
-  for (const u of ['https://m.place.naver.com/place/38291391/home', 'https://search.naver.com/search.naver?query=a', '주소 아님']) assert.equal(easy(u), u);
+  assert.equal(easy(`https://map.naver.com/p/train/?trainPath=${encodeURIComponent('end-train/bridges/schedule-board/pc/home?dsId=3300128&asId=3300065&gDt=2026-12-26T07%3A00%3A00&lang=ko')}&c=15.00,0,0,0,dh`), 'https://pt.map.naver.com/end-train/bridges/schedule-board/pc/home?dsId=3300128&asId=3300065&gDt=2026-12-26T07%3A00%3A00&lang=ko'); // 기차 조회의 더보기
+  for (const u of ['https://pt.map.naver.com/end-train/bridges/schedule-board/pc/home?dsId=1', 'https://map.naver.com/p/train/?trainPath=//evil.example/x', 'https://m.place.naver.com/place/38291391/home', 'https://search.naver.com/search.naver?query=a', '주소 아님']) assert.equal(easy(u), u);
 });
