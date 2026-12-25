@@ -22,6 +22,7 @@ public class Main extends Activity {
         String show = getIntent().getStringExtra("show");
         if ("home".equals(show) || "pass".equals(show)) { setTitle(show.equals("home") ? "우리집" : "본인확인"); setContentView(new Drawn(this, show.equals("pass"))); return; }
         if ("web".equals(show)) { android.webkit.WebView w = new android.webkit.WebView(this); w.loadDataWithBaseURL("https://shop.example/", SHOP, "text/html", "utf-8", null); setContentView(w); return; }
+        if ("shop".equals(show)) { shop(r); return; }
         if ("ask".equals(show)) { // 글 위에 뜬 대화 상자
             TextView n = new TextView(this); n.setText("뒤에 있는 글"); r.addView(n); Button z = new Button(this); z.setText("뒤에 있는 버튼"); r.addView(z);
             new android.app.AlertDialog.Builder(this).setTitle("사진 권한").setMessage("사진에 접근하도록 허용할까요?").setPositiveButton("허용", (d, i) -> { }).setNegativeButton("거부", (d, i) -> { }).show(); return;
@@ -41,6 +42,19 @@ public class Main extends Activity {
         list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); r.addView(list);
         ok = new Button(this); ok.setText("확인"); ok.setEnabled(false); r.addView(ok); draw();
         ok.setOnClickListener(v -> { Log.i("fakechat", "SENT " + sel + " = " + text); r.removeAllViews(); for (String l : new String[]{sel, text}) { TextView w = new TextView(this); w.setText(l); r.addView(w); } EditText m = new EditText(this); m.setHint("메시지 입력"); r.addView(m); });
+    }
+    /** 이름표 없는 버튼 둘(하나는 속 이름으로 짐작되고, 하나는 그림에 글자가 있다), 이름이 같은 버튼 둘, 금액이 적힌 결제 버튼. at 을 주면 톡백의 초점을 그 차례의 버튼에 둔다 */
+    private void shop(LinearLayout r) {
+        LinearLayout top = new LinearLayout(this); r.addView(top, -1, 200);
+        ImageButton a = new ImageButton(this); a.setId(R.id.btn_cart); a.setImageResource(android.R.drawable.ic_menu_add); top.addView(a, 200, -1);
+        android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(420, 160, android.graphics.Bitmap.Config.ARGB_8888); pic.eraseColor(-1);
+        android.graphics.Paint ink = new android.graphics.Paint(); ink.setColor(0xff000000); ink.setTextSize(84); new android.graphics.Canvas(pic).drawText("쿠폰 받기", 30, 108, ink);
+        ImageButton c = new ImageButton(this); c.setId(R.id.iv_0147); c.setImageBitmap(pic); top.addView(c, 520, -1);
+        for (String g : new String[]{"두부 한 모", "우유 1리터"}) { LinearLayout row = new LinearLayout(this); TextView n = new TextView(this); n.setText(g); n.setTextSize(20); row.addView(n, 600, 200); Button b = new Button(this); b.setText("담기"); b.setOnClickListener(v -> Log.i("fakechat", "PUT " + g)); row.addView(b); r.addView(row); }
+        for (String t : new String[]{"총 결제 금액", "13,900원"}) { TextView n = new TextView(this); n.setText(t); n.setTextSize(20); r.addView(n); }
+        Button pay = new Button(this); pay.setText("결제하기"); pay.setOnClickListener(v -> Log.i("fakechat", "PAY")); r.addView(pay, -1, -2);
+        int at = getIntent().getIntExtra("at", -1); java.util.ArrayList<android.view.View> all = new java.util.ArrayList<>(); r.findViewsWithText(all, "담기", android.view.View.FIND_VIEWS_WITH_TEXT); android.view.View[] l = {a, c, all.get(0), all.get(1), pay};
+        if (at >= 0 && at < l.length) r.postDelayed(() -> l[at].performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null), 1300);
     }
     private void draw() {
         list.removeAllViews();
