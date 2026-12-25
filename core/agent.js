@@ -4,6 +4,7 @@ import { checkTap, checkType, checkKey, checkSubmit, checkService } from './guar
 import { josa } from './text.js';
 import { SECRET_APP } from './photo.js';
 import { safe, same } from './recipes.js';
+import { Own } from './own.js';
 
 const MAX_STEPS = 40, KEEP = 900000; // 멈춘 일은 15분까지 이어 할 수 있다
 const ABOUT = '예매, 주문, 보내기, 삭제처럼 되돌리기 어려운 버튼일 때만: 누르면 무엇이 되는지 화면에서 확인한 내용 한 문장. 예: 내일 아침 7시 10분 부산행 기차 한 장을 예매해요';
@@ -115,11 +116,11 @@ ${platform.phone && platform.pc ? `- 먼저 pc_look으로 사용자가 쓰던 �
 
 export class Agent {
   /** @param {{ai, platform, services, ui:{progress,ask,confirm,handoff}, now?:()=>number, about?:string}} o */
-  constructor(o) { Object.assign(this, { now: Date.now }, o); this.vault = new Vault(); this.history = []; this.cancelled = false; this.extra = []; }
+  constructor(o) { Object.assign(this, { now: Date.now }, o); this.vault = new Vault(); this.history = []; this.cancelled = false; this.extra = []; this.own = new Own(this.platform?.store); }
   /** 멈추라고 하시면 AI의 답이나 화면을 기다리지 않고 바로 놓는다 */
   cancel() { this.cancelled = true; this.drop?.(new Cancelled()); }
   #or(p) { p.catch(() => { /* 놓은 뒤에 온 실패 */ }); return Promise.race([p, this.dropped]); }
-  addInstruction(t) { this.extra.push(this.vault.redact(t)); }
+  addInstruction(t) { this.extra.push(this.vault.redact(t)); this.own.said(t); }
   /** 화면을 다루는 도구의 이름. 컴퓨터와 휴대폰은 하는 일이 같고 이름만 다르다 */
   get dev() { return this.platform.pc ? 'pc' : 'phone'; }
 
@@ -131,7 +132,7 @@ export class Agent {
   /** @returns {Promise<{summary, details, private}>} */
   async run(request, { resume = false, path = null, here = false } = {}) {
     const held = resume ? this.held : null; this.paused = null;
-    this.cancelled = false; this.dropped = new Promise((_, j) => { this.drop = j; }); this.dropped.catch(() => {}); this.extra = []; this.screens = {}; this.pics = []; this.okPics = new Set(); this.done = held?.done ?? []; this.path = held ? null : []; this.sealed = false; this.mid = null;
+    this.cancelled = false; this.dropped = new Promise((_, j) => { this.drop = j; }); this.dropped.catch(() => {}); this.extra = []; this.screens = {}; this.pics = []; this.okPics = new Set(); this.done = held?.done ?? []; this.path = held ? null : []; this.sealed = false; this.mid = null; await this.own.start(!!held || !!path || here);
     const tools = toolsFor(this.platform, this.services);
     const msgs = held ? [...held.msgs, { role: 'user', content: this.vault.redact(`[이어서] ${request} (방금 멈춘 일을 이어서 해 달라는 말이다. 그사이 화면이 바뀌었을 수 있으니 화면부터 다시 읽고, 이미 한 일은 되풀이하지 않는다.)`) }] : [{ role: 'system', content: systemPrompt(this.platform, this.now(), this.about && this.vault.redact(this.about)) }, ...this.history.slice(-8), { role: 'user', content: this.vault.redact(request) }];
     const goal = held?.request ?? request; let over = false;
@@ -204,7 +205,7 @@ export class Agent {
         if (c.function.name === 'finish') {
           // 앞 행동의 결과를 보기 전에 적어 둔 "했어요"는 짐작이다. 거절하셨거나 안 눌렸을 수 있다
           if (acted) { msgs.push({ role: 'tool', tool_call_id: c.id, content: '아직 끝내지 않음: 앞 행동의 결과를 보고, 정말 된 것만 담아 finish를 다시 부르세요.' }); continue; }
-          if (args.summary) return this.#end(request, args);
+          if (args.summary) return this.#end(request, args, true);
           msgs.push({ role: 'tool', tool_call_id: c.id, content: 'summary가 없습니다.' }); continue;
         }
         if (args.note) this.ui.progress(this.vault.restore(args.note));
@@ -216,7 +217,7 @@ export class Agent {
           args.id = now.id;
         }
         let out;
-        acted ||= c.function.name !== 'remember'; this.callId = c.id;
+        acted ||= c.function.name !== 'remember'; this.callId = c.id; this.own.tool(c.function.name);
         try { out = await this.#or(this.#do(c.function.name, args)); this.mid = null; }
         catch (e) { if (e instanceof Cancelled) throw e; this.mid = null; out = `실패: ${e.message ?? e}`; }
         msgs.push({ role: 'tool', tool_call_id: c.id, content: out });
@@ -232,11 +233,13 @@ export class Agent {
   #heed(msgs) { msgs.push({ role: 'user', content: `[사용자가 새로 말함] ${this.extra.splice(0).join(' ')} (이 말을 가장 먼저 따른다.)` }); }
 
   #check() { if (this.cancelled) throw new Cancelled(); }
-  #end(request, r) {
+  /** judged: 개인 이야기인지 AI가 스스로 밝힌 답. 도구 없이 글로만 한 답은 아니다 */
+  #end(request, r, judged = false) {
     const out = { summary: this.vault.restore(r.summary), details: (Array.isArray(r.details) ? r.details : []).map((d) => this.vault.restore(String(d))), private: !!r.private };
     const at = this.lastWhere && this.screens[this.lastWhere]?.title; // 이어지는 부탁("두 번째 걸로 해 줘")이 어디 이야기인지
+    out.open = judged && this.own.open(r, [request, this.about], this.history.slice(-8));
     this.history.push({ role: 'user', content: this.vault.redact(request) }, { role: 'assistant', content: this.vault.redact([out.summary, ...out.details].join('\n')) + (at ? `\n(마지막에 본 곳: ${this.vault.redact(at)})` : '') });
-    out.path = this.path;
+    out.path = this.path; this.own.keep(out, this.history.slice(-2));
     this.history = this.history.slice(-12);
     return out;
   }
@@ -244,7 +247,7 @@ export class Agent {
   /** 화면을 AI에게 보낼 글로. 원문은 기기에만 남긴다. */
   #screen(where, snap) {
     if (!snap) throw new Error('화면을 읽지 못했습니다.');
-    this.screens[where] = snap;
+    this.screens[where] = snap; if (where === 'web') this.own.saw(snap);
     const flat = this.vault.redactAll(snap.items.flatMap((e) => [e.label ?? '', e.password ? '' : e.value ?? ''])); // 이름은 앞 글에, 번호는 입력란에 있기도 하다
     const lines = snap.items.map((e, i) => `[${e.id}] ${e.role}${e.label ? ` "${flat[i * 2]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : flat[i * 2 + 1]}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.open != null ? (e.open ? ' 펼쳐짐' : ' 접힘') : ''}${e.focus ? ' 지금 자리' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}`);
     const body = this.vault.redact(lines.join('\n')).slice(0, 14000);
@@ -257,7 +260,7 @@ export class Agent {
   }
 
   async #permit(verdict, what) {
-    if (verdict === 'ok') return null;
+    if (verdict === 'ok') return null; if (verdict === 'handoff') this.own.handed(this.screens.web); else this.own.mine = true;
     this.#seal(); // 여쭙거나 넘긴 뒤의 길은 외우지 않는다
     if (verdict === 'handoff') { await this.ui.handoff(what); return '이 버튼은 사용자가 직접 해야 해서 넘겼고, 사용자가 끝났다고 했습니다. 화면을 다시 읽으세요.'; }
     const yes = await this.ui.confirm(what);
@@ -293,7 +296,7 @@ export class Agent {
     const no = await this.#permit(v, v === 'handoff' ? `${short(e.label) || '비밀번호'} 칸은 직접 넣어 주셔야 해요.` : `${josa(kinds[0] ?? '개인정보', '을/를')} '${short(e.label) || '이름 없는'}' 칸에 넣을까요?`, e);
     if (no) return no;
     if (a.submit) { const n2 = await this.#permit(checkSubmit(e), `'${short(e.label) || '이름 없는'}' 칸의 내용을 보낼까요?`, e); if (n2) return n2; }
-    this.#seal(); if (a.submit) this.mid = pressed(e.label, this.callId, '칸에 쓰고 보내기를 이미 눌렀어요.');
+    this.#seal(); if (checkSubmit(e) !== 'ok') this.own.mine = true; if (a.submit) this.mid = pressed(e.label, this.callId, '칸에 쓰고 보내기를 이미 눌렀어요.');
     const out = await dev.type(Number(a.id), this.vault.restore(a.text), !!a.submit); this.mid = null; this.#note(`${short(e.label) || '이름 없는'} 칸에 썼어요.`);
     return this.#screen(where, out);
   }
@@ -325,14 +328,14 @@ export class Agent {
   async #do(name, a) {
     const { web, phone, calendar } = this.platform, D = this.dev;
     switch (name.replace(/^pc_/, 'phone_')) {
-      case 'ask_user': { this.#seal(); return `사용자의 대답: ${this.vault.redact(await this.ui.ask(this.vault.restore(a.question), (Array.isArray(a.choices) ? a.choices : []).slice(0, 4).map((x) => this.vault.restore(String(x)))))}`; }
+      case 'ask_user': { this.#seal(); const t = await this.ui.ask(this.vault.restore(a.question), (Array.isArray(a.choices) ? a.choices : []).slice(0, 4).map((x) => this.vault.restore(String(x)))); this.own.said(t); return `사용자의 대답: ${this.vault.redact(t)}`; }
       case 'alarm_set': return this.ui.alarm ? this.ui.alarm(a) : '알림을 맞출 수 없습니다.';
       case 'remember': return this.ui.remember ? this.ui.remember(a.text ?? '') : '기억할 수 없습니다.';
       case 'handoff': {
         this.#seal();
-        await this.ui.handoff(this.vault.restore(a.what), this.lastWhere);
-        const w = this.lastWhere ?? (phone ? D : 'web');
-        return `사용자가 끝났다고 했습니다.\n${this.#screen(w, await this.platform[w].look())}`;
+        this.own.handed(this.screens.web); await this.ui.handoff(this.vault.restore(a.what), this.lastWhere);
+        const w = this.lastWhere ?? (phone ? D : 'web'), now = await this.platform[w].look(); if (w === 'web') this.own.handed(now);
+        return `사용자가 끝났다고 했습니다.\n${this.#screen(w, now)}`;
       }
       case 'web_search': {
         const no = await this.#leak(a.query, '인터넷 검색에'); if (no) return no;

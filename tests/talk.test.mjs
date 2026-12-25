@@ -1,5 +1,5 @@
 // 부탁을 알아듣고 답하는 말. AI가 없는 기본판 휴대폰에서도 "못 해요"로 끝나지 않고 다음 길을 드리는지 본다.
-import test from 'node:test'; import assert from 'node:assert/strict'; import { fake, boot, until } from './fake.mjs'; import { urgent } from '../core/urgent.js'; import { untimed } from '../core/alarms.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { fake, boot, until } from './fake.mjs'; import { urgent } from '../core/urgent.js'; import { untimed } from '../core/alarms.js'; import { mask } from '../core/privacy.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), AT = new Date(2026, 11, 28, 9, 12).getTime();
 /** 한마디 하고, 말로가 다 하거나 새로 여쭐 때까지 */
 const say = async (m, t) => { const was = m.pending; let end = false; m.hear(t).finally(() => { end = true; }).catch(() => {}); await until(() => m.pending && m.pending !== was || end && !m.busy); await wait(8); };
@@ -131,4 +131,36 @@ test('오래 걸리는 일은 2초 뒤에 무엇을 하는지 먼저 말하고, 
   assert.deepEqual((await run(160)).spoken, ['네, 해 볼게요.', '기차 시간을 찾고 있어요', '첫 기차는 5시 13분이에요.'], '두 번째 진행은 9초가 지나야 말한다');
   assert.deepEqual((await run(5)).spoken, ['네, 해 볼게요.', '첫 기차는 5시 13분이에요.'], '금방 끝나는 일에는 말을 보태지 않는다');
   assert.deepEqual((await run(160, true)).events.filter((e) => e.type === 'announce').map((e) => e.text), ['네, 해 볼게요.', '기차 시간을 찾고 있어요'], '화면 낭독기로 들으시면 초점을 옮기지 않고 알린다');
+});
+/** 웹에서 찾아보고 답하는 AI. page: 본 화면, end: 마지막 답 */
+const PENSION = '18세부터 64세까지는 기초급여로 최대 월 349,700원을 받아요.', seek = (end, { page = {}, first = [call('web_search', { query: '장애인연금' })] } = {}) => ({
+  web: { open: async () => ({ title: '복지로', url: 'https://www.bokjiro.go.kr/x', items: [{ id: 1, role: '글', label: '장애인연금 안내' }], ...page }), look: async () => ({ title: '복지로', url: 'https://www.bokjiro.go.kr/x', items: [], ...page }), show: async () => {}, hide: async () => {} },
+  ai: () => { let n = 0; return () => { n++; return first[n - 1] ?? end; }; } });
+const GUIDE = done('장애인연금은 장애 정도가 심한 분이 받아요.', { details: [PENSION, '부가급여까지 더하면 최대 43만 원이에요.'] });
+const seen = async (end, o = {}, ask = '장애인연금 안내를 쉬운 말로 풀어 줘') => { const s = seek(end, o), x = await mk({ over: { web: s.web, ...o.over }, ai: s.ai() }); await say(x.m, ask); await until(() => x.m.pending || !x.m.busy); return x; };
+test('웹에서 누구나 보는 안내를 찾아본 답은, 장애 정도나 연금 같은 낱말 때문에 여쭙거나 금액을 가리지 않는다', async () => {
+  { const { m, p } = await seen(GUIDE); assert.equal(m.pending, null); assert.match(p.all(), /장애 정도가 심한 분이 받아요/); await say(m, '다음'); assert.match(p.all(), /349,700원/); assert.doesNotMatch(p.all(), /가린|혼자/); }
+  { const { m, p } = await seen(done('담당자는 010-1234-5678이고, 급여는 월 349,700원이에요.')); assert.match(asks(m), /전화번호/); assert.doesNotMatch(asks(m), /금액/); await say(m, '같이 있어요'); assert.match(p.all(), /담당자는 가린 전화번호이고, 급여는 월 349,700원/); } // 번호는 그대로 가린다
+  { const { m, p } = await seen(done('행복치과 전화번호는 0507-1315-7177이에요.')); assert.equal(m.pending, null); assert.match(p.all(), /0 5 0 7, 1 3 1 5, 7 1 7 7이에요/); }
+});
+test('웹에서 본 답이라도 본인 것이 섞였을 수 있으면 지금처럼 여쭙고 가린다', async () => {
+  const own = async (x, why) => { assert.match(asks(x.m), /개인|금액/, why); assert.doesNotMatch(x.p.all(), /349,700/, why); await x.m.stop(); };
+  await own(await seen(done(PENSION, { private: true })), 'AI가 개인 이야기라고 했다');
+  await own(await seen(done(PENSION), { first: [] }), '웹을 보지 않은 답');
+  await own(await seen({ content: PENSION }), 'AI가 개인 이야기인지 밝히지 않았다');
+  await own(await seen(done(PENSION), { page: { items: [{ id: 1, role: '링크', label: '로그아웃' }] } }), '로그인되어 있는 화면');
+  await own(await seen(done(PENSION), {}, '내 월급이 200만 원인데 장애인연금 받을 수 있어?'), '부탁하신 말에 본인 돈 이야기가 있다');
+  await own(await seen(done(`[가림:전화번호1]로 오신 분, ${PENSION}`)), '가려 둔 번호가 든 답');
+  await own(await seen(done(PENSION), { first: [call('web_search', { query: '연금' }), call('web_type', { id: 1, text: '홍길동' })], page: { items: [{ id: 1, role: '입력칸', label: '이름' }], }, over: {} }), '찾기 칸이 아닌 곳에 적었다');
+  const x = await seen(done(PENSION), { first: [call('web_search', { query: '연금' }), call('handoff', { what: '로그인해 주세요.' })] }); assert.match(asks(x.m), /직접 하실 차례/); await say(x.m, '다 했어요'); await until(() => /개인|금액/.test(asks(x.m))); assert.doesNotMatch(x.p.all(), /349,700/); await x.m.stop();
+  assert.deepEqual(await x.p.store.get('web.own'), ['bokjiro.go.kr'], '로그인하신 홈페이지는 다음에도 본인 것으로 본다');
+  { const s = seek(done(PENSION)), y = await mk({ over: { web: s.web }, ai: s.ai() }); await y.p.store.set('web.own', ['bokjiro.go.kr']); await say(y.m, '장애인연금 안내해 줘'); await until(() => y.m.pending || !y.m.busy); await own(y, '전에 로그인하신 홈페이지'); }
+});
+test('이어서 하신 부탁: 앞에서 본인 이야기를 했으면 가리고, 안내만 들으셨으면 그대로 읽는다', async () => {
+  const go = async (one) => { const s = seek(null), l = [...one, call('web_search', { query: '연금' }), done(PENSION)]; let n = 0; const x = await mk({ over: { web: s.web }, ai: () => l[n++] }); await say(x.m, '연금 이야기 좀 찾아 줘'); await until(() => x.m.pending || !x.m.busy); if (x.m.pending) await say(x.m, '같이 있어요'); x.p.clear(); await say(x.m, '그럼 얼마나 받아?'); await until(() => x.m.pending || !x.m.busy); return x; };
+  { const x = await go([call('web_search', { query: '연금' }), GUIDE]); assert.equal(x.m.pending, null); assert.match(x.p.all(), /349,700원/); }
+  { const x = await go([done('잔액 53만 원이 입금됐어요.', { private: true })]); assert.doesNotMatch(x.p.all(), /349,700/); await x.m.stop(); }
+});
+test('번호를 가리면 뒤에 붙은 토씨도 맞춘다', () => {
+  for (const [a, b] of [['010-1234-5678이라고 해요', '가린 전화번호라고 해요'], ['010-1234-5673으로 거세요', '가린 전화번호로 거세요'], ['번호는 010-1234-5678이에요.', '번호는 가린 전화번호예요.'], ['계좌 110-234-567893은 제 거예요', '계좌 가린 계좌번호는 제 거예요'], ['통장에 53만 원이 입금됐어요', '통장에 가린 금액이 입금됐어요'], ['통장에서 53만원이체했어요', '통장에서 가린 금액이체했어요']]) assert.equal(mask(a).text, b);
 });
