@@ -33,6 +33,7 @@ const close = async () => { await page('window.mallo.stop().then(()=>window.mall
 const over = async (k, extra) => { if (page && await up()) await close(); await fake(k, extra); await call(); }, log = () => adb('logcat', '-d', '-v', 'raw', '-s', 'mallo:D', 'fakechat:I').split('\n');
 const only = process.env.ONLY && new RegExp(process.env.ONLY); let done = 0;
 const step = async (n, f) => { if (only && !only.test(n)) return; if (only && !page) { sh('am start -W -n app.mallo/.MainActivity'); await attach(); await close().catch(() => {}); } const t = Date.now(); await f(); done++; console.log(`✔ ${n} (${Date.now() - t}ms)`); };
+const lock = async () => { sh('input keyevent 26'); await wait(1200); sh('input keyevent 224'); await wait(1000); }, unlock = async () => { sh('wm dismiss-keyguard'); await wait(900); sh('input text 1234; input keyevent 66'); }; // 시험용 숫자 잠금. 가상 폰에서만 건다
 const talkback = (y) => sh(`settings put secure enabled_accessibility_services "${y ? TB : ''}"; settings put secure accessibility_enabled ${y ? 1 : 0}; settings put secure touch_exploration_enabled ${y ? 1 : 0}`);
 const was = { role: sh(`cmd role get-role-holders ${ROLE}`), ears: sh('settings get secure voice_recognition_service'), turn: sh('settings get system accelerometer_rotation') };
 
@@ -100,11 +101,21 @@ try {
     if (page && await up()) await close(); sh('am force-stop com.kakao.talk; pm grant com.kakao.talk android.permission.RECORD_AUDIO; settings put secure voice_recognition_service app.mallo/app.mallo.Relay'); adb('logcat', '-c'); await fake('dictate'); await until(() => log().includes('HEAR READY'), '받아쓰기 시작', 12000);
     assert.match(sh('dumpsys activity services app.mallo'), /app\.mallo\/\.Relay/); assert.ok(!log().some((l) => l.startsWith('HEAR ERROR 5')), '받아쓰기가 되돌아왔다'); sh(`am force-stop com.kakao.talk; settings put secure voice_recognition_service ${was.ears}`);
   });
+  if (S.startsWith('emulator-')) await step('비밀번호로 잠긴 휴대폰에서는 듣지도 읽지도 않고, 잠금을 푸시면 이어서 듣는다', async () => { // 시험용 숫자 잠금을 잠깐 건다
+    if (!page) await attach(); if (await up()) await close(); sh(`cmd role add-role-holder --user 0 ${ROLE} app.mallo`); sh('locksettings set-pin 1234');
+    try {
+      await fake('mart'); await mark(); const n = await page('window.ears'); await lock(); sh('input keyevent 219'); await until(up, '말로가 뜬다'); await said(/휴대폰이 잠겨 있어요\. 잠금을 푸시면 바로 들을게요/); await wait(700); shot('g1-locked');
+      assert.equal(await page('window.ears'), n, '잠긴 채로 들었다'); assert.equal(await page("window.mallo.platform.peek.look().then(()=>'읽음',(e)=>e.message)"), '휴대폰이 잠겨 있습니다.'); const x = sh('uiautomator dump --windows /sdcard/m.xml >/dev/null; cat /sdcard/m.xml; rm -f /sdcard/m.xml'); assert.match(x, /text="닫기"/); assert.doesNotMatch(x, /text="(말하기|화면 읽기|글로 입력)"/);
+      await unlock(); await until(() => page((n) => window.ears > n, n), '풀면 이어서 듣는다'); assert.equal(await up(), true); await wait(600); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); await close();
+    } finally { sh('locksettings clear --old 1234; input keyevent 224; wm dismiss-keyguard'); }
+  });
+  if (S.startsWith('emulator-')) await step('쓸어서 푸는 잠금 화면은 뒤에 있던 앱이라고 하지 않는다', async () => { await fake('mart'); await lock(); await call(); await ask('화면 읽어 줘', /잠금 화면이에요/); assert.doesNotMatch((await spoken()).join('\n'), /카카오톡|담기|결제/); await close(); sh('wm dismiss-keyguard'); await wait(500); });
   if (process.env.TALKBACK) await step('톡백: 답이 오면 그 글로 초점이 가고, 톡백이 있던 버튼이 무엇인지 안다', async () => {
     sh(`cmd role add-role-holder --user 0 ${ROLE} app.mallo`); talkback(true); await wait(2500); sh('am start -W -n app.mallo/.MainActivity'); await until(() => page('window.mallo.speaker.reader'), '톡백을 알아본다'); await page('window.mallo.stop().then(()=>1)');
     const land = async (re) => until(() => log().some((l) => /^focus peek \| /.test(l) && re.test(l)), `톡백 초점 ${re}`, 8000);
     for (const [at, re] of [[1, /그림에 쿠폰 받기라고 적혀 있어요/], [0, /아마 장바구니예요/], [2, /담기 버튼이에요/]]) { await over('mart', `--ei at ${at}`); adb('logcat', '-c'); await ask('이 버튼 뭐야', re); await land(re); }
     await mark(); await ask('결제 버튼 어디 있어', /닫기를 누르신 뒤 그 자리를 손가락으로 짚으면 톡백이 읽고, 두 번 탭하면 눌러져요/); await land(/화면 가운데에 있어요/); shot('e1-talkback'); assert.deepEqual(await page('window.said'), [], '톡백이 켜져 있는데 말로가 소리를 냈다'); await close();
+    if (!S.startsWith('emulator-')) return; sh('locksettings set-pin 1234'); try { await lock(); adb('logcat', '-c'); await mark(); const n = await page('window.ears'); sh('input keyevent 219'); await land(/휴대폰이 잠겨 있어요/); assert.deepEqual(await page('window.said'), []); await unlock(); await until(() => page((n) => window.ears > n, n), '풀면 이어서 듣는다'); await close(); } finally { sh('locksettings clear --old 1234; input keyevent 224; wm dismiss-keyguard'); }
   });
   await step('전체판: 접근성이 꺼져 있으면 같은 창이 뜨고, 켜져 있으면 접근성 판으로 듣고 답한다', async () => {
     if (page && await up()) await close(); talkback(false); adb('install', '-r', file('app/build/outputs/apk/full/debug/app-full-debug.apk')); sh(`cmd role add-role-holder --user 0 ${ROLE} app.mallo`); page = null; await fake('mart'); await call(); assert.equal(await page('window.mallo.platform.full'), true); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); await close();

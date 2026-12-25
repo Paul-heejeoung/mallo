@@ -1,12 +1,14 @@
 package app.mallo;
 
 import android.annotation.TargetApi;
+import android.app.KeyguardManager;
 import android.app.assist.AssistStructure;
 import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.service.voice.VoiceInteractionSession;
 import android.view.View;
 import android.view.Window;
@@ -33,6 +35,7 @@ final class Peek extends VoiceInteractionSession {
     private JSONObject held;         // 판을 그리기 전에 온 말
     private boolean drawn;
     boolean leaving;                 // 부탁하신 다른 화면을 열어 드리느라 닫는다. 하던 말은 마저 한다
+    boolean locked;                  // 비밀번호로 잠긴 휴대폰에서 불렸다. 듣지도 읽지도 않는다
     private Consumer<Catch> asking;  // 다시 받은 화면을 기다리는 쪽
     private final Runnable draw = this::draw, late = () -> give(got);
     private final Rect seat = new Rect(); private int tries; // 판이 마지막으로 있던 자리, 판이 찍혀 다시 받은 횟수
@@ -41,9 +44,18 @@ final class Peek extends VoiceInteractionSession {
 
     /** 말로 화면이 앞에 있거나 접근성이 켜져 있으면 이 창은 쓰지 않는다. 그쪽은 화면을 읽고 누를 수도 있다 */
     private boolean elsewhere() { return core.visible || Hands.self != null; }
+    /** 비밀번호나 지문으로 잠겨 있는지. 이때는 누가 부르시는지 알 수 없다. 쓸어서 푸는 잠금은 누구나 풀 수 있으니 막지 않는다 */
+    private boolean shut() { return core.app.getSystemService(KeyguardManager.class).isDeviceLocked(); }
+    private static final String LOCKED = "휴대폰이 잠겨 있어요. 잠금을 푸시면 바로 들을게요.";
+    private long until; private final Runnable opened = this::opened;
+    /** 잠금을 푸시면 다시 부르지 않으셔도 이어서 듣는다. 1분이 지나면 판을 닫는다 */
+    private void opened() {
+        core.main.removeCallbacks(opened); if (!locked || core.peek != this) return;
+        if (!shut()) show(new Bundle(), SHOW_WITH_ASSIST | SHOW_WITH_SCREENSHOT); else if (SystemClock.uptimeMillis() > until) hide(); else core.main.postDelayed(opened, 500);
+    }
     private static boolean again(Bundle b) { return b != null && b.getBoolean(AGAIN); }
 
-    @Override public void onPrepareShow(Bundle b, int flags) { super.onPrepareShow(b, flags); if (!again(b)) setUiEnabled(!elsewhere()); }
+    @Override public void onPrepareShow(Bundle b, int flags) { super.onPrepareShow(b, flags); if (!again(b)) setUiEnabled(shut() || !elsewhere()); }
 
     @Override public View onCreateContentView() {
         stage = new FrameLayout(getContext());
@@ -66,20 +78,24 @@ final class Peek extends VoiceInteractionSession {
         super.onShow(b, flags);
         boolean up = core.peek == this;
         if (again(b)) { if (!up) { hide(); return; } catchNew(b, flags); return; }
-        if (elsewhere()) { hide(); core.listenNow(); return; }
-        core.peek = this; catchNew(b, flags);
-        if (up) got.mine = drawn; // 떠 있는데 또 부르셨다. 다시 말씀하시려는 것이고, 그림에는 이미 말로의 판이 찍혀 있다
+        locked = shut(); if (!locked && elsewhere()) { hide(); core.listenNow(); return; }
+        core.peek = this; if (!locked) catchNew(b, flags); else { got = null; if (up) core.stopAll(); }
+        Window w = getWindow().getWindow(); if (locked) w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE); else w.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE); // 잠금 번호를 자판이나 점자 단말기로 넣으실 때 말로의 창이 가로채지 않게
+        if (up && !locked) got.mine = drawn; // 떠 있는데 또 부르셨다. 다시 말씀하시려는 것이고, 그림에는 이미 말로의 판이 찍혀 있다
         else {
-            Window w = getWindow().getWindow(); getWindow().setTitle(core.app.getString(R.string.app_name)); // 화면 낭독기가 읽는 창 이름
+            getWindow().setTitle(core.app.getString(R.string.app_name)); // 화면 낭독기가 읽는 창 이름
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND | WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS | WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION); w.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
             w.setStatusBarColor(0); w.setNavigationBarColor(0); w.setNavigationBarContrastEnforced(false); w.setStatusBarContrastEnforced(false); fit(); // 아래 앱의 위아래 줄을 흐리게 덮지 않는다
             drawn = false; held = null; core.main.postDelayed(draw, 850); // 그림이 오지 않아도 오래 기다리지 않는다
         }
-        core.buttons(); core.listenNow();
+        core.buttons(); if (!locked) { core.listenNow(); return; }
+        until = SystemClock.uptimeMillis() + 60000; core.main.postDelayed(opened, 500); draw(); still();
     }
+    /** 잠겨 있다고 말한다. 화면 낭독기가 있으면 판의 글로 초점을 옮겨 읽게 한다 */
+    void still() { panel(new JSONObject()); if (!core.reader.on()) core.tell("window.mallo.speaker.say(" + JSONObject.quote(LOCKED) + ",{remember:false})"); }
     @SuppressWarnings("deprecation") private void catchNew(Bundle b, int flags) {
         java.util.List<ComponentName> top = null; try { top = b.getParcelableArrayList("android.service.voice.FOREGROUND_ACTIVITIES"); } catch (Exception e) { /* 안 알려 주는 판도 있다 */ }
-        got = new Catch(core, top); int no = getUserDisabledShowContext();
+        got = new Catch(core, top); got.lock = core.app.getSystemService(KeyguardManager.class).isKeyguardLocked(); int no = getUserDisabledShowContext();
         got.off = (no & SHOW_WITH_ASSIST) != 0 || Asst.reading(core.app) < 1;
         got.textIn = (flags & SHOW_WITH_ASSIST) == 0; got.shotIn = (flags & SHOW_WITH_SCREENSHOT) == 0;
     }
@@ -98,6 +114,7 @@ final class Peek extends VoiceInteractionSession {
         try { panel.show(held != null ? held : new JSONObject().put("text", "말로를 여는 중이에요.").put("state", "idle"), core); } catch (Exception e) { Core.log("peek " + e); } held = null;
     }
     void panel(JSONObject o) {
+        if (locked) try { o = new JSONObject().put("text", LOCKED).put("state", "locked").put("focus", !o.has("text") || o.optBoolean("focus")); } catch (Exception e) { return; }
         if (drawn) { panel.show(o, core); return; }
         try { if (held != null && held.optBoolean("focus")) o.put("focus", true); } catch (Exception e) { /* 초점 표시만 잃는다 */ } held = o;
     }
@@ -116,6 +133,7 @@ final class Peek extends VoiceInteractionSession {
     }
     private void again() { if (asking == null) return; if (core.peek != this) { give(null); return; } core.main.removeCallbacks(late); core.main.postDelayed(late, 4000); Bundle b = new Bundle(); b.putBoolean(AGAIN, true); show(b, SHOW_WITH_ASSIST | SHOW_WITH_SCREENSHOT); }
     void call(String name, JSONArray a, Core.Reply re) {
+        if (locked) { re.fail("휴대폰이 잠겨 있습니다."); return; }
         Catch was = got; boolean stood = name.equals("focused");
         screen(name.equals("look") || got != null && got.age() > 60000, stood, c -> {
             if (c == null) { re.fail("화면을 받지 못했습니다."); return; }
@@ -128,7 +146,7 @@ final class Peek extends VoiceInteractionSession {
     /** 닫기, 뒤로, 홈, 화면 잠금. 받은 화면을 지우고, 듣던 것과 읽던 것을 멈춘다. 맡기신 일은 계속한다 */
     @Override public void onHide() {
         super.onHide(); if (core.peek != this) return;
-        core.peek = null; core.main.removeCallbacks(draw); give(null); if (panel != null) panel.hide(); got = null; held = null;
+        core.peek = null; locked = false; core.main.removeCallbacks(draw); core.main.removeCallbacks(opened); give(null); if (panel != null) panel.hide(); got = null; held = null;
         if (!core.visible && !leaving) core.js("window.__malloAway&&window.__malloAway()"); leaving = false; core.buttons();
     }
     @Override public void onDestroy() { if (core.peek == this) onHide(); super.onDestroy(); }

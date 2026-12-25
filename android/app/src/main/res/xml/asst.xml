@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 잠긴 화면에서는 부르지 않는다. recognitionService 를 비우면 시스템이 고른 것을 되돌린다. -->
+<!-- 잠긴 화면에서 따로 부르는 길은 열지 않는다. 측면 버튼은 잠긴 때에도 오므로 Peek 이 스스로 가린다. recognitionService 를 비우면 시스템이 고른 것을 되돌린다. -->
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="app.mallo.AsstSession"
     android:recognitionService="app.mallo.Relay"

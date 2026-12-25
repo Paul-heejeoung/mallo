@@ -69,7 +69,7 @@ final class Panel {
     /** {text, state, choices, focus} */
     void show(JSONObject o, Core core) {
         String text = o.optString("text"), state = o.optString("state"); JSONArray ch = o.optJSONArray("choices");
-        boolean working = state.equals("working"), listening = state.equals("listening");
+        boolean working = state.equals("working"), listening = state.equals("listening"), lock = state.equals("locked"); // 잠긴 휴대폰에서는 닫기만 둔다
         // 일하는 중에 바뀌는 글은 조용히 이어서 읽고, 대답과 질문은 초점을 옮겨 읽는다
         msg.setAccessibilityLiveRegion(working ? View.ACCESSIBILITY_LIVE_REGION_POLITE : View.ACCESSIBILITY_LIVE_REGION_NONE);
         if (!text.contentEquals(msg.getText())) msg.setText(text);
@@ -79,10 +79,10 @@ final class Panel {
             int n = ch == null ? 0 : ch.length(); boolean row = n > 0 && n <= 3; if (row) for (int i = 0; i < n; i++) row &= ch.optString(i).length() <= 6;
             picks.setOrientation(row ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
             for (int i = 0; i < n; i++) { String t = ch.optString(i); put(picks, button(t, 0xffffffff, 0xff171a2c, () -> core.js("window.mallo.hear(" + JSONObject.quote(t) + ")")), row); }
-            if (!listening) put(tools, button("말하기", 0xffffc92e, 0xff171a2c, core::press), true);
+            if (!listening && !lock) put(tools, button("말하기", 0xffffc92e, 0xff171a2c, core::press), true);
             LinearLayout end = stage == null ? tools : more; // 이 창에는 화면 읽기가 하나 더 있어 두 줄로 나눈다
-            if (stage != null && !working && !state.equals("waiting") && n == 0) put(tools, button("화면 읽기", listening ? 0xffffc92e : 0xffffffff, 0xff171a2c, () -> core.js("window.mallo.hear('화면 읽어 줘')")), true);
-            put(end, button("글로 입력", 0xff1d2140, Color.WHITE, () -> { core.bringFront(); core.js("window.__malloWrite&&window.__malloWrite()"); }), true);
+            if (stage != null && !lock && !working && !state.equals("waiting") && n == 0) put(tools, button("화면 읽기", listening ? 0xffffc92e : 0xffffffff, 0xff171a2c, () -> core.js("window.mallo.hear('화면 읽어 줘')")), true);
+            if (!lock) put(end, button("글로 입력", 0xff1d2140, Color.WHITE, () -> { core.bringFront(); core.js("window.__malloWrite&&window.__malloWrite()"); }), true);
             boolean busy = working || listening || state.equals("waiting");
             put(end, button(busy ? "멈추기" : "닫기", 0xff1d2140, Color.WHITE, () -> { if (busy) core.stopAll(); if (leave != null) leave.run(); else hide(); core.buttons(); }), true);
         }

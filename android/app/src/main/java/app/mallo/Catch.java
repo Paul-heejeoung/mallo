@@ -37,6 +37,7 @@ final class Catch {
     boolean used;           // 이미 읽어 드렸다. 다음에는 새로 받는다
     boolean mine;           // 말로의 판이 함께 찍혔다. 그림은 쓰지 않는다
     boolean off;            // 휴대폰 설정에서 화면 읽기가 꺼져 있다
+    boolean lock;           // 쓸어서 푸는 잠금 화면이다. 시스템은 그 뒤에 있던 앱의 이름을 준다
     private final Core core;
     private AssistStructure text;
     private Bitmap shot;
@@ -68,7 +69,7 @@ final class Catch {
     private List<One> read() throws Exception {
         List<One> all = new ArrayList<>(); count = 0; more = blocked = secret = false; best.setEmpty(); wins.setEmpty(); stood = around = null; spot = null;
         screen = new Rect(core.app.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds());
-        if (text == null) return all;
+        if (text == null || lock) return all;
         List<WindowNode> w = new ArrayList<>(); for (int i = 0; i < text.getWindowNodeCount(); i++) if (text.getWindowNodeAt(i).getRootViewNode() != null) w.add(0, text.getWindowNodeAt(i));
         w.sort((a, b) -> Long.compare((long) a.getWidth() * a.getHeight(), (long) b.getWidth() * b.getHeight())); // 띄운 차례로 오는데, 위에 뜬 창은 바탕 창보다 작거나 나중에 떴다
         for (int i = 0; i < w.size(); i++) {
@@ -93,6 +94,7 @@ final class Catch {
     }
     private static int part(int v, int of) { return Math.max(0, Math.min(100, v * 100 / Math.max(1, of))); }
     private JSONObject name(JSONObject o) throws Exception {
+        if (lock) return o.put("title", "잠금 화면").put("app", "com.android.systemui");
         String p = text != null && text.getActivityComponent() != null ? text.getActivityComponent().getPackageName() : front, t = p; PackageManager m = core.app.getPackageManager();
         try { t = m.getApplicationLabel(m.getApplicationInfo(p, 0)).toString(); } catch (Exception e) { /* 이름을 못 찾으면 묶음 이름 */ }
         return o.put("title", t).put("app", p);

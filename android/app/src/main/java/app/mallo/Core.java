@@ -68,7 +68,7 @@ final class Core {
     private FrameLayout root;
     boolean visible, ready;
     volatile Peek peek; // 측면 버튼으로 불려 다른 앱 위에 떠 있는 창. 떠 있을 때만 있다
-    private boolean listenWhenReady; private String alarmWhenReady;
+    private boolean listenWhenReady; private String alarmWhenReady, runWhenReady;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     Core(Context c) {
@@ -142,8 +142,10 @@ final class Core {
     /** 알림을 누르셨다. 두뇌가 읽거나 일을 시작한다 */
     void alarm(String o) { if (ready) js("window.mallo.alarm(" + o + ")"); else alarmWhenReady = o; }
     void listenNow() { over = !visible; if (ready) js("window.mallo.listen()"); else listenWhenReady = true; }
+    /** 두뇌가 켜지면 하게 한다 */
+    void tell(String code) { if (ready) js(code); else runWhenReady = code; }
     /** 이어폰 버튼이나 떠 있는 판의 말하기. 듣는 중에 또 누르면 듣기를 끝낸다 */
-    void press() { if (ready) { if (!visible && !panelUp()) over = true; js("window.mallo.press()"); } else listenNow(); }
+    void press() { if (peek != null && peek.locked) { peek.still(); return; } if (ready) { if (!visible && !panelUp()) over = true; js("window.mallo.press()"); } else listenNow(); }
     void front(boolean on) {
         visible = on;
         if (on) { over = false; Notice.clear(this); Hands.panelHide(); reader.check(); js("window.__malloFront&&window.__malloFront()"); }
@@ -230,7 +232,7 @@ final class Core {
         if (name.equals("see.open")) { ask(() -> { if (!has(Manifest.permission.CAMERA)) re.fail("카메라를 쓸 수 있는 권한이 없습니다."); else try { eyes.call("open", a, re); } catch (Exception e) { re.fail("카메라를 켜지 못했습니다."); } }, Manifest.permission.CAMERA); return; }
         if (name.startsWith("see.")) { eyes.call(name.substring(4), a, re); return; }
         switch (name) {
-            case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } re.ok(alarmWhenReady == null ? null : new JSONObject(alarmWhenReady)); alarmWhenReady = null; break;
+            case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } if (runWhenReady != null) { String s = runWhenReady; runWhenReady = null; main.postDelayed(() -> js(s), 600); } re.ok(alarmWhenReady == null ? null : new JSONObject(alarmWhenReady)); alarmWhenReady = null; break;
             case "alarm.list": Alarm.sync(app, false); re.ok(new JSONObject().put("list", Alarm.list(app)).put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())); break;
             case "alarm.add": { JSONObject o = a.getJSONObject(0); Runnable go = () -> { try { Alarm.add(app, o); re.ok(new JSONObject().put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())); } catch (Exception e) { re.fail(String.valueOf(e.getMessage())); } }; if (Build.VERSION.SDK_INT >= 33) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
             case "notice.allowed": re.ok(Notice.allowed(this)); break;
