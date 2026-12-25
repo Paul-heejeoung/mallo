@@ -115,6 +115,6 @@ export function desktop() {
     localClaude: { available: () => n.localOk(), chat: (o) => n.localChat(JSON.parse(JSON.stringify(o))), stop: () => n.localStop() },
     log: (t) => n.log(t), cover,
   };
-  n.onShortcut(() => window.__malloCall()); n.onFront?.(() => window.__malloFront?.());
+  n.onShortcut(() => window.__malloCall()); n.onFront?.(() => window.__malloFront?.()); n.onWebDone?.(() => { if (window.mallo?.pending?.hint === '다 했어요') window.mallo.hear('다 했어요'); });
   return p;
 }

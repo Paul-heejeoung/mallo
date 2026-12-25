@@ -1,6 +1,6 @@
 // 인터넷 화면에서 일할 때: 홈페이지가 띄운 창, 다 보지 않고 하는 말, 화면 글에 붙는 표시, 지침. 진짜 브라우저로 보는 것은 pages.e2e.mjs
-import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { checkAsk } from '../core/guard.js'; import { Agent, toolsFor, systemPrompt } from '../core/agent.js'; import { easy } from '../core/web-page.js';
+import { test, after } from 'node:test'; import assert from 'node:assert/strict';
+import { checkAsk } from '../core/guard.js'; import { Agent, toolsFor, systemPrompt } from '../core/agent.js'; import { easy } from '../core/web-page.js'; import { fake, boot, until } from './fake.mjs';
 const btn = (id, label, more = {}) => ({ id, role: '버튼', label, tap: true, ...more }), txt = (id, label) => ({ id, role: '글', label });
 const page = (items, more = {}) => ({ title: '연습', url: 'https://a.kr/x', items, ...more }), ask = (text, more = {}) => ({ type: 'confirm', text, ok: false, now: true, ...more });
 /** 홈페이지가 띄운 창은 화면 맨 앞에 붙어 온다 (web-page.js) */
@@ -93,4 +93,25 @@ test('휴대폰 앱의 검색칸: 쓰고 바로 검색을 누른다. 메시지 �
   assert.match(JSON.stringify(toolsFor({ kind: 'android', phone }).find((x) => x.function.name === 'phone_type').function.parameters.properties.submit), /키보드의 검색/);
   let r = await play({}, [['phone_look'], ['phone_type', { id: 1, text: '720-2', submit: true }], ['phone_type', { id: 1, text: '13' }]], { kind: 'android', phone }); assert.deepEqual(did, [[1, '720-2', true], [1, '13', false]]); assert.deepEqual(r.asked, []);
   did.length = 0; r = await play({}, [['phone_look'], ['phone_type', { id: 2, text: '지금 가요', submit: true }]], { kind: 'android', phone, answer: false }); assert.deepEqual(r.asked, ["'메시지 입력' 칸의 내용을 보낼까요?"]); assert.deepEqual(did, []);
+});
+// ── 직접 하실 차례. 진짜 앱처럼 인터넷 창(web)과 쓰시던 창(pc)이 함께 있는 기기로 본다
+const rigs = []; after(() => Promise.all(rigs.map((m) => m.stop()))); // 떨어져도 일하던 두뇌를 멈춰야 시험이 끝난다
+async function turn({ kind = 'android', reader = true, at = 'web' } = {}) {
+  const did = [], step = (n, v) => async () => { did.push(n); return v; }, w = page([btn(1, '우편번호 찾기')]), s = { title: '크롬', window: '로그인', wid: 7, app: 'chrome', items: [btn(1, '로그인')] }, pc = { can: async () => ({ on: true, see: true }), ready: async () => true, look: async () => s, windows: async () => [] };
+  const p = fake({ kind, web: { open: async () => w, look: async () => w, show: step('인터넷 창 열기'), hide: step('인터넷 창 치우기') }, reader: { on: () => reader, hold: async () => true }, ...(kind === 'desktop' ? { os: 'win32', pc, phone: pc, home: step('쓰시던 창으로', true) } : {}) }), m = await boot(p); m.autoListen = false; rigs.push(m);
+  let n = 0, end = false; const plan = [...(at ? [at === 'pc' ? ['pc_look'] : OPEN] : []), ['handoff', { what: '우편번호는 직접 고르셔야 해요.' }]];
+  m.ai = { p: { name: '시험' }, provider: 'custom', chat: async () => { const [name, a] = plan[n++] ?? ['finish', { summary: '끝났어요.', private: false }]; return { content: null, tool_calls: [{ id: `c${n}`, type: 'function', function: { name, arguments: JSON.stringify(a ?? {}) } }] }; } };
+  m.hear('복지로에서 신청하는 곳 찾아서 열어 줘').finally(() => { end = true; }).catch(() => {}); await until(() => m.pending); const q = m.pending.question, hint = m.pending.hint;
+  return { m, p, did, q, hint, end: () => end, async tell(t) { const was = m.pending; m.hear(t); await until(() => m.pending !== was); await new Promise((r) => setTimeout(r, 20)); } };
+}
+test('직접 하실 차례: 휴대폰의 창에는 맨 위에 돌아가기가 있고, 컴퓨터의 창은 닫으시면 돌아온다', async () => {
+  let x = await turn(); assert.equal(x.q, '직접 하실 차례예요. 우편번호는 직접 고르셔야 해요. 열기를 누르면 그 화면이 나와요. 끝나면 맨 위에 있는 돌아가기를 누르세요.'); assert.deepEqual(x.did, []); await x.tell('열기'); assert.deepEqual(x.did, ['인터넷 창 열기']); await x.tell('다 했어요'); await until(x.end); assert.equal(x.did[1], '인터넷 창 치우기');
+  x = await turn({ kind: 'desktop' }); assert.equal(x.q, '직접 하실 차례예요. 우편번호는 직접 고르셔야 해요. 열기를 누르면 그 화면이 나와요. 끝나면 그 창을 닫으세요.'); await x.tell('열기'); assert.deepEqual(x.did, ['인터넷 창 열기']); assert.equal(x.m.pending.hint, '다 했어요'); await x.tell('다 했어요'); await until(x.end); assert.equal(x.did[1], '인터넷 창 치우기');
+});
+test('직접 하실 차례: 쓰시던 창에서 하실 일이면 낭독기를 쓰셔도 그 창으로 모시고, 빈 인터넷 창을 열지 않는다', async () => {
+  for (const reader of [true, false]) { const x = await turn({ kind: 'desktop', reader, at: 'pc' }); assert.match(x.q, /우편번호는 직접 고르셔야 해요\. 끝나면 말로를 다시 불러서 다 했어요라고 말씀해 주세요\.$/); assert.equal(x.hint, '그 창으로 가기, 다 했어요'); await x.tell('그 창으로 가기'); assert.deepEqual(x.did, ['쓰시던 창으로']); await x.tell('다 했어요'); await until(x.end); assert.ok(!x.did.includes('인터넷 창 열기')); }
+  for (const kind of ['android', 'desktop']) { const x = await turn({ kind, at: null }); assert.match(x.q, /끝나면 다 했어요라고 말씀해 주세요\.$/); await x.tell('다 했어요'); await until(x.end); assert.ok(!x.did.includes('인터넷 창 열기'), '아직 본 화면이 없다'); }
+});
+test('직접 하실 차례에 그만두시면 인터넷 창을 치운다. 말로를 덮은 채로 남지 않는다', async () => {
+  for (const kind of ['android', 'desktop']) for (const reader of [true, false]) { const x = await turn({ kind, reader }); if (x.hint === '열기') await x.tell('열기'); assert.deepEqual(x.did, ['인터넷 창 열기']); await x.m.stop(); await until(x.end); assert.deepEqual(x.did, ['인터넷 창 열기', '인터넷 창 치우기'], `${kind} ${reader}`); }
 });

@@ -176,13 +176,16 @@ async function appNames() {
 let said = [], yes = [], acted = 0, came = 0; // 사이트가 띄운 창의 글, 확인으로 답해도 된다고 하신 글, 말로가 이 쪽에서 마지막으로 누른 때, 이 쪽에 온 때
 const WEB = { width: 1100, height: 850, show: false, title: '말로 인터넷 창', webPreferences: { partition: 'persist:web', contextIsolation: true, sandbox: true, disableDialogs: true, backgroundThrottling: false, preload: path.join(__dirname, 'web-preload.cjs'), nodeIntegrationInSubFrames: true } };
 const kids = []; // 홈페이지가 연 새 창(우편번호 찾기, 본인 인증, 신청서). 맨 뒤의 것이 지금 보는 창이다
-const webTop = () => kids.findLast((w) => !w.isDestroyed()) ?? webWin(), webAll = () => [web, ...kids].filter((w) => w && !w.isDestroyed()), webClean = () => { for (const k of [...kids]) k.destroy(); };
+let turn = null; // 직접 하시라고 넘긴 창
+const webTop = () => kids.findLast((w) => !w.isDestroyed()) ?? webWin(), webAll = () => [web, ...kids].filter((w) => w && !w.isDestroyed()), webClean = () => { turn = null; for (const k of [...kids]) k.destroy(); };
 const ups = new WeakSet(), upWeb = (w) => { ups.add(w); if (testing) trace.push(['web', w.webContents.getURL()]); else { w.show(); w.focus(); } }; // 직접 하시라고 보여 드린 창
-const hideWeb = () => { const l = webAll().filter((w) => ups.delete(w) | w.isVisible()); for (const w of l) w.hide(); if (l.length && !testing) win.focus(); };
+const hideWeb = () => { turn = null; const l = webAll().filter((w) => ups.delete(w) | w.isVisible()); for (const w of l) w.hide(); if (l.length && !testing) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
+/** 넘긴 창을 닫으셨거나, 주소를 고르셔서 스스로 닫혔다. 다 하신 것이니 말로로 돌아와 이어서 한다 */
+const webDone = () => { hideWeb(); win.webContents.send('web-done'); };
 function webWin() {
   if (web && !web.isDestroyed()) return web;
   web = new BrowserWindow(WEB); dress(web);
-  web.on('close', (e) => { if (!quitting) { e.preventDefault(); web.hide(); } });
+  web.on('close', (e) => { if (!quitting) { e.preventDefault(); web.hide(); if (turn === web) webDone(); } });
   web.webContents.session.setPermissionRequestHandler((_, __, cb) => cb(false));
   web.webContents.session.on('will-download', (e) => e.preventDefault());
   return web;
@@ -195,7 +198,7 @@ function dress(web) {
     if (kids.length < 5) return { action: 'allow', overrideBrowserWindowOptions: WEB };
     if (/^http/.test(url)) wc.loadURL(url, b ? { postData: b.data, extraHeaders: `content-type: ${b.contentType}${b.boundary ? `; boundary=${b.boundary}` : ''}` } : {}).catch(() => {}); return { action: 'deny' };
   });
-  wc.on('did-create-window', (k) => { kids.push(k); dress(k); k.on('closed', () => { kids.splice(kids.indexOf(k), 1); if (ups.has(k) && !quitting) upWeb(webTop()); }); if (web.isVisible()) upWeb(k); });
+  wc.on('did-create-window', (k) => { kids.push(k); dress(k); k.on('closed', () => { kids.splice(kids.indexOf(k), 1); if (quitting) return; if (turn === k) webDone(); else if (ups.has(k)) upWeb(webTop()); }); if (web.isVisible()) upWeb(k); });
   wc.on('will-prevent-unload', (e) => { if (!web.isVisible() || dialog.showMessageBoxSync(web, { message: '이 화면을 떠날까요? 적으신 내용이 저장되지 않을 수 있어요.', buttons: ['떠나기', '머물기'], defaultId: 0, cancelId: 1, noLink: true }) === 0) e.preventDefault(); }); // 막아 두면 다음 쪽으로 가지 못하고 멈춘다
   wc.on('did-navigate', () => { acted = 0; came = Date.now(); });
   wc.on('will-navigate', (e, url) => { if (!/^https?:/.test(url)) e.preventDefault(); });
@@ -260,7 +263,7 @@ const handlers = {
     return within(Promise.race([w.webContents.executeJavaScriptInIsolatedWorld(999, [{ code: js }]).catch((e) => { if (w.isDestroyed()) return gone; throw e; }), gone]), 8000, '화면이 대답하지 않습니다').finally(() => w.off('closed', shut));
   },
   webDepth: () => kids.length, webLoading: () => webTop().webContents.isLoadingMainFrame(), webBack: () => { const w = webTop(), h = w.webContents.navigationHistory, i = h.getActiveIndex(); if (i > 0 && !/^about:/.test(h.getEntryAtIndex(i - 1)?.url ?? '')) h.goToIndex(i - 1); else if (kids.includes(w)) w.destroy(); },
-  webShow: () => upWeb(webTop()), webHide: () => hideWeb(),
+  webShow: () => upWeb(turn = webTop()), webHide: () => hideWeb(),
   log: (t) => logLine(t),
   quit: () => { setTimeout(() => app.quit(), 200); },
   hands: (what, o) => reach(what, o), handsNew: () => hands.stop(), comeUp, goBack, tell: (text) => (isUp() ? false : hand('say', { text: String(text).slice(0, 2000) }).then((r) => !!r?.by, () => false)), callKey: (to) => (to && KEYS.includes(to) ? takeKey(to) : { ...call, want: load().plain.callKey ?? KEYS[0] }),
@@ -288,7 +291,7 @@ app.on('second-instance', () => { win?.show(); win?.focus(); });
 
 app.whenReady().then(async () => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: '말로', submenu: [...(mac ? [{ role: 'hide', label: '말로 가리기' }] : []), { label: '말로 끝내기', accelerator: 'CommandOrControl+Q', click: () => app.quit() }] },
+    { label: '말로', submenu: [...(mac ? [{ role: 'hide', label: '말로 가리기' }, { role: 'close', label: '창 닫기' }] : []), { label: '말로 끝내기', accelerator: 'CommandOrControl+Q', click: () => app.quit() }] },
     { label: '편집', submenu: [{ role: 'cut', label: '잘라내기' }, { role: 'copy', label: '복사' }, { role: 'paste', label: '붙여넣기' }, { role: 'selectAll', label: '모두 선택' }] },
     { label: '보기', submenu: [{ role: 'zoomIn', label: '크게', accelerator: 'CommandOrControl+=' }, { role: 'zoomOut', label: '작게' }, { role: 'resetZoom', label: '원래 크기' }] },
   ]));

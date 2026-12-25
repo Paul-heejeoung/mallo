@@ -1133,10 +1133,10 @@ export class Mallo {
     this.#state('working', t);
     if (Date.now() - this.lastSpoke > 9000 && !this.pending) { this.lastSpoke = Date.now(); this.speaker.say(t, { remember: false, show: false }); }
   }
-  async #handoff(what, where) {
-    if (where !== 'phone' && this.platform.web?.show && this.speaker.reader) { // 인터넷 창이 말로를 덮으므로, 할 일을 먼저 듣고 여신다
-      await this.ask(`직접 하실 차례예요. ${what} 열기를 누르면 그 화면이 나와요. 끝나면 맨 위에 있는 돌아가기를 누르세요.`, { hint: '열기' });
-      await this.platform.web.show(); await this.ask('', { mute: true }); await this.platform.web.hide?.(); this.lastSpoke = Date.now(); return;
+  async #handoff(what, where = 'phone') { // 아직 본 화면이 없으면 열어 드릴 창도 없다
+    if (!/^(phone|pc)$/.test(where) && this.platform.web?.show && this.speaker.reader) { // 인터넷 창이 말로를 덮으므로, 할 일을 먼저 듣고 여신다. 컴퓨터의 창에는 돌아가기 버튼이 없다. 닫으시면 돌아온다
+      const desk = this.platform.kind === 'desktop'; await this.ask(`직접 하실 차례예요. ${what} 열기를 누르면 그 화면이 나와요. 끝나면 ${desk ? '그 창을 닫으세요.' : '맨 위에 있는 돌아가기를 누르세요.'}`, { hint: '열기' });
+      await this.platform.web.show(); try { await this.ask('', { mute: true, hint: desk ? '다 했어요' : '' }); } finally { await this.platform.web.hide?.(); } this.lastSpoke = Date.now(); return; // 그만두셔도 창이 말로를 덮고 있지 않게 치운다
     }
     if (where === 'pc') { // 쓰시던 창으로 데려다 드리고, 다 하실 때까지 기다린다
       const q = `직접 하실 차례예요. ${what} 끝나면 말로를 다시 불러서 다 했어요라고 말씀해 주세요.`;
@@ -1145,8 +1145,8 @@ export class Mallo {
       this.lastSpoke = Date.now(); return;
     }
     if (where !== 'phone') await this.platform.web?.show?.();
-    await this.ask(`직접 하실 차례예요. ${what} 끝나면 다 했어요라고 말씀해 주세요.`, { hint: '다 했어요' });
-    if (where !== 'phone') await this.platform.web?.hide?.();
+    try { await this.ask(`직접 하실 차례예요. ${what} 끝나면 다 했어요라고 말씀해 주세요.`, { hint: '다 했어요' }); }
+    finally { if (where !== 'phone') await this.platform.web?.hide?.(); }
     this.lastSpoke = Date.now();
   }
 
