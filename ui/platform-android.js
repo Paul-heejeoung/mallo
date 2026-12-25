@@ -21,6 +21,7 @@ export function android() {
   phone.point = async (x, y) => named(await call('phone.point', x, y));
   phone.open = async (name) => { const r = await call('phone.open', name); if (!r) throw new Error(`${name} 앱이 설치되어 있지 않습니다.`); return phone.look(); };
   phone.photo = (whole) => call('phone.photo', !!whole);
+  phone.aim = (id, label) => call('phone.aim', id, label ?? ''); phone.focused = () => call('phone.focused'); phone.leave = () => call('phone.leave');
   // 화면이 바뀔 때까지 잠깐 기다렸다가 읽는다
   phone.share = async (pkg, text) => { if (!(await call('phone.share', pkg, text))) return null; let s; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 400)); s = await phone.look(); if (s.app === pkg && s.items.some((e) => e.tap)) return s; } return { ...s, self: true }; };
   let readerFn = null; window.__malloReader = (on) => readerFn?.(on);

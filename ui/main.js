@@ -138,6 +138,7 @@ function board(e) {
   if (e.type === 'ask') say.choices = e.choices;
   if (e.type === 'focus') { focus = true; say.old = true; }
   if (e.type === 'remask') say.text = '';
+  if (e.type === 'aimed') { clearTimeout(soon); say.text = ''; } // 톡백이 버튼에 가 있다. 판이 다시 떠서 초점을 빼앗지 않게
   if (!say.text || !['state', 'say', 'answer', 'ask', 'focus'].includes(e.type)) return;
   say.focus = say.focus || focus; clearTimeout(soon); soon = setTimeout(() => { platform.panel({ text: say.text, state: say.state, choices: say.choices, focus: !!say.focus }); say.focus = false; }, 50);
 }

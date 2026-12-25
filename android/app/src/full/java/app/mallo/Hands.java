@@ -36,15 +36,20 @@ public class Hands extends AccessibilityService {
     private void aside(boolean a) { App.core().main.post(() -> { if (panel != null) panel.away(a); }); if (panel != null && panel.up()) SystemClock.sleep(120); }
 
     static void touched() { last = SystemClock.uptimeMillis(); }
+    private Mark mark;                    // 찾은 버튼에 두른 테두리나, 이름표 없는 자리에 얹은 버튼
+    private AccessibilityEvent stood;     // 톡백이 마지막으로 머문 다른 앱의 자리. "이 버튼 뭐야"에 답하려고 자리만 기억하고 글은 물으실 때 읽는다
+    private void unmark() { Mark m = mark; if (m != null) App.core().main.post(m::hide); }
 
-    @Override protected void onServiceConnected() { if (BuildConfig.DEBUG) { android.accessibilityservice.AccessibilityServiceInfo f = getServiceInfo(); f.eventTypes |= AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED; setServiceInfo(f); } 
+    @Override protected void onServiceConnected() {
         self = this;
         getAccessibilityButtonController().registerAccessibilityButtonCallback(new AccessibilityButtonController.AccessibilityButtonCallback() {
             @Override public void onClicked(AccessibilityButtonController c) { App.core().listenNow(); }
         });
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED) { App.core().main.postDelayed(() -> { AccessibilityNodeInfo r = getRootInActiveWindow(), n = r == null ? null : r.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY); Core.log("focus " + e.getPackageName() + " | " + (n == null ? "?" + e.getText() : n.getClassName() + " " + (n.getText() != null ? n.getText() : n.getContentDescription() + " 아래 " + n.getChildCount() + (n.getChildCount() > 0 && n.getChild(0) != null ? n.getChild(0).getText() : "")))); }, 150); return; } // 시험판에서만 온다
+        if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED && e.getPackageName() != null && !getPackageName().contentEquals(e.getPackageName())) stood = AccessibilityEvent.obtain(e);
+        if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null && !getPackageName().contentEquals(e.getPackageName()) || e.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) { Mark m = mark; if (m != null && m.old()) m.hide(); }
+        if (BuildConfig.DEBUG && e.getEventType() == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED) { App.core().main.postDelayed(() -> { AccessibilityNodeInfo r = getRootInActiveWindow(), n = r == null ? null : r.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY); Core.log("focus " + e.getPackageName() + " | " + (n == null ? "?" + e.getText() : n.getClassName() + " " + (n.getText() != null ? n.getText() : n.getContentDescription() + " 아래 " + n.getChildCount() + (n.getChildCount() > 0 && n.getChild(0) != null ? n.getChild(0).getText() : "")))); }, 150); return; } // 시험판에서만 온다
         touched();
     }
     @Override public void onInterrupt() { }
@@ -75,7 +80,7 @@ public class Hands extends AccessibilityService {
     }
 
     synchronized Object look() throws Exception {
-        settle(0);
+        unmark(); settle(0);
         JSONObject o = null;
         for (int i = 0; i < 5; i++) { AccessibilityNodeInfo r = root(); if (r != null) { o = read(r); if (o.getJSONArray("items").length() > 0) break; } SystemClock.sleep(500); }
         if (o == null) throw new Exception("화면을 읽지 못했습니다.");
@@ -124,8 +129,11 @@ public class Hands extends AccessibilityService {
         if (act(n) || n.isScrollable()) { walk(n, items, more, depth, taken); return; }
         for (int i = 0; i < n.getChildCount(); i++) onlyActions(n.getChild(i), items, more, depth + 1, taken);
     }
+    private android.util.DisplayMetrics size; private long sized;
+    private android.util.DisplayMetrics size() { if (size == null || SystemClock.uptimeMillis() - sized > 1000) { size = new android.util.DisplayMetrics(); getSystemService(android.view.WindowManager.class).getDefaultDisplay().getRealMetrics(size); sized = SystemClock.uptimeMillis(); } return size; }
     private JSONObject add(JSONArray items, AccessibilityNodeInfo n, String role, String label) throws Exception {
-        JSONObject o = new JSONObject().put("id", nodes.size()).put("role", role).put("label", label); nodes.add(n); items.put(o); return o;
+        JSONObject o = new JSONObject().put("id", nodes.size()).put("role", role).put("label", label); nodes.add(n); items.put(o);
+        android.util.DisplayMetrics d = size(); Rect q = new Rect(); n.getBoundsInScreen(q); if (!q.isEmpty()) { o.put("x", Math.max(0, Math.min(100, q.centerX() * 100 / d.widthPixels))).put("y", Math.max(0, Math.min(100, q.centerY() * 100 / d.heightPixels))); if (q.width() > d.widthPixels * 7 / 10) o.put("wide", true); } return o;
     }
     private static String text(AccessibilityNodeInfo n) { String d = s(n.getContentDescription()); return d.isEmpty() ? s(n.getText()) : d; }
     private static String label(AccessibilityNodeInfo n, int depth, boolean top) {
@@ -231,7 +239,7 @@ public class Hands extends AccessibilityService {
     // ── 이름표가 없는 화면: 찍어서 이 휴대폰 안에서 글자를 읽고, 그 자리를 누른다 ──
     private android.graphics.Bitmap shot() throws Exception {
         if (android.os.Build.VERSION.SDK_INT < 30) throw new Exception("안드로이드 11보다 낮아 화면을 볼 수 없습니다.");
-        aside(true);
+        if (mark != null && mark.up()) { unmark(); SystemClock.sleep(80); } aside(true);
         try { android.graphics.Bitmap b = Shot.take(this); if (Shot.blank(b)) throw new Exception("이 앱이 화면 찍기를 막아 두었습니다."); return b; } finally { aside(false); }
     }
     synchronized Object see(Eyes eyes) throws Exception {
@@ -284,6 +292,44 @@ public class Hands extends AccessibilityService {
             dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(a, 0, 50)).addStroke(new GestureDescription.StrokeDescription(b, 150, 50)).build(), null, null);
             SystemClock.sleep(500);
         } finally { aside(false); }
+    }
+    /**
+     * 그 버튼에 갖다 대기만 한다. 누르는 것은 사람이 한다.
+     * 톡백을 쓰시면 톡백의 초점을 그 버튼으로 옮기고, 이름표가 없어 그림에서 찾은 자리면 읽히고 눌리는 버튼을 하나 얹어 거기로 옮긴다. 톡백이 없으면 테두리를 둘러 보여 드린다
+     */
+    synchronized Object aim(int id, String label) throws Exception {
+        boolean talk = App.core().reader.on(); Rect r = new Rect(); android.os.Handler ui = App.core().main; if (mark == null) mark = new Mark(this); Mark m = mark;
+        if (spots.containsKey(id)) {
+            r.set(spots.get(id)); int x = r.centerX(), y = r.centerY();
+            if (talk) ui.post(() -> { panelHide(); m.stand(r, label, () -> new Thread(() -> press(x, y)).start()); }); else ui.post(() -> m.frame(r));
+            SystemClock.sleep(talk ? 900 : 100); return new JSONObject().put("ok", !talk || m.held()).put("stand", talk);
+        }
+        AccessibilityNodeInfo n = get(id); n.performAction(AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId()); SystemClock.sleep(150); n = get(id); n.getBoundsInScreen(r);
+        if (!talk) { ui.post(() -> m.frame(r)); return new JSONObject().put("ok", !r.isEmpty()); }
+        ui.post(m::hide);
+        // 말로의 판이 사라지면 톡백이 스스로 첫 자리를 다시 고른다. 그 뒤에 옮기고, 빼앗겼으면 한 번 더 옮긴다
+        ui.post(Hands::panelHide); boolean ok = false;
+        for (int i = 0; i < 8; i++) {
+            SystemClock.sleep(i == 0 ? 120 : 180); if (!n.refresh()) break;
+            if (n.isAccessibilityFocused()) { if (ok) break; ok = true; continue; }
+            ok = n.performAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS);
+            if (!ok && i > 2) { AccessibilityNodeInfo p = n.getParent(); if (p != null && p.isClickable()) n = p; }
+        }
+        ok = n.refresh() && n.isAccessibilityFocused(); Core.log("aim " + ok + " " + label);
+        return new JSONObject().put("ok", ok);
+    }
+    /** 톡백이 방금까지 머물던 자리. 이름이 없으면 그 그림 속의 글자와 곁의 글도 함께 */
+    synchronized Object focused(Eyes eyes) throws Exception {
+        AccessibilityNodeInfo n = stood == null ? null : stood.getSource(); if (n == null || !n.refresh() || !n.isVisibleToUser()) return null;
+        nodes.clear(); nodes.add(null); spots.clear(); String name = act(n) ? label(n, 0, true) : text(n);
+        JSONObject o = add(new JSONArray(), n, act(n) ? role(n) : "글", name); if (name.isEmpty() && n.getViewIdResourceName() != null) o.put("hint", n.getViewIdResourceName().replaceAll(".*[/:]", ""));
+        if (!n.isEnabled()) o.put("disabled", true); if (n.isPassword()) return o.put("password", true);
+        if (!name.isEmpty()) return o;
+        JSONArray near = new JSONArray(); AccessibilityNodeInfo p = n.getParent(); for (int i = 0; p != null && i < p.getChildCount() && near.length() < 4; i++) { AccessibilityNodeInfo c = p.getChild(i); if (c == null || c.equals(n) || !c.isVisibleToUser()) continue; String t = label(c, 0, true); if (!t.isEmpty()) near.put(t); } o.put("near", near);
+        if (android.os.Build.VERSION.SDK_INT >= 30) try {
+            Rect r = new Rect(); n.getBoundsInScreen(r); android.graphics.Bitmap b = shot(); JSONArray in = new JSONArray(); if (r.intersect(0, 0, b.getWidth(), b.getHeight())) for (com.google.mlkit.vision.text.Text.Line l : eyes.lines(b)) { Rect q = l.getBoundingBox(); if (q != null && r.contains(q.centerX(), q.centerY()) && !s(l.getText()).isEmpty()) in.put(s(l.getText())); } o.put("inside", in);
+        } catch (Exception e) { Core.log("focused " + e.getMessage()); }
+        return o;
     }
     synchronized Object back() throws Exception { performGlobalAction(GLOBAL_ACTION_BACK); touched(); return after(); }
 
