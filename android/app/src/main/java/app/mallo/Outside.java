@@ -47,7 +47,7 @@ final class Outside {
     }
 
     /** 말로가 앞에도, 다른 앱 위에도 없고 접근성도 꺼져 있으면 안드로이드가 새 화면을 말없이 막는다. 열었다고 하지 않는다 */
-    private boolean go(Intent i) {
+    boolean go(Intent i) {
         boolean can = core.visible || core.peek != null || Hands.self != null; // 측면 버튼으로 불려 떠 있을 때도 열 수 있다
         try { core.start(i); } catch (Exception e) { Core.log("out " + e.getClass().getSimpleName()); return false; } // 그런 앱이 없거나, 회사에서 막아 둔 휴대폰
         Hands.touched(); return can;

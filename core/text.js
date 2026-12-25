@@ -20,7 +20,7 @@ export function speakable(input) {
 }
 export function clock(h, m) {
   if (h > 24 || m > 59) return `${h}:${m}`;
-  const ap = h < 12 || h === 24 ? '오전' : '오후';
+  const ap = h % 24 === 0 ? '밤' : h === 12 ? '낮' : h < 12 ? '오전' : '오후'; // 오전 12시와 오후 12시는 헷갈린다
   const hh = h % 12 === 0 ? 12 : h % 12;
   return `${ap} ${hh}시${m ? ` ${m}분` : ''}`;
 }

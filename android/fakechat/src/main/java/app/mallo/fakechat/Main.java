@@ -27,6 +27,7 @@ public class Main extends Activity {
             TextView n = new TextView(this); n.setText("뒤에 있는 글"); r.addView(n); Button z = new Button(this); z.setText("뒤에 있는 버튼"); r.addView(z);
             new android.app.AlertDialog.Builder(this).setTitle("사진 권한").setMessage("사진에 접근하도록 허용할까요?").setPositiveButton("허용", (d, i) -> { }).setNegativeButton("거부", (d, i) -> { }).show(); return;
         }
+        if ("song".equals(show)) { Song.open(this); return; }
         if ("shop".equals(show)) { Shop.open(this); return; }
         if ("ad".equals(show)) { Shop.ad(this); return; }
         if ("dictate".equals(show)) { Dictate.open(this); return; }

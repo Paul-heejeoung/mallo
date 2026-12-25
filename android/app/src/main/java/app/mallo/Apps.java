@@ -14,7 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 
 final class Apps {
-    private record One(String name, String pkg, String cls) { }
+    record One(String name, String pkg, String cls) { }
     /** 사람들이 부르는 이름 → 앱 묶음 이름의 일부 */
     private static final Map<String, String> ALIAS = Map.ofEntries(
             Map.entry("카톡", "com.kakao.talk"), Map.entry("카카오톡", "com.kakao.talk"), Map.entry("코레일", "com.korail.talk"), Map.entry("코레일톡", "com.korail.talk"), Map.entry("기차", "com.korail.talk"), Map.entry("기차표", "com.korail.talk"), Map.entry("콩", "kr.co.kbs.kong"),
@@ -46,14 +46,18 @@ final class Apps {
         Hands.touched(); return true;
     }
 
-    static String open(Core core, String name) {
+    /** 사람들이 부르는 이름으로 앱 하나를 찾는다 */
+    static One find(Context c, String name) {
         String w = norm(name == null ? "" : name); if (w.isEmpty()) return null;
-        List<One> l = all(core.app); One hit = null;
+        List<One> l = all(c); One hit = null;
         for (One o : l) if (norm(o.name).equals(w)) { hit = o; break; }
         String al = ALIAS.get(w);
         if (hit == null && al != null) for (String x : al.split("\\|")) for (One o : l) if (hit == null && (o.pkg.equals(x) || (!x.contains(".") && o.pkg.contains(x)))) hit = o;
         if (hit == null && w.length() > 1) for (One o : l) if (norm(o.name).contains(w) || (norm(o.name).length() > 2 && w.contains(norm(o.name)))) { hit = o; break; }
-        if (hit == null) return null;
+        return hit;
+    }
+    static String open(Core core, String name) {
+        One hit = find(core.app, name); if (hit == null) return null;
         core.start(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(hit.pkg, hit.cls).addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
         Hands.touched();
         return hit.name;

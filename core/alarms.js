@@ -222,10 +222,11 @@ export function phrase(s, wake) {
   return { say: /(라고|다고|자고)$/.test(s) ? `${s} 하셨어요.` : /[.!?]$/.test(s) ? s : /(요|다|야|까|지|자|줘)$/.test(s) ? `${s}.` : `${s} 알림이에요.` };
 }
 export function when(a, now) {
-  const d = new Date(a.at), n = new Date(now), c = clock(d.getHours(), d.getMinutes()).replace(/^오전 12시/, '밤 12시').replace(/^오후 12시/, '낮 12시');
+  const d = new Date(a.at), n = new Date(now), c = clock(d.getHours(), d.getMinutes());
   if (a.every != null) return `${a.every === 'day' ? '매일' : a.every === 'weekday' ? '평일마다' : a.every === 'weekend' ? '주말마다' : `매주 ${DAYS[a.every]}요일`} ${c}`;
-  const diff = Math.round((new Date(d).setHours(0, 0, 0, 0) - n.setHours(0, 0, 0, 0)) / 864e5);
-  return `${['오늘', '내일', '모레'][diff] ?? `${d.getMonth() + 1}월 ${d.getDate()}일`} ${c}`;
+  const e = new Date(d); if (!d.getHours()) e.setDate(e.getDate() - 1); // 밤 12시는 그 전날 밤으로 부른다. 내일 0시는 "오늘 밤 12시"다
+  const diff = Math.round((e.setHours(0, 0, 0, 0) - n.setHours(0, 0, 0, 0)) / 864e5);
+  return `${diff < 0 ? '이따' : ['오늘', '내일', '모레'][diff] ?? `${e.getMonth() + 1}월 ${e.getDate()}일`} ${c}`;
 }
 export const what = (a) => (a.wake || /^일어나실 시간/.test(a.say) ? '일어나시라고' : a.run ? a.run.replace(/\s?(읽어|알려)\s?줘$/, '') : a.say.replace(/\s?하셨어요\.$/, '').replace(/ 드실 시간이에요\.$/, ' 드시라고').replace(/ 알림이에요\.$/, '').replace(/\.$/, '') || '알림');
 export const label = (a, now) => `${when(a, now)}에${a.run ? ` ${josa(what(a), '을/를')}` : !a.say ? '' : ` ${/(라고|다고|자고)$/.test(what(a)) ? what(a) : josa(what(a), '이라고/라고')}`}`;
