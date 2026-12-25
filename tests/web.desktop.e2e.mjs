@@ -7,7 +7,7 @@ const step = async (n, f) => { const t = Date.now(); try { await f(); console.lo
 try {
   const page = await app.firstWindow(); await page.waitForFunction(() => window.mallo?.platform?.web);
   /** 앱 안의 인터넷 창을 부른다. 답은 화면 글 한 줄씩과 사이트가 띄운 창 */
-  const web = (name, ...a) => page.evaluate(async ([name, a]) => { const s = await window.mallo.platform.web[name](...a).catch((e) => ({ err: e.message, items: [] })); return { err: s.err, title: s.title, url: s.url, said: s.said, same: s.same, items: s.items.map((e) => ({ id: e.id, role: e.role, label: e.label })), text: s.items.map((e) => `${e.role} ${e.label}`).join('\n') }; }, [name, a]);
+  const web = (name, ...a) => page.evaluate(async ([name, a]) => { const s = await window.mallo.platform.web[name](...a).catch((e) => ({ err: e.message, items: [] })); return { err: s.err, title: s.title, url: s.url, said: s.said, same: s.same, kid: s.kid, items: s.items.map((e) => ({ id: e.id, role: e.role, label: e.label })), text: s.items.map((e) => `${e.role} ${e.label}${e.value ? `=${e.value}` : ''}`).join('\n') }; }, [name, a]);
   const tap = async (s, l) => { const e = s.items.find((x) => x.label === l); assert.ok(e, `${l} 없음\n${s.text}`); return web('tap', e.id); }, went = () => srv.hits.filter((h) => h.url.startsWith('/book')).length;
   await step('확인창은 먼저 취소로 답하고, 네라고 하신 그 글에만 한 번 확인으로 답한다', async () => {
     let s = await web('open', srv.url('alert.html')); s = await tap(s, '예약하기'); assert.deepEqual(s.said, [{ type: 'confirm', text: '12월 26일 오전 10시로 예약하시겠습니까?', ok: false, now: true }]); assert.match(s.text, /^확인창 12월 26일 오전 10시로 예약하시겠습니까\?/); assert.equal(went(), 0);
@@ -15,7 +15,17 @@ try {
     s = await tap(r, '예약하기'); assert.equal(s.said[0].ok, false); assert.equal(went(), 1); s = await tap(s, '오전 11시 선택'); assert.match(s.text, /^알림창 선택하신 시간은 방금 마감되었습니다/);
     s = await web('open', srv.url('confirm.html?hi')); assert.match(s.text, /^알림창 밤 11시부터/); s = await tap(s, '배송 메모'); assert.match(s.text, /^입력창 배송 메모를 적어 주세요/); assert.match(s.text, /글 메모 없음/);
   });
-  await step('새 창으로 여는 안내와 신청서가 이 창에서 열리고, 보낸 내용도 그대로다', async () => {
+  await step('새 창에서 고른 주소와 인증 결과가 보던 쪽으로 돌아온다. 적던 것도 그대로다', async () => {
+    const count = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length), back = (s) => { assert.equal(s.title, '배송지 적기', s.text); assert.equal(s.kid, undefined); assert.match(s.text, /입력칸 받는 분=김보람/); };
+    let s = await web('open', srv.url('popback.html')); s = await web('type', s.items.find((x) => x.label === '받는 분').id, '김보람'); s = await tap(s, '우편번호 찾기'); assert.equal(s.title, '주소 고르기'); assert.equal(s.kid, true); assert.equal(s.said, undefined); // 막혔다는 알림창이 없다
+    s = await tap(s, '서울 중구 세종대로 110'); back(s); assert.equal(s.same, undefined); assert.match(s.text, /우편번호=04524[\s\S]*주소=서울 중구 세종대로 110/);
+    s = await tap(s, '우편번호 찾기'); s = await tap(s, '서울 중구 태평로1가 31'); assert.equal(s.kid, true); assert.equal(s.said[0].text, '지번 주소로 넣을까요?'); assert.equal(s.said[0].ok, false); s = await web('again', ['지번 주소로 넣을까요?']); back(s); assert.match(s.text, /우편번호=04519/); // 새 창이 되물어도 똑같이 여쭙는다
+    s = await tap(s, '본인 인증 창 열기'); if (!/다 했습니다/.test(s.text)) s = await web('look'); s = await tap(s, '다 했습니다'); back(s); if (!/마쳤습니다/.test(s.text)) s = await web('look'); assert.match(s.text, /본인 인증을 마쳤습니다/); // 빈 창을 먼저 열고 나중에 주소를 넣는 다른 회사의 창
+    s = await tap(s, '배송 안내'); assert.match(s.text, /notice=1/); assert.equal(await count(), 3); s = await web('back'); back(s); assert.equal(await count(), 2); s = await tap(s, '배송 안내'); s = await web('open', srv.url('ok.html')); assert.equal(await count(), 2); assert.equal(s.kid, undefined);
+    s = await web('open', srv.url('nest.html?n=0')); for (let i = 1; i <= 7; i++) { s = await tap(s, '다음 안내'); assert.match(s.text, new RegExp(`안내 ${i}쪽`)); } assert.equal(await count(), 7); // 새 창이 새 창을 여는 쪽: 다섯 겹이 되면 보던 창에서 이어 연다
+    s = await web('back'); assert.match(s.text, /안내 6쪽/); s = await web('back'); assert.match(s.text, /안내 5쪽/); s = await web('back'); assert.match(s.text, /안내 4쪽/); assert.equal(await count(), 6); await web('open', srv.url('ok.html')); assert.equal(await count(), 2);
+  });
+  await step('새 창으로 여는 안내와 신청서가 이어서 열리고, 보낸 내용도 그대로다', async () => {
     for (const [l, re] of [['발급 안내', /방식 GET[\s\S]*a=1/], ['민원 안내 열기', /방식 GET[\s\S]*b=1/], ['발급 신청서 열기', /방식 POST[\s\S]*kind=등본/], ['본인 인증 창 열기', /방식 POST[\s\S]*enc=TOKEN123/], ['신청 창 열기', /방식 GET[\s\S]*c=1/]]) { let s = await web('open', srv.url('newwin.html')); s = await tap(s, l); assert.match(s.text, re, l); }
   });
   await step('열리자마자 저절로 뜨는 창은 보던 쪽을 덮지 않고, 눌러서 늦게 뜨는 창은 열린다. 떠나지 말라는 쪽에서도 다음 쪽으로 간다', async () => {
@@ -27,6 +37,9 @@ try {
     await main(({ BrowserWindow, dialog }) => { global.boxes = []; global.pick = 1; dialog.showMessageBox = async (_, o) => { global.boxes.push([o.message, ...o.buttons]); return { response: global.pick }; }; BrowserWindow.getAllWindows().find((w) => /localhost/.test(w.webContents.getURL())).isVisible = () => true; });
     await press(0); assert.equal(went(), n); await main(() => { global.pick = 0; }); await press(0); s = await web('look'); assert.equal(went(), n + 1); assert.match(s.text, /예약번호 A1024/); await press(1);
     assert.deepEqual(await main(() => global.boxes), [['12월 26일 오전 10시로 예약하시겠습니까?', '확인', '취소'], ['12월 26일 오전 10시로 예약하시겠습니까?', '확인', '취소'], ['선택하신 시간은 방금 마감되었습니다. 다른 시간을 골라 주세요.', '확인']]);
+    // 우편번호처럼 새 창에서 직접 고르시면, 그 창이 닫히고 보던 창이 다시 앞에 온다
+    s = await web('open', srv.url('popback.html')); await new Promise((r) => setTimeout(r, 2600)); await press(0); await new Promise((r) => setTimeout(r, 900)); await main(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => /post\.html/.test(w.webContents.getURL())).webContents.executeJavaScript('document.querySelector("button").click()', true)); await new Promise((r) => setTimeout(r, 900));
+    assert.deepEqual((await main(() => global.trace.filter((t) => t[0] === 'web').map((t) => t[1]))).map((u) => u.replace(/^.*\//, '')).slice(-2), ['', 'popback.html']); s = await web('look'); assert.match(s.text, /우편번호=04524/);
     s = await web('open', srv.url('onload.html')); assert.match(s.text, /예방 접종은 평일 오전 9시부터/); await new Promise((r) => setTimeout(r, 2600)); await press(0); await new Promise((r) => setTimeout(r, 1800)); s = await web('look'); assert.match(s.text, /late=1/);
   });
 } catch (e) { bad++; console.error('✖', e.message); } finally { await app.close().catch(() => {}); srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }

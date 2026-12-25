@@ -277,7 +277,8 @@ export function easy(url) {
   const q = u.pathname.match(/\/search\/([^/]+)/)?.[1] ?? (/^\/search\/?$/.test(u.pathname) && u.hostname === 'm.map.naver.com' ? null : u.searchParams.get('query')); return q ? `https://m.map.naver.com/search?query=${encodeURIComponent(decodeURIComponent(q))}` : url;
 }
 
-/** native: {load(url), run(js, act), loading(), back(), show(), hide(), said(), answer(list)}. act: 누르거나 보내는 것이면 true
+/** native: {load(url, stay), run(js, act), loading(), back(), show(), hide(), said(), answer(list), depth()}. act: 누르거나 보내는 것이면 true, stay: 열린 새 창은 닫지 않고 그 안에서 연다
+ *  depth: 홈페이지가 연 새 창이 몇 개 열려 있는지. 읽고 누르는 것은 늘 맨 위의 창이고, back은 더 돌아갈 데가 없으면 그 창을 닫는다
  *  said: 그사이 사이트가 띄운 창 [{type, text, ok}]. 화면에는 now(누르는 그 순간에 뜬 것)를 붙이고, did는 누른 뒤 화면이 바뀌었거나 무언가 보냈다, sent는 무언가 보냈다는 뜻이다. answer: 다음에 이 글과 똑같은 확인창이 뜨면 한 번만 확인으로 답한다 */
 export function makeWeb(native) {
   const run = async (expr, act = false) => { const r = await native.run(`(()=>{try{${SETUP};return JSON.stringify({v:${expr}})}catch(e){return JSON.stringify({e:String(e&&e.stack||e)})}})()`, act); if (r == null) return null; const j = JSON.parse(r); if (j.e) throw new Error(`페이지 안 오류 ${j.e.slice(0, 300)}`); return j.v; };
@@ -291,21 +292,21 @@ export function makeWeb(native) {
     if (!s) throw new Error('페이지를 열지 못했습니다.');
     return s;
   };
-  const told = async () => (await native.said?.().catch(() => null)) ?? [];
+  const told = async () => (await native.said?.().catch(() => null)) ?? [], deep = async () => (await native.depth?.().catch(() => 0)) ?? 0;
   const NAME = { alert: '알림창', confirm: '확인창', prompt: '입력창' };
   /** 읽고, 그사이 사이트가 띄운 창의 글을 맨 앞에 붙인다. 지도처럼 못 읽는 주소로 갔으면 읽기 쉬운 주소로 바꿔 연다 */
   const look = async (hop = true, early = [], late = []) => {
-    let s = await read(); const to = easy(s.url); if (hop && to !== s.url) { await native.load(to); await settle(); s = await read(); }
+    let s = await read(); const to = easy(s.url); if (hop && to !== s.url) { await native.load(to, true); await settle(); s = await read(); } if (await deep()) s.kid = true;
     const all = [...early.map((x) => ({ ...x, now: true })), ...late, ...(await told())], said = all.filter((x, i) => all.findIndex((y) => y.type === x.type && y.text === x.text && y.ok === x.ok) === i);
     if (said.length) { s.said = said; s.items = [...said.map((x, i) => ({ id: -1 - i, role: NAME[x.type] ?? NAME.alert, label: x.text })), ...s.items]; }
     last = JSON.stringify(s.items); return s;
   };
   /** 누르거나 보낸 뒤: 달라진 것이 없으면 조금 더 기다려 보고, 채우지 않아 막혔으면 어느 칸인지 말한다 */
   const after = () => run('__mallo.after()').catch(() => null);
-  const landed = async (yes = 0) => {
-    const early = await told(); await settle(); let a = await after(); if (a?.same) { await wait(1200); await loaded(); await busy(); a = await after(); }
+  const landed = async (at, yes = 0) => {
+    const early = await told(), done = async () => ((await deep()) === at ? after() : null); await settle(); let a = await done(); if (a?.same) { await wait(1200); await loaded(); await busy(); a = await done(); } // 새 창이 열리거나 닫혔으면 다른 화면이다
     const late = await told(), asked = (l) => l.some((x) => x.type === 'confirm'); // 서버에 물어보고 나서 되묻는 쪽도 있다. 네라고 하신 창이 뜨기를 조금 더 기다린다
-    if (yes && !asked(early) && !asked(late)) { for (let i = 0; i < 12 && !asked(late); i++) { await wait(400); late.push(...(await told())); } if (asked(late)) { await settle(); a = await after(); } }
+    if (yes && !asked(early) && !asked(late)) { for (let i = 0; i < 12 && !asked(late); i++) { await wait(400); late.push(...(await told())); } if (asked(late)) { await settle(); a = await done(); } }
     await native.answer?.([]); const s = await look(true, early, late); if (s.said) Object.assign(s, { did: !a?.same || a.sent, sent: !a || a.sent }); if (!a?.same || s.said) return s;
     if (a.bad.length) s.bad = a.bad.map(([n, m]) => `${n || '이름 없는 칸'}(${m})`).join(', '); else s.same = true; return s;
   };
@@ -313,10 +314,10 @@ export function makeWeb(native) {
     /** 다시 읽기. 늦게 뜨는 결과를 기다렸다가 읽는다. 아까와 똑같으면 바뀌기를 잠깐 더 기다려 본다 */
     async look() { await loaded(); await busy(); const was = last; let s = await look(); for (let i = 0; i < 4 && last === was; i++) { await wait(400); await busy(); s = await look(); } return s; },
     async open(url) { from = 'top'; await native.load(easy(url)); await settle(); return look(); },
-    async tap(id) { from = 'top'; const r = await run(`__mallo.tap(${Number(id)})`, true); if (r !== true) throw new Error(why(r)); return landed(); },
+    async tap(id) { from = 'top'; const at = await deep(), r = await run(`__mallo.tap(${Number(id)})`, true); if (r !== true) throw new Error(why(r)); return landed(at); },
     /** 방금 누른 것을 한 번 더 누르되, 이 글들과 똑같은 확인창에는 확인으로 답한다. 사용자가 네라고 하신 뒤에만 쓴다. id: 화면이 새로 그려져 그 버튼이 바뀌었을 때 누를 것 */
-    async again(yes, id) { from = 'top'; await native.answer?.(yes); const r = await run('__mallo.hit?.isConnected ? __mallo.redo() : ' + (id > 0 ? `__mallo.tap(${Number(id)})` : '"gone"'), true); if (r !== true) { await native.answer?.([]); throw new Error(why(r)); } return landed(yes.length); },
-    async type(id, text, submit) { from = 'top'; const r = await run(`__mallo.type(${Number(id)},${JSON.stringify(String(text ?? ''))},${!!submit})`, true); if (r !== true) throw new Error(why(r)); if (submit) return landed(); await settle(); return look(); },
+    async again(yes, id) { from = 'top'; await native.answer?.(yes); const at = await deep(), r = await run('__mallo.hit?.isConnected ? __mallo.redo() : ' + (id > 0 ? `__mallo.tap(${Number(id)})` : '"gone"'), true); if (r !== true) { await native.answer?.([]); throw new Error(why(r)); } return landed(at, yes.length); },
+    async type(id, text, submit) { from = 'top'; const at = await deep(), r = await run(`__mallo.type(${Number(id)},${JSON.stringify(String(text ?? ''))},${!!submit})`, true); if (r !== true) throw new Error(why(r)); if (submit) return landed(at); await settle(); return look(); },
     async scroll(d) {
       await run(`__mallo.scroll(${JSON.stringify(d)})`); from = 'here'; await wait(700); await busy(); let s = await look(); if (d === 'up') return s;
       if (!s.more) { await run('__mallo.deep(1)'); await wait(900); await busy(); await run('__mallo.deep(0)'); s = await look(); if (!s.more) s.end = true; } return s;

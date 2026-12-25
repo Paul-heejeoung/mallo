@@ -58,6 +58,7 @@ test('화면 글에 덜 읽었다는 것, 막힌 칸, 달라진 것이 없다는
   assert.match(r.out[0], /주소="https:\/\/a\.kr\/x">\n\(일부만 읽음: 넘기면 더 있음\. 다 보기 전에는 없다거나 모두 몇 개라고 하지 않는다\)\n\[1\] 입력칸 "가는 날" 값="2026-12-26" \(쓰지 못하고 눌러서 고르는 칸\)\n\[2\] 버튼 "예매" 칸="특실"/); assert.match(r.out[0], /\(더 있음: 화면을 넘기면 보임\)\n<\/화면>$/);
   assert.match(r.out[1], /^실패: 다른 회사의 화면이라 읽지도 누르지도 못합니다\./); assert.match(r.out[2], /\n\(채워야 할 칸이 있어 넘어가지 못함: 이름\(이 입력란을 작성하세요\.\)\)\n/);
   assert.match(r.out[3], /\n\(방금 한 일로 화면에 달라진 것이 없음\./); assert.match(r.out[4], /마지막 줄"\n\(끝까지 넘겼음\)\n<\/화면>$/); assert.match(r.out[5], /다시 읽은 화면/);
+  assert.match((await play({ open: async () => page([txt(1, '주소 고르기')], { kid: true }) }, [OPEN])).out[0], />\n\(홈페이지가 새 창으로 연 화면이다\. [^\n]*web_back으로 닫으면 앞 화면으로 돌아간다\)\n\[1\]/);
   const long = await play({ open: async () => page(Array.from({ length: 300 }, (_, i) => txt(i + 1, `안내 글 ${i} ${'가'.repeat(60)}`))) }, [OPEN]); assert.match(long.out[0], />\n\(일부만 읽음/); assert.match(long.out[0], /\(더 있음/); // 글자 수로 잘렸을 때도 말한다
 });
 test("앞부분만 보고 '없어요', '다섯 편이에요'라고 하면 한 번 돌려보낸다", async () => {
