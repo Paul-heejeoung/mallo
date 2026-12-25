@@ -559,7 +559,7 @@ export class Mallo {
     if (pf.peek?.up() && !this.ai && ['task', 'unsure'].includes(intent) && /화면|여기|이거|이것|이\s?(앱|글|페이지|창)/.test(text) && /읽어|말해|알려|찾아|뭐|뭘|무슨|왜|얼마|언제|몇/.test(text)) return this.#peek({ do: 'read', part: true });
     const viewed = this.ai && this.shot && this.now() - this.shot.at < 600000 && basic.what(text)?.k === 'where'; // 사진을 보신 뒤의 "여기가 어디야"는 사진 속의 곳을 물으신 것이다
     const no = !viewed && pf.full === false && basic.what(text);
-    if (no && pf.peek && this.unseen !== text && /^(press|screen)$/.test(no.k) && await this.#peek(no.k === 'screen' ? { do: 'read' } : peek.wants(text, true) ?? { do: 'press', name: '' })) return; // 기본판도 측면 버튼으로 부르시면 화면을 읽고 자리를 알려 드린다
+    if (no && pf.peek && this.unseen !== text && /^(press|screen)$/.test(no.k) && !/어떻게|방법/.test(text) && await this.#peek(no.k === 'screen' ? { do: 'read' } : peek.wants(text, true) ?? { do: 'press', name: '' })) return; // 기본판도 측면 버튼으로 부르시면 화면을 읽고 자리를 알려 드린다
     const way = no && basic.reply(no); if (way) return this.#cannot(way); // AI를 이어도 못 하는 일이면 AI를 권하지 않는다
     const web = !viewed && pf.lite && !['weather', 'time', 'date'].includes(intent) && (intent === 'news' ? lite.news(pf.lite) : lite.cannot(text, pf.lite, !!this.ai)); if (web) return this.#web(web); // 웹에서는 AI를 이어도 못 하는 일이다
     const cant = (pf.trial ?? pf.lite)?.[intent]; if (cant) return say(cant);
