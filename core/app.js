@@ -178,6 +178,7 @@ export class Mallo {
       return r.text;
     }
     this.#state(this.pending ? 'waiting' : this.busy ? 'working' : 'idle');
+    if (r?.tell && !soft && !(this.pending && (this.pending.auto && this.speaker.reader || r.error === 'silence' && !this.pending.silent))) { await this.speaker.say(r.tell, { remember: false }); return null; } // 받아쓰기가 먹통이거나 거듭 못 들었을 때, 무엇을 하시면 되는지를 기기가 함께 준다(ui/ear.js)
     if (r?.error === 'cancelled' || soft && r?.error !== 'permission') return null;
     const deaf = { offline: '인터넷이 끊겨서 말씀을 알아듣지 못했어요. 글로 입력하시거나, 인터넷을 확인한 뒤 다시 말씀해 주세요.', nomic: '마이크를 찾지 못했어요. 글로 입력해 주세요.', unable: '여기서는 말하기 버튼을 쓸 수 없어요. 글 입력란에서 키보드의 받아쓰기로 말씀하시면 돼요.' }[r?.error];
     if (deaf) { this.autoListen = false; await this.speaker.say(deaf, { remember: false }); return null; }

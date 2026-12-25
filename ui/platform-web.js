@@ -1,5 +1,6 @@
 import * as speech from './voices.js';
 import { tone, VIBES } from './signals.js';
+import { ear } from './ear.js';
 
 // 설치하지 않고 써 보는 체험판. 두뇌는 앱과 같고, 메시지만 지어낸 것이다. 진짜 카카오톡과 문자에는 닿지 않는다.
 const ONLY = '휴대폰에 설치한 말로에서 할 수 있어요.';
@@ -10,7 +11,7 @@ function chosen() {
 export function web() {
   const real = document.documentElement.dataset.edition === 'web'; // 'web'이면 설치 없이 진짜로 쓰는 말로, 아니면 체험판
   const Rec = window.SpeechRecognition ?? window.webkitSpeechRecognition, mem = new Map(), ago = (m) => Date.now() - m * 60000;
-  let read = false, cancel = null, rec = null, heard = false, told = false;
+  let read = false, cancel = null, heard = false, told = false;
   /** 소리가 나지 않는 브라우저. 조용히 넘어가면 앱이 멈춘 줄 아신다 */
   const mute = () => { if (told) return; told = true; tone('error'); dispatchEvent(new Event('mallo-mute')); };
   const talks = [
@@ -42,18 +43,7 @@ export function web() {
       },
       stop() { window.speechSynthesis?.cancel(); cancel?.(); },
     },
-    stt: {
-      available: !!Rec,
-      listen: () => new Promise((resolve) => {
-        if (!Rec) return resolve({ error: 'none' });
-        const x = (rec = new Rec()); let got = '', why = 'silence'; x.lang = 'ko-KR'; x.interimResults = false; x.maxAlternatives = 1;
-        const guard = setTimeout(() => x.stop(), 15000);
-        x.onresult = (e) => { got = [...e.results].map((r) => r[0].transcript).join(' '); }; x.onerror = (e) => { why = { 'not-allowed': 'permission', 'service-not-allowed': 'unable', 'language-not-supported': 'unable', network: 'offline', 'audio-capture': 'nomic', aborted: 'cancelled' }[e.error] ?? 'silence'; if (why === 'unable') pf.stt.available = false; };
-        x.onend = () => { clearTimeout(guard); if (rec === x) rec = null; resolve(got ? { text: got } : { error: why }); };
-        try { x.start(); } catch { resolve({ error: 'silence' }); }
-      }),
-      stop() { rec?.abort(); },
-    },
+    stt: ear(Rec, { granted: async () => (await navigator.permissions?.query({ name: 'microphone' }))?.state === 'granted' }),
     store: { get: async (k) => (k === 'welcomed' ? true : mem.get(k) ?? (k === 'look' ? chosen() : undefined)), set: async (k, v) => { mem.set(k, v); } }, // 아무것도 남기지 않는다
     secret: { get: async () => null, set: async () => {} },
     async http(r) { const x = await fetch(r.url, { method: r.method ?? 'GET' }); return { status: x.status, text: await x.text(), headers: {} }; },
