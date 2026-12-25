@@ -4,7 +4,7 @@ using UIA; using Windows.Graphics.Imaging; using Windows.Media.Ocr;
 static class Probe {
     [STAThread] static void Main(string[] a) {
         SetProcessDpiAwarenessContext(new IntPtr(-4)); Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
-        switch (a[0]) { case "win": Win(); break; case "wpf": Wpf(); break; case "read": Console.WriteLine(Read(New(), new IntPtr(long.Parse(a[1])))); break; case "block": Block(); break; case "front": Front(); break; case "ocr": Ocr(); break; case "desk": Desk(); break; case "try": Try(int.Parse(a[1]), new IntPtr(long.Parse(a[2]))); break; case "draw": Draw(); break; case "native": Native(); break; }
+        switch (a[0]) { case "win": Win(); break; case "wpf": Wpf(); break; case "read": Console.WriteLine(Read(New(), new IntPtr(long.Parse(a[1])))); break; case "block": Block(); break; case "front": Front(); break; case "ocr": Ocr(); break; case "desk": Desk(); break; case "try": Try(int.Parse(a[1]), new IntPtr(long.Parse(a[2]))); break; case "draw": Draw(); break; case "native": Native(); break; case "front2": Front2(); break; case "hold": Hold(); break; case "thin": Thin(); break; case "speed": Speed(); break; }
     }
     static void P(string s) { Console.WriteLine(s); Console.Out.Flush(); }
     static IUIAutomation2 New() { IUIAutomation2 u = new CUIAutomation8(); u.ConnectionTimeout = 2000; u.TransactionTimeout = 2500; return u; }
@@ -94,6 +94,36 @@ static class Probe {
         }
         a.Kill();
     }
+    // 오래 떠 있던 프로세스가 앞으로 가져올 때. 바로 앞에 쓰는 분이 글쇠를 눌렀다
+    static void Hold() { P("0"); for (string l; (l = Console.In.ReadLine()) != null;) { var q = l.Split(' '); if (q[0] == "press") { SendInput(2, new[] { K(int.Parse(q[1]), false), K(int.Parse(q[1]), true) }, 40); P("눌렀음"); } else if (q[0] == "out") P(Out(me, $"try {q[1]} {q[2]}")); else { var h = new IntPtr(long.Parse(q[2])); bool ok = ways[int.Parse(q[1])].Item2(h); Thread.Sleep(400); var f = GetForegroundWindow(); P($"{(f == h ? "됨" : "안 됨")} (허락 {ok}, 지금 {Title(f)}[{Class(f)}])"); } } }
+    static void Front2() {
+        var a = Go(app, "plain 가", out var A); var hand = Go(me, "hold", out _); var typist = Go(me, "hold", out _); string Ask(Process p, string s) { p.StandardInput.WriteLine(s); p.StandardInput.Flush(); return p.StandardOutput.ReadLine(); }
+        foreach (var when in new[] { "보통 창", "시작 메뉴", "관리자 창" }) foreach (var way in new[] { "in 0", "in 1", "in 2", "in 3", "in 4", "in 5", "in 6", "out 0", "out 2", "out 3", "out 4" }) { Process x = null; IntPtr X; try {
+            if (when == "보통 창") { x = Go(app, "plain 나", out X); Raise(X); } else if (when == "시작 메뉴") { Raise(A); Ask(typist, "press 91"); Thread.Sleep(2000); } else { File.WriteAllText("high.flag", ""); Thread.Sleep(1500); }
+            if (when == "관리자 창") { File.WriteAllText("high.key", ""); Thread.Sleep(400); } else Ask(typist, "press 16"); Thread.Sleep(200); var f = GetForegroundWindow(); string was = $"{Title(f)}[{Class(f)}]"; P($"{when} | {way.Split(' ')[0]} {ways[int.Parse(way.Split(' ')[1])].Item1}: {(f == A ? "처음부터 앞에 있음 " : "")}{Ask(hand, $"{way} {A.ToInt64()}")} 앞서 {was}");
+        } catch (Exception e) { P($"{when} | {way}: {e.Message}"); } finally { if (x != null) { x.Kill(); x.WaitForExit(); } File.Delete("high.flag"); Thread.Sleep(500); if (when == "시작 메뉴" && GetForegroundWindow() != A) { Ask(typist, "press 27"); Thread.Sleep(600); } } }
+        a.Kill(); hand.Kill(); typist.Kill();
+    }
+    // 층층이 물을 때와 한꺼번에 물을 때
+    static void Speed() {
+        foreach (var what in new[] { "form", "wpf" }) { var p = Go(app, what, out var h); try { Raise(h); Thread.Sleep(1000); var u = New(); u.TransactionTimeout = 20000; int[] all = { 30001, 30003, 30005, 30008, 30010, 30011, 30012, 30013, 30019, 30020, 30024, 30031, 30040, 30045, 30046, 30047, 30048, 30049, 30050, 30055, 30057, 30058, 30070, 30079, 30086, 30101, 30173 }, few = { 30001, 30003, 30005, 30010, 30019, 30020 };
+            IUIAutomationCacheRequest Want(TreeScope s, int[] ps) { var q = u.CreateCacheRequest(); foreach (int x in ps) q.AddProperty(x); q.TreeFilter = u.CreateAndCondition(u.ControlViewCondition, u.CreatePropertyCondition(30022, false)); q.TreeScope = s; return q; }
+            foreach (var (name, ps) in new[] { ("스물일곱 가지", all), ("여섯 가지", few) }) { var kids = Want(TreeScope.TreeScope_Children, ps); var whole = Want(TreeScope.TreeScope_Subtree, ps); for (int i = 0; i < 3; i++) {
+                int calls = 0, n = 0, m = 0; void Walk(IUIAutomationElement e) { calls++; var a = e.BuildUpdatedCache(kids).GetCachedChildren(); if (a != null) for (int j = 0; j < a.Length; j++) { n++; Walk(a.GetElement(j)); } } void Count(IUIAutomationElement e) { var a = e.GetCachedChildren(); if (a != null) for (int j = 0; j < a.Length; j++) { m++; Count(a.GetElement(j)); } }
+                var t = Stopwatch.StartNew(); Walk(u.ElementFromHandle(h)); long x1 = t.ElapsedMilliseconds; t.Restart(); Count(u.ElementFromHandleBuildCache(h, whole)); P($"{what} {name}: 층층이 {x1}ms ({calls}번, {n}개), 한꺼번에 {t.ElapsedMilliseconds}ms ({m}개)"); } }
+        } catch (Exception e) { P($"{what}: 0x{e.HResult:X8} {e.Message}"); } finally { p.Kill(); } }
+    }
+    // 글자 읽기 전에 획을 가늘게 하거나 또렷하게 하면 나아지나
+    static void Thin() {
+        var ko = OcrEngine.AvailableRecognizerLanguages.FirstOrDefault(l => l.LanguageTag.StartsWith("ko")); if (ko == null) { P("한국어 글자 읽기 없음"); return; } var eng = OcrEngine.TryCreateFromLanguage(ko);
+        var say = new[] { "기차표 예매 안내", "시간표 보기", "받는 사람 주소를 써 주세요", "총 결제 금액 35,000원", "로그인이 필요합니다", "다음 단계로 넘어가기", "휴대전화 010-1234-5678", "설정을 저장했습니다", "취소하고 처음으로 돌아가기", "오늘 오후 3시 회의가 있습니다", "창문 닫기", "최근 검색한 책 찾기" }; var sum = new Dictionary<string, (double, int)>();
+        foreach (var face in new[] { "Malgun Gothic", "Gulim" }) foreach (int pt in new[] { 9, 12, 16, 20, 28 }) foreach (var bold in new[] { FontStyle.Regular, FontStyle.Bold }) foreach (var dark in new[] { false, true }) using (var fnt = new Font(face, pt, bold)) using (var b = new Bitmap(900, say.Length * pt * 3 + 20, PixelFormat.Format32bppRgb)) {
+            using (var g = Graphics.FromImage(b)) { g.Clear(dark ? Color.FromArgb(30, 40, 60) : Color.White); g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit; for (int i = 0; i < say.Length; i++) g.DrawString(say[i], fnt, dark ? Brushes.White : Brushes.Black, 20, 10 + i * pt * 3); }
+            var line = new StringBuilder($"{face} {pt}pt {(bold == FontStyle.Bold ? "굵게" : "보통")} {(dark ? "어두움" : "밝음")}:"); foreach (var how in new[] { "그대로", "감마0.6", "감마0.4", "감마1.6", "회색", "흑백" }) foreach (double k in new[] { 1.5, 2, 3 }) { double s = Score(string.Concat(say), One(eng, Fix(b, how, dark), k, false)); line.Append($" {how}{k} {s:0}"); sum.TryGetValue($"{how}{k}", out var t); sum[$"{how}{k}"] = (t.Item1 + s, t.Item2 + 1); } P(line.ToString());
+        }
+        foreach (var x in sum) P($"평균 {x.Key}: {x.Value.Item1 / x.Value.Item2:0.0}%");
+    }
+    static Bitmap Fix(Bitmap b, string how, bool dark) { var o = new Bitmap(b.Width, b.Height, PixelFormat.Format32bppRgb); for (int y = 0; y < b.Height; y++) for (int x = 0; x < b.Width; x++) { var c = b.GetPixel(x, y); if (how == "그대로") { o.SetPixel(x, y, c); continue; } double v = (c.R * .3 + c.G * .59 + c.B * .11) / 255; if (how.StartsWith("감마")) { double p = double.Parse(how.Substring(2)); v = dark ? 1 - Math.Pow(1 - v, p) : Math.Pow(v, p); if (dark) v = 1 - v; } else if (how == "흑백") v = v > .5 ? 1 : 0; int i = (int)Math.Round(v * 255); o.SetPixel(x, y, Color.FromArgb(i, i, i)); } return o; }
     static void Desk() {
         SendInput(4, new[] { K(91, false), K('D', false), K('D', true), K(91, true) }, 40); Thread.Sleep(1500); var f = GetForegroundWindow(); P($"바탕 화면 앞 창: {f} {Title(f)}[{Class(f)}] 속 {FindWindowExW(f, IntPtr.Zero, "SHELLDLL_DefView", null)}"); foreach (var h in Tops().Where(x => Class(x) == "Progman" || Class(x) == "WorkerW")) P($"  {h} {Title(h)}[{Class(h)}] 보임={IsWindowVisible(h)} 속 {FindWindowExW(h, IntPtr.Zero, "SHELLDLL_DefView", null)}");
         SendInput(4, new[] { K(91, false), K('D', false), K('D', true), K(91, true) }, 40); Thread.Sleep(800);

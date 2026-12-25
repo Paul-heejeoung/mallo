@@ -24,7 +24,7 @@ static class App {
     static void Lines(Func<string[], object> f, bool end) => new Thread(() => { using (var r = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false))) for (string l; (l = r.ReadLine()) != null;) { object o; try { o = f(l.Split('\t')); } catch (Exception e) { o = new { error = e.Message }; } Print(o); } if (end) Environment.Exit(0); }) { IsBackground = true }.Start();
 
     [STAThread] static void Main(string[] a) {
-        SetProcessDpiAwarenessContext(new IntPtr(-4));
+        if (a.Last() != "옛") SetProcessDpiAwarenessContext(new IntPtr(-4)); // 화면 배율을 모르는 옛 프로그램은 윈도우가 그림째 늘려 보여 준다
         switch (a[0]) {
             case "medium": Environment.Exit(Medium(a.Skip(1).ToArray())); break;
             case "boxes":
@@ -42,7 +42,7 @@ static class App {
     static readonly Dictionary<string, object> state = new Dictionary<string, object>();
     static readonly List<string> log = new List<string>();
     static object Tell(string[] q, Form f) {
-        if (q[0] == "sly") return sly = q[1] == "켜기"; if (q[0] == "syrup") return syrup.Enabled = q[1] == "켜기"; if (q[0] == "caret") { var t = (TextBoxBase)f.Controls.Find(q[1], true)[0]; t.Focus(); t.Select(int.Parse(q[2]), int.Parse(q[3])); return true; }
+        if (q[0] == "sly") return sly = q[1] == "켜기"; if (q[0] == "syrup") return syrup = q[1] == "켜기"; if (q[0] == "caret") { var t = (TextBoxBase)f.Controls.Find(q[1], true)[0]; t.Focus(); t.Select(int.Parse(q[2]), int.Parse(q[3])); return true; }
         foreach (var t in All(f).OfType<TextBoxBase>()) state[t.Name] = t.Text;
         state["active"] = f.ActiveControl?.Name; return Take();
     }
@@ -92,7 +92,8 @@ static class App {
 
     // ── 일을 시키면 10초 동안 멈추는 창. 한 번 눌렀는지 두 번 눌렀는지 센다 ──
     static bool sly; // 켜면 이름을 물을 때마다 늦게 답한다
-    static readonly System.Windows.Forms.Timer syrup = new System.Windows.Forms.Timer { Interval = 1 }; // 켜면 무엇을 물어도 2초씩 늦게 답한다
+    static bool syrup; // 켜면 선택지를 하나 물을 때마다 0.8초씩 늦게 답한다. 열두 개를 다 물으면 10초쯤
+    sealed class Syrup : ComboBox { protected override void WndProc(ref Message m) { if (syrup && m.Msg == 0x148) Thread.Sleep(800); base.WndProc(ref m); } }
     static void Nap(string why) { log.Add(why); Thread.Sleep(14000); log.Add("깸"); }
     sealed class Slug : Control { protected override AccessibleObject CreateAccessibilityInstance() => new Slow1(this); sealed class Slow1 : ControlAccessibleObject { public Slow1(Control c) : base(c) { } public override string Name { get { if (sly) Thread.Sleep(3000); return "느린 이름"; } set { } } public override AccessibleRole Role => AccessibleRole.StaticText; } }
     sealed class Lazy : ListBox { protected override void WndProc(ref Message m) { if (sly && (m.Msg == 0x115 || m.Msg == 0x197 || m.Msg == 0x20A)) { sly = false; Nap("넘김"); } base.WndProc(ref m); } }
@@ -101,7 +102,7 @@ static class App {
         var f = new Still { Text = "느린 창", ClientSize = new Size(500, 400), StartPosition = FormStartPosition.Manual, Location = new Point(180, 120), KeyPreview = true }; f.KeyDown += (s, e) => { if (e.KeyCode == Keys.F9) Nap("키"); };
         var b = new Button { Text = "보내기", Bounds = new Rectangle(20, 20, 100, 28) }; b.Click += (s, e) => Nap("보냄"); f.Controls.Add(b);
         var t = new TextBox { Name = "who", AccessibleName = "받는 사람", Bounds = new Rectangle(140, 22, 200, 24) }; t.TextChanged += (s, e) => { if (t.Text != "") Nap("씀"); }; f.Controls.Add(t);
-        var c = new Button { Text = "세기", Bounds = new Rectangle(20, 60, 100, 28) }; c.Click += (s, e) => log.Add("셈"); f.Controls.Add(c); syrup.Tick += (s, e) => Thread.Sleep(2000);
+        var c = new Button { Text = "세기", Bounds = new Rectangle(20, 60, 100, 28) }; c.Click += (s, e) => log.Add("셈"); f.Controls.Add(c); var y = new Syrup { AccessibleName = "느린 상자", DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(20, 110, 180, 24) }; for (int i = 1; i <= 12; i++) y.Items.Add($"{i}째"); y.SelectedIndexChanged += (s, e) => log.Add($"고름 {y.SelectedItem}"); f.Controls.Add(y);
         var l = new Lazy { Name = "lazy", AccessibleName = "긴 목록", Bounds = new Rectangle(240, 60, 200, 100) }; for (int i = 1; i < 500; i++) l.Items.Add($"{i}번"); f.Controls.Add(l);
         for (int i = 0; i < 4; i++) { var p = new Panel { Bounds = new Rectangle(20, 180 + i * 40, 300, 34) }; p.Controls.Add(new Slug { Bounds = new Rectangle(4, 4, 200, 24) }); f.Controls.Add(p); }
         return f;
@@ -111,7 +112,7 @@ static class App {
     static Form OldBoxes() {
         var f = new Form { Text = "상자 창", ClientSize = new Size(620, 300), StartPosition = FormStartPosition.Manual, Location = new Point(80, 60) }; void Box(string s) { log.Add(s); MessageBox.Show(f, "상자의 글", "상자"); }
         var menu = new MenuStrip(); var file = new ToolStripMenuItem("차림"); file.DropDownItems.Add("인쇄", null, (s, e) => Box("인쇄")); menu.Items.Add(file); f.MainMenuStrip = menu; var bar = new ToolStrip(); bar.Items.Add(new ToolStripButton("도구", null, (s, e) => Box("도구"))); f.Controls.Add(bar); f.Controls.Add(menu);
-        var b = new Button { Text = "단추", Bounds = new Rectangle(20, 70, 100, 28) }; b.Click += (s, e) => Box("단추"); f.Controls.Add(b); var k = new LinkLabel { Text = "앞의 말과 이음", Bounds = new Rectangle(140, 74, 160, 24), LinkArea = new LinkArea(6, 2) }; k.LinkClicked += (s, e) => Box("이음"); f.Controls.Add(k);
+        var b = new Button { Text = "단추", Bounds = new Rectangle(20, 70, 100, 28) }; b.Click += (s, e) => Box("단추"); f.Controls.Add(b); f.Controls.Add(new Label { Text = "앞의 말과", Bounds = new Rectangle(140, 74, 70, 24) }); var k = new LinkLabel { Text = "이음", Bounds = new Rectangle(212, 74, 60, 24) }; k.LinkClicked += (s, e) => Box("이음"); f.Controls.Add(k);
         var c = new CheckBox { Text = "확인칸", Bounds = new Rectangle(320, 70, 100, 24) }; c.CheckedChanged += (s, e) => Box("확인칸"); f.Controls.Add(c); var l = new ListView { View = View.Details, Bounds = new Rectangle(20, 110, 240, 100), FullRowSelect = true }; l.Columns.Add("이름", 120); l.Items.Add("줄 하나"); l.ItemActivate += (s, e) => Box("줄 하나"); f.Controls.Add(l); return f;
     }
     static W.Window NewBoxes() {
@@ -152,12 +153,21 @@ static class App {
             case "fold": return ShowWindow(H(), 6);
             case "press": var vk = byte.Parse(q[1]); keybd_event(vk, 0, 0, IntPtr.Zero); Thread.Sleep(60); keybd_event(vk, 0, 2, IntPtr.Zero); return true; // 쓰는 분이 직접 누른 키
             case "lock": return LockWorkStation(); case "locked": return Process.GetProcessesByName("LogonUI").Length > 0; // 잠긴 화면을 그리는 윈도우의 프로그램
+            case "zoom": return Zoom(int.Parse(q[1]));
             case "peek": return Peek(H());
             case "shot": var r = SystemInformation.VirtualScreen; using (var i = new Bitmap(r.Width, r.Height)) { using (var g = Graphics.FromImage(i)) g.CopyFromScreen(r.Location, Point.Empty, r.Size); i.Save(q[1]); } return true;
         }
         return null;
     }
     static object One(IntPtr h) { var t = new StringBuilder(300); GetWindowTextW(h, t, 300); var c = new StringBuilder(300); GetClassNameW(h, c, 300); GetWindowThreadProcessId(h, out uint pid); string exe = ""; try { exe = Process.GetProcessById((int)pid).ProcessName; } catch (ArgumentException) { } return new { hwnd = h.ToInt64(), title = t.ToString(), cls = c.ToString(), pid, exe }; }
+    /** 화면을 가장 넓게 하고 배율을 바꾼다. 윈도우 설정 화면이 쓰는 길인데 문서에는 없다. 된 배율을 돌려준다 */
+    static int Zoom(int want) {
+        int I(byte[] b, int at) => BitConverter.ToInt32(b, at); var m = new byte[220]; BitConverter.GetBytes((short)220).CopyTo(m, 68); byte[] best = null; // DEVMODEW: 172 너비, 176 높이
+        for (int i = 0; EnumDisplaySettingsW(null, i, m); i++) if (best == null || I(m, 172) * I(m, 176) > I(best, 172) * I(best, 176)) best = (byte[])m.Clone(); if (best != null) ChangeDisplaySettingsW(best, 0);
+        var steps = new[] { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500 }; GetDisplayConfigBufferSizes(2, out int n, out int k); var path = new byte[72 * n]; QueryDisplayConfig(2, ref n, path, ref k, new byte[64 * k], IntPtr.Zero);
+        byte[] Ask(int what, int size) { var b = new byte[size]; BitConverter.GetBytes(what).CopyTo(b, 0); BitConverter.GetBytes(size).CopyTo(b, 4); Array.Copy(path, 0, b, 8, 12); return b; } int Now(out int min) { var b = Ask(-3, 32); DisplayConfigGetDeviceInfo(b); min = I(b, 20); return steps[I(b, 24) - min]; } // 20 가장 작은 칸, 24 지금 칸. 추천 배율에서 몇 칸 떨어졌는지로 센다
+        Now(out int low); var set = Ask(-4, 24); BitConverter.GetBytes(Array.IndexOf(steps, want) + low).CopyTo(set, 20); DisplayConfigSetDeviceInfo(set); return Now(out _);
+    }
     static IntPtr Edit(IntPtr top) { IntPtr hit = IntPtr.Zero; EnumChildWindows(top, (h, _) => { var c = new StringBuilder(300); GetClassNameW(h, c, 300); if (c.ToString() == "Edit" || c.ToString().StartsWith("RichEdit")) { hit = h; return false; } return true; }, IntPtr.Zero); return hit; }
 
     /** 접근성 나무를 있는 그대로 적는다. 손이 잘못 읽었을 때 까닭을 찾는 데 쓴다 */
@@ -176,7 +186,7 @@ static class App {
     /** 깃허브의 윈도우는 관리자 권한으로 돈다. 실제로 쓰는 것과 같게 보통 권한으로 내려서 띄운다 */
     static int Medium(string[] a) {
         // 보통 권한인 시험이 이 파일을 만들면 관리자 권한 창을 띄우고, 지우면 닫는다
-        var flag = Path.GetFullPath("high.flag"); File.Delete(flag); var t2 = new Thread(() => { for (;;) { while (!File.Exists(flag)) Thread.Sleep(100); var f = new Form { Text = "관리자 창", Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(240, 160) }; f.Controls.Add(new Button { Text = "관리자 단추", Bounds = new Rectangle(20, 20, 120, 28) }); var w = new System.Windows.Forms.Timer { Interval = 100, Enabled = true }; w.Tick += (s, e) => { if (!File.Exists(flag)) f.Close(); }; f.Shown += (s, e) => { keybd_event(18, 0, 0, IntPtr.Zero); SetForegroundWindow(f.Handle); keybd_event(18, 0, 2, IntPtr.Zero); }; Application.Run(f); w.Dispose(); } }) { IsBackground = true }; t2.SetApartmentState(ApartmentState.STA); t2.Start();
+        var flag = Path.GetFullPath("high.flag"); File.Delete(flag); var t2 = new Thread(() => { for (;;) { while (!File.Exists(flag)) Thread.Sleep(100); var f = new Form { Text = "관리자 창", Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(240, 160) }; f.Controls.Add(new Button { Text = "관리자 단추", Bounds = new Rectangle(20, 20, 120, 28) }); var w = new System.Windows.Forms.Timer { Interval = 100, Enabled = true }; w.Tick += (s, e) => { if (!File.Exists(flag)) f.Close(); if (File.Exists("high.key")) { File.Delete("high.key"); keybd_event(16, 0, 0, IntPtr.Zero); keybd_event(16, 0, 2, IntPtr.Zero); } /* 쓰는 분이 그 창에서 글쇠를 누른 것 */ }; f.Shown += (s, e) => { keybd_event(18, 0, 0, IntPtr.Zero); SetForegroundWindow(f.Handle); keybd_event(18, 0, 2, IntPtr.Zero); }; Application.Run(f); w.Dispose(); } }) { IsBackground = true }; t2.SetApartmentState(ApartmentState.STA); t2.Start();
         OpenProcessToken(Process.GetCurrentProcess().Handle, 0xF01FF, out var t); DuplicateTokenEx(t, 0x2000000, IntPtr.Zero, 2, 1, out var low); ConvertStringSidToSidW("S-1-16-8192", out var sid);
         var label = Marshal.AllocHGlobal(16); Marshal.WriteIntPtr(label, sid); Marshal.WriteInt32(label, 8, 0x20); if (!SetTokenInformation(low, 25, label, 16)) throw new System.ComponentModel.Win32Exception();
         var s = new STARTUP { cb = Marshal.SizeOf(typeof(STARTUP)), flags = 0x100, i = GetStdHandle(-10), o = GetStdHandle(-11), e = GetStdHandle(-12) }; foreach (var h in new[] { s.i, s.o, s.e }) SetHandleInformation(h, 1, 1);
@@ -195,6 +205,12 @@ static class App {
     [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32")] static extern bool ShowWindow(IntPtr h, int how);
     [DllImport("user32")] static extern bool LockWorkStation();
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string dev, int i, [In, Out] byte[] mode);
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(byte[] mode, uint f);
+    [DllImport("user32")] static extern int GetDisplayConfigBufferSizes(uint f, out int paths, out int modes);
+    [DllImport("user32")] static extern int QueryDisplayConfig(uint f, ref int paths, [In, Out] byte[] path, ref int modes, [In, Out] byte[] mode, IntPtr top);
+    [DllImport("user32")] static extern int DisplayConfigGetDeviceInfo([In, Out] byte[] b);
+    [DllImport("user32")] static extern int DisplayConfigSetDeviceInfo(byte[] b);
     [DllImport("user32")] static extern void keybd_event(byte vk, byte scan, uint f, IntPtr x);
     [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
