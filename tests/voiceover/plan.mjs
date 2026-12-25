@@ -6,8 +6,8 @@ const ALL = {
   own1: 'app.mjs --own --only call,long,again', // 권한을 켠 맥
   own2: 'app.mjs --own --used --only question,missed,typing,window',
   // 고칠 제안(proposal.patch)을 이 시험에서만 덧댄 0.7
-  fix1: 'app.mjs --fixed --own --only call,long,cut,again', fix2: 'app.mjs --fixed --own --used --only question,missed,typing,window', fix3: 'app.mjs --fixed --only call,typing,denied,again',
-  cut: 'app.mjs --own --used --only cut',
+  fix1: 'app.mjs --fixed --own --only call,long,cut,again', fix2: 'app.mjs --fixed --own --used --only question,missed,typing,window', fix3: 'app.mjs --fixed --only call,typing,denied,again', fix4: 'app.mjs --fixed --used --only start,shut',
+  cut: 'app.mjs --own --used --only cut', start: 'app.mjs --used --only start,shut', // 여러 번 켜 보기, 창을 닫은 뒤 부르기
   // 말로를 앞에 두고 써 보기
   walk1: 'app.mjs --only ear,first,weather,again', walk2: 'app.mjs --only ask,closed', walk3: 'app.mjs --only confirm,job,things', walk4: 'app.mjs --only settings,vo',
   // 들려주는 방법 견주기 (시험용 작은 앱)

@@ -40,8 +40,9 @@ async function open(name, { fresh = false, ...o } = {}) {
     else { const e = sh(`open -n -a "${box}" --env MALLO_DATA="${data}" --args ${args.map((x) => `"${x}"`).join(' ')}`); if (e) book.say(`    ${e}`); }
     for (let i = 0; i < (own ? 50 : 150) && !came(); i++) await wait(200);
     if (!came()) { book.say('    (스스로 앞으로 나오지 않아서 앞으로 가져옴)'); await hands.do('raise', { bundle: APP }); await wait(2500); }
+    page = await inside(PORT); let n = 0; for (; n < 100 && !(await page.eval(`typeof mallo!=='undefined'&&!!document.querySelector('#log .turn')`)); n++) await wait(200); if (n > 10) { book.say(`    (첫 글이 ${n / 5}초 늦게 나옴)`); await wait(3500); } // 느린 맥에서는 창만 먼저 뜬다
   }, { least: 6000, quiet: 3500, most: 80000, ...o });
-  page = await inside(PORT); await see(); await allow(); return r;
+  await see(); await allow(); return r;
 }
 const quit = async () => { page?.close(); page = null; await go(APP); await step('커맨드 Q로 끝내기', () => hands.key('cmd+q'), { least: 1500, quiet: 1200 }); for (let i = 0; i < 30 && /^\d/.test(sh(`pgrep -f -- "--remote-debugging-port=${PORT}"`)); i++) await wait(200); };
 /** 한 갈래. 막히면 적고 화면을 찍은 뒤 다음 갈래로 간다. need: 이만큼(초) 남지 않았으면 건너뛴다 */
@@ -170,6 +171,12 @@ try {
     for (let i = 1; i <= 2; i++) await step(`보이스오버 키와 커맨드 H (다음 제목) ${i}`, () => hands.key('ctrl+alt+cmd+h'), { least: 900, quiet: 900 });
     await step('보이스오버 키와 A (여기부터 읽기)', () => hands.key('ctrl+alt+a'), { least: 3000, quiet: 2000, most: 25000 }); await step('컨트롤로 멈추기', () => hands.key('ctrl'), { least: 800, quiet: 900 });
   }, 75);
+  await part('start', '여러 번 켜 보기 (인사가 들리는지)', async () => { for (let i = 2; i <= 8 && Date.now() < until - 40000; i++) { await quit(); row(await open(`${i}번째로 켜기`), `${i}번째로 켤 때의 인사`, '-', '말로예요. 무엇을 도와드릴까요?'); } }, 60);
+  await part('shut', '커맨드 W로 말로 창을 닫은 뒤', async () => {
+    const shown = async () => book.say(`    떠 있는 말로 창: ${(await hands.do('windows')).filter((x) => /Electron|Mallo|말로/.test(x)).join(' / ') || '없음'}`);
+    await go(EDIT); await go(APP); await calm(); await step('커맨드 W (말로 창 닫기)', () => hands.key('cmd+w'), { least: 2500, quiet: 1500, most: 8000 }); await shown();
+    await go(EDIT); await calm({ most: 4000 }); await tabKey('닫은 말로에 다시'); await shown(); await see(); await go(EDIT); await call('너는 누구야'); await shown(); await go(EDIT);
+  }, 50);
   await part('again', '두 번째로 켜기', async () => { await quit(); row(await open('두 번째로 켜기'), '두 번째로 켤 때의 인사', '-', '말로예요. 무엇을 도와드릴까요?'); book.shot('second'); if (want('call')) return void row(await step('인사로 다시 초점 두기 (창이 앞에 온 지 한참 뒤)', () => page.eval('mallo.speaker.repeat(),1'), { least: 2500 }), '인사로 다시 초점', '-', '말로예요. 무엇을 도와드릴까요?'); await right(3); book.say(`    (오늘 날씨 알려 줘 버튼까지 탭 ${await tabTo(/^오늘 날씨 알려 줘/)}번)`); await calm(); await step('오늘 날씨 알려 줘에서 보이스오버 키와 스페이스', () => hands.key('ctrl+alt+space'), { least: 7000, quiet: 3000 }); await see(); }, 60);
   if (page) await quit();
   if (want('closed')) { book.head('말로를 끝낸 뒤'); await go(EDIT); await calm(); await step('텍스트 편집기에서 컨트롤, 시프트, 스페이스', () => hands.key('ctrl+shift+space'), { least: 3000 }); }
