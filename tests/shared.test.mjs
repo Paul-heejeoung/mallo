@@ -24,7 +24,7 @@ test('사진에 적힌 글도 개인적인 내용이다. 옆에 누가 있는지
 });
 test('사진 설명: 어디로 보내는지 말하고 여쭌 다음에만 보낸다. 들으신 뒤에 더 물으셔도 된다', async () => {
   const { sent, say, give } = await mk(); await give(P); assert.equal(await say('사진 설명'), SEND); assert.deepEqual(sent, []);
-  assert.match(await say('네'), /^파란 바다 사진이에요\./); assert.deepEqual(sent, ['AAA']); assert.match(await say('방금 사진에 사람이 있어?'), /파란 바다/); assert.deepEqual(sent, ['AAA', 'AAA']);
+  assert.match(await say('네'), /^네, 사진을 보고 있어요\.\n파란 바다 사진이에요\./); assert.deepEqual(sent, ['AAA']); assert.match(await say('방금 사진에 사람이 있어?'), /파란 바다/); assert.deepEqual(sent, ['AAA', 'AAA']);
   assert.equal(await say('사진 설명해 줘'), SEND, '다시 보내는 것은 다시 여쭌다'); assert.equal(await say('아니요'), '네, 보내지 않고 지웠어요.'); assert.equal(sent.length, 2); assert.equal(await say('사진 설명해 줘'), HOW, '지웠다고 했으면 정말 없다');
 });
 test('글자를 먼저 들으신 뒤에도, 십 분 안에는 같은 사진을 설명해 달라고 하실 수 있다', async () => {

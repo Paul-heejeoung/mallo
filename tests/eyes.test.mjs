@@ -31,7 +31,7 @@ test('앱: 소비기한을 찾을 때까지 본다', async () => { const p = fak
 test('이름 없는 버튼은 짐작이라고 밝힌다', () => { assert.equal(guess('btn_send'), '보내기'); assert.equal(guess('ivSearch'), '검색'); assert.equal(guess('resend_code'), null); assert.equal(guess('x'), null); assert.equal(named({ items: [{ tap: true, label: '', hint: 'btn_close', role: '버튼' }] }).items[0].label, '이름 없는 버튼, 아마 닫기'); });
 test('수상한 글은 조심하라고 하고, 보통 글은 그냥 둔다', () => { assert.match(suspect('[국세청] 환급금 확인 https://a.xyz/1'), /조심하세요/); assert.match(suspect('엄마 나 폰 액정 깨졌어 이 계좌로 송금 좀'), /조심하세요/); assert.match(suspect('사진 여기 https://photos.example.com'), /열지 않았어요/); assert.equal(suspect('저녁 먹었니?'), null); assert.equal(suspect('내일 3.5도래'), null); });
 test('기본판: 읽지 못한다고 말하고, 보내기는 카카오톡 화면까지 연다', async () => {
-  const sent = []; const p = fake({ kind: 'android', full: false, share: async (...a) => { sent.push(a); return true; } }); const m = await boot(p); m.autoListen = false; await m.hear('카톡 읽어 줘'); assert.match(p.all(), /기본판이라/);
+  const sent = []; const p = fake({ kind: 'android', full: false, share: async (...a) => { sent.push(a); return true; } }); const m = await boot(p); m.autoListen = false; const q = m.hear('카톡 읽어 줘'); await until(() => m.pending); assert.match(p.all(), /기본판이라 온 카카오톡을 대신 읽지 못해요.*카카오톡을 열어 드릴까요/); await m.hear('아니요'); await q; assert.deepEqual(sent, []); p.clear();
   const h = m.hear('엄마한테 지금 간다고 카톡 보내 줘'); await until(() => m.pending); await m.hear('네'); await h; assert.deepEqual(sent, [['com.kakao.talk', '지금 간다']]); assert.match(p.all(), /엄마를 찾아 고르고/);
 });
 import { wantsCheck, numbers, differ } from '../core/eyes.js';

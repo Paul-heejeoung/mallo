@@ -27,7 +27,7 @@ test('글자를 키운 뒤 더 크게는 글자, 그 밖에는 목소리', async
 });
 
 test('어색하게 풀어 쓴 말이 앱과 홈페이지에 없다', () => {
-  for (const f of ['core/app.js', 'core/outside.js', 'core/shared.js', 'core/connect.js', 'core/agent.js', 'core/llm.js', 'core/skills.js', 'core/services.js', 'core/photo.js', 'core/eyes.js', 'core/update.js', 'ui/index.html', 'ui/main.js', 'ui/platform-web.js', 'tools/site.mjs', ...fs.readdirSync('site/pages').map((x) => `site/pages/${x}`)])
+  for (const f of ['core/app.js', 'core/outside.js', 'core/shared.js', 'core/connect.js', 'core/agent.js', 'core/llm.js', 'core/skills.js', 'core/services.js', 'core/photo.js', 'core/eyes.js', 'core/update.js', 'core/urgent.js', 'core/basic.js', 'core/lite.js', 'ui/index.html', 'ui/main.js', 'ui/platform-web.js', 'ui/ear.js', 'tools/site.mjs', ...fs.readdirSync('site/pages').map((x) => `site/pages/${x}`)])
     for (const l of fs.readFileSync(f, 'utf8').split('\n')) { const t = l.replace(/^\s*\/?\*.*|\/\*.*?\*\/|\/\/ .*/g, '').replace(/\/[^/\n]*단추[^/\n]*\//g, ''); if (/[가-힣]/.test(t) && ODD.test(t)) assert.fail(`${f}: ${t.match(ODD)[0]} → ${t.trim().slice(0, 140)}`); }
 });
 test('관공서의 누리집은 홈페이지로, 토씨까지 맞춰 읽는다', () => {

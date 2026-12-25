@@ -118,7 +118,7 @@ test('이름으로 문자: 기본판에서도, 온 문자가 없어도 쓸 수 �
   const { p, m, did } = await mk({ share: async (...a) => { did.push(['share', ...a]); return false; } }); await all(m, '엄마한테 지금 간다고 문자 보내 줘'); assert.deepEqual(did, [['pick'], ['sms', '01012345678', '지금 간다']]); assert.match(p.spoken[0], /^지금 간다, 이렇게 써 둘게요\. .*연락처가 열리면 엄마를 찾아 고르세요/);
   did.length = 0; p.clear(); await all(m, '문자 보내 줘'); assert.match(m.pending.question, /누구에게 문자를 보낼까요/); await all(m, '딸'); assert.match(m.pending.question, /딸에게 뭐라고 보낼까요/); await all(m, '지금 가'); assert.deepEqual(did, [['pick'], ['sms', '01012345678', '지금 가']]);
   did.length = 0; p.clear(); await all(m, '엄마한테 지금 간다고 카톡 보내 줘', '네'); assert.match(m.pending.question, /카카오톡이 없어요\. 대신 문자로 보낼까요/); await all(m, '네'); assert.deepEqual(did.map((x) => x[0]), ['share', 'pick', 'sms']);
-  p.clear(); await all(m, '문자 읽어 줘'); assert.match(p.all(), /기본판이라, 온 메시지를 읽거나 답장하지 못해요/);
+  p.clear(); await all(m, '문자 읽어 줘'); assert.match(p.all(), /^말로 기본판이라 온 문자를 대신 읽지 못해요\. 앱을 열면 톡백으로 들으실 수 있어요\. 문자 앱을 열어 드릴까요\?/);
   const sent = [], talk = { id: 's', app: '메시지', kind: 'sms', who: '엄마', group: false, fresh: true, canReply: true, items: [{ from: '엄마', text: '어디니', time: AT - 60000 }] }, L = (on, l) => ({ ready: async () => on, list: async () => l, reply: async (id, x) => { sent.push([id, x]); return true; }, openSettings: async () => { did.push(['settings']); } });
   const a = await mk({ full: true, messages: L(true, []) }); await all(a.m, '엄마한테 지금 간다고 문자 보내 줘'); assert.deepEqual(a.did.map((x) => x[0]), ['pick', 'sms'], '온 문자가 없을 때');
   const b = await mk({ full: true, messages: L(false, []) }); await all(b.m, '엄마한테 지금 간다고 문자 보내 줘'); assert.deepEqual(b.did.map((x) => x[0]), ['pick', 'sms'], '알림 권한이 없을 때');

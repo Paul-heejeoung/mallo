@@ -1,4 +1,7 @@
 // 글을 귀로 듣기 좋은 말로 바꾼다.
+/** 1577, 1588처럼 지역 번호 없이 거는 대표 번호의 앞자리 */
+export const CARE = '1(?:5(?:22|33|44|55|66|77|88|99)|6(?:00|44|60|61|66|68|70|88)|8(?:00|11|22|33|44|55|66|77|88|99))';
+const CALL = new RegExp(`(?<![\\d-])(${CARE})-(\\d{4})(?![\\d-]|\\s?년)`, 'g');
 export function speakable(input) {
   let s = String(input ?? '');
   s = s.replace(/```[\s\S]*?```/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
@@ -12,6 +15,7 @@ export function speakable(input) {
   s = s.replace(/(\d)\s?~\s?(\d)/g, '$1에서 $2').replace(/℃|°C/g, '도').replace(/(\d)\s?%/g, '$1퍼센트')
     .replace(/(\d)\s?km\b/gi, '$1킬로미터').replace(/(\d)\s?㎍\/㎥/g, '$1마이크로그램');
   s = s.replace(/(?<![\d-])(\d{2,4})-(\d{3,4})-(\d{4})(?!\d)/g, (_, a, b, c) => [a, b, c].map((x) => [...x].join(' ')).join(', '));
+  s = s.replace(CALL, (all, a, b) => (+b > +a && b - a < 100 ? all : [a, b].map((x) => [...x].join(' ')).join(', '))); // 1811-1822처럼 해를 적은 것은 그대로
   return s.replace(/[ \t]+/g, ' ').replace(/ *\n+ */g, '\n').replace(/ ([,.?!])/g, '$1').trim();
 }
 export function clock(h, m) {

@@ -52,10 +52,11 @@ export class Speaker {
   }
 
   /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. moved: 컴퓨터에서 다른 창이 앞에 떠서, 화면 낭독기가 그 창을 읽고 있다 */
-  async present({ summary, details = [], private: priv = false, first = false, moved = false }) {
-    if (this.hush) { this.missed.push({ show: { summary, details, private: priv, first, moved } }); return 'stopped'; }
+  /** open: 누구나 보는 웹 글만 찾아보고 한 답(agent.js). 연금 금액이나 장애 정도 같은 낱말만으로는 가리지 않는다. 번호는 그래도 가린다 */
+  async present({ summary, details = [], private: priv = false, first = false, moved = false, open = false }) {
+    if (this.hush) { this.missed.push({ show: { summary, details, private: priv, first, moved, open } }); return 'stopped'; }
     // 글 대신 {text: 함수, done}도 받는다. "3분 전"처럼 때에 따라 바뀌는 글은 들려드리는 순간에 만든다
-    const items = [summary, ...details].filter((t) => t && (t.text || String(t).trim())).map((t) => (t.text ? { get text() { return t.text(); }, private: priv, done: t.done, talk: t.talk } : { text: String(t), private: priv }));
+    const items = [summary, ...details].filter((t) => t && (t.text || String(t).trim())).map((t) => (t.text ? { get text() { return t.text(); }, private: priv, done: t.done, talk: t.talk } : { text: String(t), private: priv, open: open && !priv }));
     if (!items.length) return;
     this.deck = { items, at: 0, t: this.gate.now(), first }; // first: 결론이 첫 항목을 품고 있다. 다음 것이 두 번째다
     if (this.reader && moved && this.platform.pc) return this.#leave(items[0]);
@@ -78,7 +79,7 @@ export class Speaker {
   }
   #heard(...l) { for (const x of l) { x.heard = true; x.done?.(); } this.held = this.held.filter((x) => !l.includes(x)); }
 
-  #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text); return m.spans.length && !whole(it) ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
+  #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text, it.open); return m.spans.length && !whole(it) ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
   /** 새로 뜬 창은 화면 낭독기가 스스로 읽는다. 한 일만 대화에 적어 두고 초점은 빼앗지 않는다 */
   #leave(it) {
     this.last = it; it.heard = true; this.platform.signal('done');
@@ -160,8 +161,8 @@ export class Speaker {
   }
 
   #level(item) {
-    const spans = detect(item.text);
-    return Math.max(0, ...spans.map((s) => s.level), item.private || isHealth(item.text) ? 1 : 0);
+    const spans = detect(item.text, item.open);
+    return Math.max(0, ...spans.map((s) => s.level), item.private || !item.open && isHealth(item.text) ? 1 : 0);
   }
 
   /** 읽어도 되는지. 모르면 묻는다. 'full' 그대로, 'mask' 가리고, null 대답을 못 들음 */
@@ -169,7 +170,7 @@ export class Speaker {
     let route = await this.platform.audioRoute();
     const d = this.gate.decide(level, route);
     if (d.action === 'ask') {
-      const kinds = kindsOf(detect(item.text));
+      const kinds = kindsOf(detect(item.text, item.open));
       const how = await this.askPrivacy(kinds.length ? kinds.slice(0, 2).join(', ') : '개인적인 내용', route);
       if (!how) return null;
       route = await this.platform.audioRoute();
@@ -198,7 +199,7 @@ export class Speaker {
       return r;
     }
     this.#keep(item);
-    const m = mask(item.text);
+    const m = mask(item.text, item.open);
     const hidden = whole(item) || m.spans.length === 0; // 번호는 없지만 내용 자체가 개인적인 경우
     const text = hidden ? '개인적인 내용이라 읽지 않고 보관했어요.' : speakable(plain(m.text));
     this.emit({ type: 'result', text, at: this.deck?.items.indexOf(item) });

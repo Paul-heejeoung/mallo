@@ -13,12 +13,21 @@ const root = document.documentElement, speaker = app.speaker;
 const has = (x, l) => (x ? l : []), trial = platform.trial, lite = platform.lite;
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const press = (text, fn) => { const b = el('button', text); b.type = 'button'; b.onclick = fn; return b; };
+/** 전화 걸기는 보통 링크로 둔다. 누르시면 휴대폰이 걸지 묻거나 번호를 채운 전화 화면을 연다. 새 창을 열면 빈 화면만 남는다 */
+const dial = (text, url) => { const a = el('a', text); a.href = `tel:${url.replace(/[^\d+]/g, '')}`; a.setAttribute('role', 'button'); return a; };
 
 // ── 네 화면: 대화, 할 수 있는 일, 가전 버튼판, 설정
 const PAGES = { chat: null, things: 'h-things', pad: 'h-pad', settings: 'h-set' };
 let view = 'chat', opener = null;
+/** 인터넷 앱: 설정이나 할 수 있는 일에서 뒤로 가시면 말로를 떠나지 않고 대화로 돌아온다. 떠나시면 AI 연결도 사라진다 */
+const trail = platform.kind !== 'web' ? null : (() => {
+  let deep = false, leaving = false; history.scrollRestoration = 'manual';
+  const put = () => { deep = true; history.pushState('mallo', ''); };
+  addEventListener('popstate', () => { if (leaving) { leaving = false; if (view !== 'chat') put(); return; } deep = false; if (view !== 'chat') go('chat'); });
+  return (to) => { if (leaving) return; if (to !== 'chat') { if (!deep) put(); } else if (deep) { deep = false; leaving = true; history.back(); } }; // 버튼으로 돌아오시면 넣어 둔 기록을 뺀다. 남겨 두면 뒤로 가기를 한 번 더 누르셔야 한다
+})();
 function go(to, focus = true) {
-  if (view === to) return; const from = view; view = to;
+  if (view === to) return; const from = view; view = to; trail?.(to);
   for (const k in PAGES) $(k).hidden = k !== to;
   if (to === 'settings') { status(); tones(); }
   if (to === 'chat') { bottom(); if (focus) (opener ?? $('talk')).focus({ preventScroll: true }); opener = null; } else { opener = from === 'chat' ? document.activeElement?.closest?.('#chat button') : opener; scrollTo(0, 0); if (focus) $(PAGES[to]).focus(); }
@@ -29,7 +38,7 @@ window.__malloBack = () => (view === 'chat' ? false : (go('chat'), true));
 window.__malloWrite = () => { go('chat', false); setTimeout(() => $('text').focus(), 500); };
 
 const THINGS = [
-  ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(!platform.messages && !platform.pc && !trial && !lite, [['카카오 연결해 줘', '카카오 연결']])]],
+  ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(platform.send || platform.full === false && platform.share, [['카톡 보내 줘', '카카오톡으로 보낼 글 담기']]), ...has(!platform.messages && !platform.pc && !trial && !lite, [['카카오 연결해 줘', '카카오 연결']])]],
   ['다른 프로그램 대신 쓰기', has(platform.pc, [['지금 창 읽어 줘', '지금 창 읽기'], ['버튼 이름 알려 줘', '버튼 이름 듣기'], ['화면 찍어서 읽어 줘', '그림 속 글자 읽기'], ['사진 설명해 줘', '화면의 사진 설명'], ['열려 있는 창 알려 줘', '열린 창 듣기']])],
   ['다른 앱 대신 쓰기', has(platform.phone && !platform.pc, [['화면 읽어 줘', '지금 화면 읽기'], ['씽큐에서 에어컨이 켜져 있는지 봐 줘', '에어컨 켜져 있는지 보기'], ['스마트싱스에서 집에 켜져 있는 것을 알려 줘', '집에 켜져 있는 것 보기'], ['패스 앱 인증하는 것 도와줘', '패스 인증 도움받기']])],
   ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['세탁기 버튼 읽어 줘', '세탁기 버튼 익히기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
@@ -116,7 +125,7 @@ app.on((e) => {
   if (e.type === 'state') {
     root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; onNow = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
     showNow();
-    if (e.state === 'idle' && !app.pending) { answered = false; if (!linked) choose([]); status(); }
+    if (e.state === 'idle' && !app.pending) { if (!app.busy) answered = false; /* 앞의 일이 늦게 끝나며 보낸 쉼이면 지금 답은 아직 읽는 중이다 */ if (!linked) choose([]); status(); }
   }
   if (e.type === 'trouble') trouble = true;
   if (e.type === 'voice') { clearTimeout(quiet); if (e.on) { sounding = true; showNow(); } else quiet = setTimeout(() => { sounding = false; showNow(); }, 500); }
@@ -137,7 +146,12 @@ app.on((e) => {
   if (e.type === 'announce') Promise.resolve(platform.reader?.tell?.(e.text)).catch(() => false).then((said) => said || announce(e.text)); // 다른 프로그램이 앞에 있으면 화면 낭독기에게 바로 말하게 한다
   if (e.type === 'ask') choose(e.choices);
   if (e.type === 'camera') { choose([]); if (e.on) { const c = $('choices'); c.hidden = false; c.replaceChildren(press('사진 찍기', () => platform.camera.open(true)), press('저장된 사진 고르기', () => platform.camera.open(false)), press('그만두기', () => app.stop())); $('acts').hidden = true; bottom(); } }
-  if (e.type === 'link') { linked = true; const c = $('choices'); c.hidden = false; c.replaceChildren(press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
+  if (e.type === 'link') { linked = true; const c = $('choices'); c.hidden = false; c.replaceChildren(/^tel:/.test(e.url) ? dial(e.label, e.url) : press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
+  if (e.type === 'share') { // 말로가 말을 마치기를 기다리면 보내기 창이 열리지 않는다. 누르신 그 순간에 바로 부른다
+    linked = true; const c = $('choices'), tell = (t) => speaker.say(t, { remember: false, show: false }); c.hidden = false; $('acts').hidden = true;
+    c.replaceChildren(...has(platform.send, [press('보내기 창 열기', () => { speaker.stop(); platform.send(e.text).then((r) => (r === 'closed' ? tell('아직 보내지 않았어요. 보내시려면 보내기 창 열기 버튼을 다시 누르세요.') : r === 'no' ? tell('보내기 창을 열지 못했어요. 글 복사하기 버튼을 누르고, 카카오톡에 붙여 넣으세요.') : null)); })]),
+      ...has(platform.copy, [press('글 복사하기', () => { speaker.stop(); platform.copy(e.text).then((ok) => tell(ok ? '복사했어요. 보내실 곳에 붙여 넣으세요.' : '복사하지 못했어요. 다시 누르셔도 안 되면, 크롬이나 사파리에서 말로를 열어 주세요.')); })])); bottom();
+  }
   if (e.type === 'pad') pad(e.board, e.at);
   if (e.type === 'ready') status();
   if (e.type === 'settings') fill();
@@ -243,12 +257,14 @@ $('s-about').onchange = (e) => app.setAbout(e.target.value);
 
 await look();
 const ring = platform.ready?.(); await platform.gate?.();
-/** 화면 낭독기로 듣기를 잘못 누르시면 아무 소리도 나지 않는다. 되돌리는 버튼을 맨 앞에 둔다 */
+/** 화면 낭독기로 듣기를 잘못 누르시면 아무 소리도 나지 않고, 말로 목소리를 잘못 누르시면 톡백과 겹쳐 들린다. 되돌리는 버튼을 맨 앞에 둔다 */
 function oops() {
-  const b = press('소리가 안 나면 누르세요. 말로 목소리로 듣기', async () => { b.remove(); $('talk').focus({ preventScroll: true }); await app.setVoice('mallo'); speaker.say('네, 이제 제 목소리로 읽을게요. 말하기 버튼을 누르고 말씀하세요.'); });
-  b.id = 'oops'; $('log').before(b); const off = app.on((e) => { if (e.type === 'settings' && !speaker.reader) { b.remove(); off(); } });
+  const back = speaker.reader; // 지금 화면 낭독기로 읽는 중이면 말로 목소리로, 아니면 화면 낭독기로 되돌린다
+  const b = press(back ? '소리가 안 나면 누르세요. 말로 목소리로 듣기' : '톡백이나 보이스오버를 쓰시면 누르세요. 화면 낭독기로 듣기', async () => { $('talk').focus({ preventScroll: true }); speaker.stop(); await app.setVoice(back ? 'mallo' : 'reader'); speaker.say(back ? '네, 이제 제 목소리로 읽을게요. 말하기 버튼을 누르고 말씀하세요.' : '네, 이제 제 목소리는 끄고, 답은 화면 낭독기가 읽어요.'); });
+  b.id = back ? 'oops' : 'to-reader'; $('log').before(b); const off = app.on((e) => { if (e.type === 'settings' && speaker.reader !== back) { b.remove(); off(); oops(); } });
 }
 addEventListener('mallo-mute', () => { const p = el('p', '이 인터넷 앱에서는 말로 목소리가 나오지 않아요. 크롬이나 사파리에서 열거나, 설정에서 “화면 낭독기로 읽기”를 고르세요.', 'mute'); p.setAttribute('role', 'alert'); $('log').before(p); });
-if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); if (speaker.reader) oops(); } }); });
+if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); oops(); } }); });
 await Promise.race([app.start({ quiet: !!((platform.lite || platform.kind === 'android') && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite || a.shared ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();
+if (lite) addEventListener('pageshow', (e) => { if (e.persisted && platform.left) platform.again().then((a) => app.arrive(a)); });

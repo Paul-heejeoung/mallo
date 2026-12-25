@@ -1,8 +1,9 @@
 import * as speech from './voices.js';
 import { tone, VIBES } from './signals.js';
+import { ear } from './ear.js';
 
 // 설치하지 않고 써 보는 체험판. 두뇌는 앱과 같고, 메시지만 지어낸 것이다. 진짜 카카오톡과 문자에는 닿지 않는다.
-const ONLY = '휴대폰에 설치한 말로에서 할 수 있어요.';
+const ONLY = '안드로이드 휴대폰에 설치한 말로에서 할 수 있어요.'; // 아이폰에는 설치하는 말로가 없다
 /** 홈페이지의 보기 설정에서 고르신 글자 크기와 색을 처음 값으로 이어받는다. 여기서 따로 고르시면 그것을 쓴다 */
 function chosen() {
   try { const v = JSON.parse(localStorage.getItem('mallo.view')); if (!v || !(v.size || v.theme || v.width)) return undefined; const s = Number(v.size) || 1; return { size: [1, 1.3, 1.7, 2.4].reduce((a, x) => (Math.abs(x - s) < Math.abs(a - s) ? x : a)), theme: v.theme || 'auto', width: v.width || 'full' }; } catch { return undefined; }
@@ -10,7 +11,7 @@ function chosen() {
 export function web() {
   const real = document.documentElement.dataset.edition === 'web'; // 'web'이면 설치 없이 진짜로 쓰는 말로, 아니면 체험판
   const Rec = window.SpeechRecognition ?? window.webkitSpeechRecognition, mem = new Map(), ago = (m) => Date.now() - m * 60000;
-  let read = false, cancel = null, rec = null, heard = false, told = false;
+  let read = false, cancel = null, heard = false, told = false;
   /** 소리가 나지 않는 브라우저. 조용히 넘어가면 앱이 멈춘 줄 아신다 */
   const mute = () => { if (told) return; told = true; tone('error'); dispatchEvent(new Event('mallo-mute')); };
   const talks = [
@@ -42,22 +43,11 @@ export function web() {
       },
       stop() { window.speechSynthesis?.cancel(); cancel?.(); },
     },
-    stt: {
-      available: !!Rec,
-      listen: () => new Promise((resolve) => {
-        if (!Rec) return resolve({ error: 'none' });
-        const x = (rec = new Rec()); let got = '', why = 'silence'; x.lang = 'ko-KR'; x.interimResults = false; x.maxAlternatives = 1;
-        const guard = setTimeout(() => x.stop(), 15000);
-        x.onresult = (e) => { got = [...e.results].map((r) => r[0].transcript).join(' '); }; x.onerror = (e) => { why = { 'not-allowed': 'permission', 'service-not-allowed': 'unable', 'language-not-supported': 'unable', network: 'offline', 'audio-capture': 'nomic', aborted: 'cancelled' }[e.error] ?? 'silence'; if (why === 'unable') pf.stt.available = false; };
-        x.onend = () => { clearTimeout(guard); if (rec === x) rec = null; resolve(got ? { text: got } : { error: why }); };
-        try { x.start(); } catch { resolve({ error: 'silence' }); }
-      }),
-      stop() { rec?.abort(); },
-    },
+    stt: ear(Rec, { granted: async () => (await navigator.permissions?.query({ name: 'microphone' }))?.state === 'granted' }),
     store: { get: async (k) => (k === 'welcomed' ? true : mem.get(k) ?? (k === 'look' ? chosen() : undefined)), set: async (k, v) => { mem.set(k, v); } }, // 아무것도 남기지 않는다
     secret: { get: async () => null, set: async () => {} },
     async http(r) { const x = await fetch(r.url, { method: r.method ?? 'GET' }); return { status: x.status, text: await x.text(), headers: {} }; },
-    audioRoute: async () => ({ headphones: false, name: '스피커' }), onRoute() {},
+    audioRoute: async () => ({ headphones: null, name: '' }), onRoute() {}, // 인터넷 앱은 이어폰이 꽂혔는지 알 수 없다. 모른다고 해야 틀린 말을 하지 않는다
     messages: { ready: async () => true, openSettings: async () => {}, list: async () => talks, async reply(id, text) { talks.find((t) => t.id === id).items.push({ from: '나', text, time: Date.now() }); setTimeout(() => dispatchEvent(new Event('mallo-replied')), 1500); } },
     async battery() { const b = await navigator.getBattery?.(); return b ? { percent: Math.round(b.level * 100), charging: b.charging } : null; },
     log() {},
@@ -68,10 +58,10 @@ export function web() {
 /** 설치 없이 진짜로 쓰는 말로. 설정만 이 브라우저에 남고, AI 열쇠는 화면을 닫으면 사라진다 */
 function live(pf, reading) {
   let box; try { box = localStorage; box.getItem('mallo.x'); } catch { const m = new Map(); box = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; } // 저장을 막아 둔 브라우저에서도 열린다
-  const P = 'mallo.', L = box, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), NO = '휴대폰에 설치한 말로에서 할 수 있어요.';
+  const P = 'mallo.', L = box, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), NO = ONLY;
   const load = (k) => { try { return JSON.parse(L.getItem(P + k)) ?? undefined; } catch { return undefined; } };
   let key = null, done = null, saved = null; try { saved = JSON.parse(sessionStorage.getItem(P + 'login')); sessionStorage.removeItem(P + 'login'); } catch { /* 없음 */ }
-  const back = saved && !q.has('shared') ? { ...saved, code: q.get('code'), got: q.get('state') } : null, shared = q.has('shared'); if (location.search) history.replaceState(null, '', location.pathname); // 주소에 남은 확인 번호를 바로 지운다
+  const back = saved && !q.has('shared') && (q.has('code') || !saved.told) ? { ...saved, code: q.get('code'), got: q.get('state') } : null, shared = q.has('shared'); if (location.search) history.replaceState(null, '', location.pathname); // 주소에 남은 확인 번호를 바로 지운다
   delete pf.trial; delete pf.messages;
   const start = pf.gate, input = $('photo');
   input.addEventListener('cancel', () => done?.('none'));
@@ -97,8 +87,14 @@ function live(pf, reading) {
     site: new URL('../', location).href,
     link: true, // 새 창은 사람이 누른 순간에만 열린다
     outside: /Android|iPhone/.test(navigator.userAgent) ? { tel: true } : undefined, // 휴대폰의 인터넷 앱에서는 누르시면 걸리는 전화 걸기 버튼(tel:)을 드린다. 컴퓨터에는 걸 전화가 없다
+    /** 보내기 창은 앱을 정해 열 수 없고, 누르신 그 순간에 바로 불러야 열린다. 화면의 버튼에서만 부른다 */
+    send: navigator.share && (/Android|iPhone|iPad/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) ? async (text) => { try { await navigator.share({ text }); return 'ok'; } catch (e) { return e.name === 'AbortError' ? 'closed' : 'no'; } } : undefined,
+    async copy(text) { try { await navigator.clipboard.writeText(text); return true; } catch { return false; } },
     canLeave() { try { sessionStorage.setItem(P + 't', '1'); sessionStorage.removeItem(P + 't'); return true; } catch { return false; } },
     leave(url, keep) { this.left = true; sessionStorage.setItem(P + 'login', JSON.stringify(keep)); location.assign(url); },
+    online: async () => navigator.onLine !== false,
+    /** 로그인하지 않고 뒤로 돌아오시면 떠나기 전 화면이 그대로 되살아난다. 부탁하신 말은 버리고, 맡긴 사진은 꺼내면서 지운다. 앞으로 가서 마저 로그인하실 수는 있게 둔다 */
+    async again() { this.left = false; try { const s = JSON.parse(sessionStorage.getItem(P + 'login')); if (s) sessionStorage.setItem(P + 'login', JSON.stringify({ ...s, wish: undefined, told: true })); } catch { /* 없음 */ } return { back: {}, shared: await kept.take().catch(() => null) }; },
     ready: async () => (back ? null : await (saved ? kept.drop() : kept.tidy()).catch(() => {}), { back, shared: shared ? await take().catch(() => ({})) : back ? await kept.take().catch(() => null) : null }),
     shared: kept,
     /** 사진 한 장. 누르셔야 카메라나 앨범이 열린다. 그만두시면 null */
