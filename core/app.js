@@ -832,12 +832,15 @@ export class Mallo {
 
   // ── 기본판: 알림과 다른 앱 화면을 볼 수 없으므로, 보낼 글만 담아 친구 고르는 화면까지 열어 드린다
   async #lettersBasic(r) {
+    if (r.do === 'send' && r.app === 'sms' && this.platform.outside?.sms) return this.#outside({ do: 'sms', who: r.who, num: null, text: r.text }, '');
     if (r.do !== 'send' || r.app === 'sms') return this.speaker.say('지금 쓰시는 것은 말로 기본판이라, 온 메시지를 읽거나 답장하지 못해요. 말로 전체판에서는 할 수 있어요. 보내는 것은, 엄마한테 지금 간다고 카톡 보내 줘처럼 말씀해 보세요.');
     const who = r.who ?? (await this.ask('누구에게 보낼까요? 이름을 말씀해 주세요.')).replace(/(한테|에게|께)?(요|이요)?$/, '').trim();
     const body = r.text ?? told(await this.ask(`${who}에게 뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`));
     if (!(await this.confirm(`${body}, 이 글을 카카오톡에 담을까요? 받는 분은 직접 고르셔야 해요.`))) return this.speaker.say('네, 하지 않았어요.');
     await this.speaker.say(`카카오톡에서 받는 분을 고르는 화면이 열려요. ${josa(who, '을/를')} 찾아 고르고, 확인을 누르면 보내져요.`);
-    if (!(await this.platform.share('com.kakao.talk', body))) return this.speaker.say('이 휴대폰에 카카오톡이 없어서 열지 못했어요.');
+    if (await this.platform.share('com.kakao.talk', body)) return;
+    if (!this.platform.outside?.sms) return this.speaker.say('이 휴대폰에 카카오톡이 없어서 열지 못했어요.');
+    return (await this.confirm('이 휴대폰에 카카오톡이 없어요. 대신 문자로 보낼까요?')) ? this.#outside({ do: 'sms', who, num: null, text: body }, '') : this.speaker.say('네, 보내지 않았어요.');
   }
 
   // ── 카카오톡과 문자 ─────────────────────────
@@ -855,6 +858,7 @@ export class Mallo {
   async #letters(r, text) {
     const L = this.platform.messages;
     if (r.do === 'send' && r.app !== 'sms' && !(await L.ready()) && await this.platform.phone?.ready()) return this.#send(r); // 화면을 눌러 보낼 수 있으면 알림 권한은 없어도 된다
+    if (r.do === 'send' && r.app === 'sms' && this.platform.outside?.sms && !(await L.ready())) return this.#outside({ do: 'sms', who: r.who, num: null, text: r.text }, ''); // 문자 화면에 써 드리는 데는 알림 권한이 필요 없다
     if (!(await this.#needLetters())) return;
     if (r.do !== 'read') return this.#send(r);
     const seen = (this.seen ??= new Map()), all = (await L.list()).filter((t) => !r.app || t.kind === r.app), name = r.app === 'sms' ? '문자' : r.app === 'kakao' ? '카카오톡' : '메시지';
@@ -905,6 +909,7 @@ export class Mallo {
       } else talk = c[0] ?? null;
     }
     const how = talk ? appName(talk) : r.app === 'sms' ? '문자' : '카카오톡', to = talk?.who ?? who;
+    if (!talk && r.app === 'sms' && r.do === 'send' && this.platform.outside?.sms) return this.#outside({ do: 'sms', who, num: null, text: r.text }, ''); // 온 문자가 없어도, 받는 분을 고르시면 써 드린다
     if (!talk && r.app === 'sms') return say(`${josa(who, '이/가')} 보낸 문자가 알림에 있어야 답장할 수 있어요. 카카오톡으로는 먼저 보낼 수 있어요.`);
     const heard = r.text ?? (await this.ask(`${to}${talk?.group ? ' 방' : ''}에 뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`.replace(/^(.*)에 뭐라고/, talk?.group ? '$1에 뭐라고' : '$1에게 뭐라고')));
     if (!r.text && /^(안\s?(할래|보낼래|할게|보낼게)|됐어|취소할래|취소해\s?줘|나중에\s?(할게|보낼게)|하지\s?마)(요)?[.!]?$/.test(heard.trim()) && !(await this.confirm(`${josa(heard.trim().replace(/[.!]$/, ''), '이라고/라고')} 보내 달라는 말씀이세요?`))) return say('네, 보내지 않았어요.');

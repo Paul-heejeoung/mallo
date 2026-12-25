@@ -97,6 +97,16 @@ test('문자: 쓸 글을 읽어 드리고, 받는 분을 고르시게 한 뒤 �
   did.length = 0; p.clear(); await all(m, '010-1234-5678로 카톡 보내 줘'); assert.match(m.pending.question, /카카오톡은 전화번호로 보낼 수 없어요\. 문자로 보낼까요/); await all(m, '아니요'); assert.deepEqual(did, []); assert.match(p.all(), /보내지 않았어요/);
   const x = await mk({ pick: null }); await all(x.m, '엄마한테 문자 써 줘', '지금 가'); assert.match(x.p.spoken.at(-1), /아무것도 보내지 않았어요/);
 });
+test('이름으로 문자: 기본판에서도, 온 문자가 없어도 쓸 수 있다. 온 문자가 있으면 거기에 답장한다', async () => {
+  const { p, m, did } = await mk({ share: async (...a) => { did.push(['share', ...a]); return false; } }); await all(m, '엄마한테 지금 간다고 문자 보내 줘'); assert.deepEqual(did, [['pick'], ['sms', '01012345678', '지금 간다']]); assert.match(p.spoken[0], /^지금 간다, 이렇게 써 둘게요\. .*연락처가 열리면 엄마를 찾아 고르세요/);
+  did.length = 0; p.clear(); await all(m, '문자 보내 줘'); assert.match(m.pending.question, /누구에게 문자를 보낼까요/); await all(m, '딸'); assert.match(m.pending.question, /딸에게 뭐라고 보낼까요/); await all(m, '지금 가'); assert.deepEqual(did, [['pick'], ['sms', '01012345678', '지금 가']]);
+  did.length = 0; p.clear(); await all(m, '엄마한테 지금 간다고 카톡 보내 줘', '네'); assert.match(m.pending.question, /카카오톡이 없어요\. 대신 문자로 보낼까요/); await all(m, '네'); assert.deepEqual(did.map((x) => x[0]), ['share', 'pick', 'sms']);
+  p.clear(); await all(m, '문자 읽어 줘'); assert.match(p.all(), /기본판이라, 온 메시지를 읽거나 답장하지 못해요/);
+  const sent = [], talk = { id: 's', app: '메시지', kind: 'sms', who: '엄마', group: false, fresh: true, canReply: true, items: [{ from: '엄마', text: '어디니', time: AT - 60000 }] }, L = (on, l) => ({ ready: async () => on, list: async () => l, reply: async (id, x) => { sent.push([id, x]); return true; }, openSettings: async () => { did.push(['settings']); } });
+  const a = await mk({ full: true, messages: L(true, []) }); await all(a.m, '엄마한테 지금 간다고 문자 보내 줘'); assert.deepEqual(a.did.map((x) => x[0]), ['pick', 'sms'], '온 문자가 없을 때');
+  const b = await mk({ full: true, messages: L(false, []) }); await all(b.m, '엄마한테 지금 간다고 문자 보내 줘'); assert.deepEqual(b.did.map((x) => x[0]), ['pick', 'sms'], '알림 권한이 없을 때');
+  const c = await mk({ full: true, messages: L(true, [talk]) }); await all(c.m, '엄마한테 지금 간다고 문자 보내 줘'); assert.match(c.m.pending.question, /엄마에게 문자로, 지금 간다, 이렇게 보낼까요/); await all(c.m, '네'); assert.deepEqual(sent, [['s', '지금 간다']]); assert.deepEqual(c.did, []);
+});
 test('택시: 서울과 경기의 확인한 번호만 말하고, 모르는 곳은 모른다고 한다', async () => {
   const { p, m, did } = await mk(); await all(m, '복지콜 불러 줘'); assert.deepEqual(did, [['dial', '16004477']]); assert.equal(p.before, '서울 시각장애인 복지콜은 1 6 0 0, 4 4 7 7번이에요. 먼저 등록하신 분만 부를 수 있어요. 전화 화면을 열게요. 통화 버튼을 누르시면 걸려요.');
   did.length = 0; p.clear(); await all(m, '택시 불러 줘'); assert.match(m.pending.question, /어디에 사세요/); await all(m, '수원이요'); assert.deepEqual(did, [['dial', '16660420']]); assert.match(p.before, /^경기도 교통약자 콜택시는 1 6 6 6, 0 4 2 0번이에요\. 전화 화면을/);
