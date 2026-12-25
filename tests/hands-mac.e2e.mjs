@@ -10,10 +10,12 @@ function start(...args) {
 async function open(...args) { const p = spawn(win, args), log = []; kids.push(p); lines(p, (l) => log.push(l)); for (let i = 0; i < 50 && !log.length; i++) await wait(100); await wait(500); return { p, log, said: async (re) => { for (let i = 0; i < 40; i++) { const l = log.find((x) => re.test(x)); if (l) return l; await wait(100); } throw new Error(`기록에 없음 ${re}\n${log.join('\n')}`); } }; }
 const print = (v) => { console.log(`${v.title} | ${v.app} | ${v.window} | ${v.items?.length}개 more=${v.more} seen=${!!v.seen}`); for (const { id, role, label, ...o } of v.items ?? []) console.log(`  [${id}] ${role} "${label}" ${Object.keys(o).length ? JSON.stringify(o) : ''}`); };
 const find = (v, role, label) => v.items.find((x) => x.role === role && (label instanceof RegExp ? label.test(x.label) : x.label === label)) ?? assert.fail(`없음: ${role} ${label}\n${v.items.map((x) => `${x.role} ${x.label}`).join('\n')}`);
+/** 손이 못 읽을 때 무엇이 어떻게 생겼는지 남긴다 */
+const dump = (name) => { if (!process.env.SHOTS || !fs.existsSync('build/hands-dump')) return; try { const pid = String(sh('pgrep', ['-x', name])).split('\n')[0]; fs.mkdirSync(process.env.SHOTS, { recursive: true }); fs.writeFileSync(`${process.env.SHOTS}/${name}.txt`, sh('build/hands-dump', [pid, '16'], { maxBuffer: 5e7, timeout: 20000 })); } catch (e) { console.log('구조를 못 찍음', String(e).slice(0, 200)); } };
 let bad = 0; const only = process.env.ONLY && new RegExp(process.env.ONLY);
 const step = async (n, f) => { if (only && !only.test(n)) return; const t = Date.now(); try { await f(); console.log(`✔ ${n} (${Date.now() - t}ms)`); } catch (e) { bad++; console.log(`✖ ${n}\n${String(e.stack).split('\n').slice(0, 30).join('\n')}`); if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); try { sh('/usr/sbin/screencapture', ['-x', `${process.env.SHOTS}/${bad}.png`]); } catch { /* 그림은 없어도 된다 */ } } } };
 
-const h = start(), w = await open(); let v;
+const h = start(), w = !only || only.test('시험 창 읽기') ? await open() : { p: { kill() {} } }; let v;
 try {
   await step('허락 상태', async () => { const r = await h.ask({ do: 'ready' }); console.log(JSON.stringify(r)); assert.ok(r.on); });
   await step('시험 창 읽기', async () => {
@@ -47,10 +49,10 @@ try {
   await step('창에 붙은 종이', async () => { await tap('버튼', '종이 붙이기'); print(v); find(v, '글', '종이 위의 물음'); assert.ok(!v.items.some((x) => x.label === '저장' && !x.bar)); await tap('버튼', '취소'); await w.said(/종이 취소/); });
   await step('글쇠', async () => { v = await h.ask({ do: 'key', keys: 'cmd+s' }); await w.said(/메뉴 저장/); });
   await step('비밀번호 칸이 있는 창은 그림을 주지 않는다', async () => { for (const d of ['picture', 'photo']) { const r = await h.ask({ do: d }); assert.ok(r.password); assert.ok(!r.image && !r.lines); } });
-  await step('대답하지 않는 프로그램', async () => { v = await h.ask({ do: 'look' }); await tap('버튼', '멈추기').catch((e) => console.log(e.message)); const t = Date.now(); const r = await h.raw({ do: 'look' }); console.log(`${Date.now() - t}ms ${r.why ?? '읽음'}`); assert.ok(Date.now() - t < 9000); assert.match(r.why ?? '', /대답하지/); assert.ok((await h.ask({ do: 'ready' })).on); await w.said(/풀림/).catch(() => {}); await wait(9000); v = await h.ask({ do: 'look' }); find(v, '버튼', '저장'); });
+  await step('대답하지 않는 프로그램', async () => { v = await h.ask({ do: 'look' }); await tap('버튼', '멈추기'); console.log('누른 뒤', JSON.stringify(v)); assert.ok(v.busy, '누르기는 했다고 알린다'); const t = Date.now(); const r = await h.raw({ do: 'look' }); console.log(`${Date.now() - t}ms ${r.why ?? '읽음'}`); assert.ok(Date.now() - t < 6000); assert.match(r.why ?? '', /대답하지/); assert.ok((await h.ask({ do: 'ready' })).on); for (let i = 0; i < 6; i++) if (await w.said(/풀림/).catch(() => null)) break; await wait(500); v = await h.ask({ do: 'look' }); find(v, '버튼', '저장'); });
   w.p.kill(); await wait(500);
 
-  const n = await open('--nopw');
+  const n = !only || only.test('그림뿐인 칸') ? await open('--nopw') : { p: { kill() {}, stdin: null } };
   await step('그림뿐인 칸: 찍어서 읽고 누른다', async () => {
     v = await h.ask({ do: 'see' }); print(v); const x = v.items.find((i) => i.role === '이미지 글자' && /꺼짐/.test(i.label)); assert.ok(x, '그림 속 글자'); v = await h.ask({ do: 'tap', item: x.id }); await n.said(/그림 켜짐/); assert.ok(v.items.some((i) => i.role === '이미지 글자' && /24도/.test(i.label)));
     const p = await h.ask({ do: 'picture' }); assert.ok(p.image.length > 5000); assert.ok(p.lines.some((l) => /에어컨/.test(l.t))); if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); fs.writeFileSync(`${process.env.SHOTS}/picture.jpg`, Buffer.from(p.image, 'base64')); }
@@ -68,7 +70,7 @@ try {
     const box = v.items.find((x) => x.role === '입력칸' && !x.bar); v = await h.ask({ do: 'type', item: box.id, text: '말로가 쓴 줄\n그다음 줄' }); assert.ok(v.items.some((x) => /말로가 쓴 줄/.test(x.label))); v = await h.ask({ do: 'key', keys: 'cmd+z' });
   });
   await step('파인더: 폴더에 들어가기', async () => {
-    fs.mkdirSync('/tmp/말로시험/안쪽 폴더', { recursive: true }); fs.writeFileSync('/tmp/말로시험/편지.txt', '안녕'); fs.writeFileSync('/tmp/말로시험/안쪽 폴더/속.txt', '속'); sh('open', ['/tmp/말로시험']); await wait(3000); v = await h.ask({ do: 'look' }); print(v);
+    fs.mkdirSync('/tmp/말로시험/안쪽 폴더', { recursive: true }); fs.writeFileSync('/tmp/말로시험/편지.txt', '안녕'); fs.writeFileSync('/tmp/말로시험/안쪽 폴더/속.txt', '속'); sh('open', ['/tmp/말로시험']); await wait(3000); dump('Finder'); v = await h.ask({ do: 'look' }); print(v);
     const f = v.items.find((x) => /안쪽 폴더/.test(x.label) && x.tap); assert.ok(f, '폴더 찾기'); v = await h.ask({ do: 'tap', item: f.id }); print(v); assert.ok(v.items.some((x) => /속(\.txt)?/.test(x.label)));
   });
   const page = `<!doctype html><html lang=ko><title>기차 예매</title><h1>기차 시간표</h1><p>서울에서 <b>부산</b>까지 가는 <a href="#a">빠른 기차</a>는 하루 스무 번 있습니다.</p><form onsubmit="document.title='찾음 '+q.value;r.textContent=q.value+' 찾는 중';return false"><label for=q>가는 곳</label> <input id=q><label>비밀번호 <input type=password value=topsecret77></label> <label>좌석 <select id=s><option>일반<option>특실</select></label> <label><input type=checkbox> 왕복</label> <button>조회</button></form><p id=r role=status>아직 찾지 않음</p><textarea aria-label="남길 말">처음 글</textarea><div role=button tabindex=0 onclick="r.textContent='상자 눌림'">상자 버튼</div><div onclick="r.textContent='그냥 상자 눌림'">이름표 없는 상자</div><table><tr><th>편<th>시각<tr><td>케이티엑스 101<td>7시 10분</table>${Array.from({ length: 300 }, (_, i) => `<h2>소식 ${i}</h2><p>길게 이어지는 본문 ${i}번째 문단입니다. <a href="#${i}">자세히 ${i}</a></p>`).join('')}</html>`;
@@ -76,7 +78,7 @@ try {
   for (const [name, bin] of [['Safari', 'Safari'], ['Google Chrome', 'Google Chrome'], ['Microsoft Edge', 'Microsoft Edge'], ['Firefox', 'Firefox']]) {
     if (!fs.existsSync(`/Applications/${bin}.app`)) { console.log(`${name} 없음`); continue; }
     await step(`인터넷 화면: ${name}`, async () => {
-      sh('open', ['-a', bin, url, ...(name === 'Google Chrome' || name === 'Microsoft Edge' ? ['--args', '--no-first-run', '--no-default-browser-check'] : [])]); await wait(9000); let t = Date.now(); v = await h.ask({ do: 'look' }); const first = Date.now() - t; t = Date.now(); v = await h.ask({ do: 'look' }); console.log(`처음 ${first}ms, 다음 ${Date.now() - t}ms`); print({ ...v, items: v.items.slice(0, 60) });
+      sh('open', ['-a', bin, url, ...(name === 'Google Chrome' || name === 'Microsoft Edge' ? ['--args', '--no-first-run', '--no-default-browser-check'] : [])]); await wait(9000); if (name === 'Safari') dump('Safari'); let t = Date.now(); v = await h.ask({ do: 'look' }); const first = Date.now() - t; t = Date.now(); v = await h.ask({ do: 'look' }); console.log(`처음 ${first}ms, 다음 ${Date.now() - t}ms`); print({ ...v, items: v.items.slice(0, 60) });
       const S = (l) => l.replace(/\s/g, ''); assert.ok(v.items.some((x) => S(x.label).includes('서울에서부산까지가는')), '문단 잇기'); find(v, '제목', '기차 시간표'); find(v, '링크', '빠른 기차'); assert.ok(!JSON.stringify(v).includes('topsecret')); assert.ok(v.items.some((x) => x.password)); assert.ok(v.more);
       v = await h.ask({ do: 'type', item: v.items.find((x) => x.role === '입력칸' && /가는 곳/.test(x.label)).id, text: '부산 해운대', enter: true }); assert.ok(v.items.some((x) => /부산 해운대 찾는 중/.test(x.label)), '쓰고 엔터');
       v = await h.ask({ do: 'type', item: find(v, '입력칸', '남길 말').id, text: ' 덧붙임' }); assert.ok(v.items.some((x) => /덧붙임/.test(`${x.label}${x.value ?? ''}`)), '여러 줄 칸');

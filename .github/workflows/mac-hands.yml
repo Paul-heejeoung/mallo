@@ -1,19 +1,29 @@
 name: 맥에서 다른 프로그램 읽고 누르기
 on:
   workflow_dispatch:
-    inputs: { only: { description: '이 이름이 든 단계만', required: false, default: '' }, os: { description: '맥 판', required: false, default: 'macos-26' } }
-  push: { branches: [desk-07], paths: ['desktop/hands/mac/**', 'tests/hands-mac.e2e.mjs', 'tests/hands/Window.swift', '.github/workflows/mac-hands.yml'] }
+    inputs: { os: { description: '맥 판', required: false, default: 'macos-26' } }
+  push: { branches: [desk-07], paths: ['desktop/hands/mac/**', 'tests/hands-mac.e2e.mjs', 'tests/hands/**', '.github/workflows/mac-hands.yml'] }
+concurrency: { group: mac-hands, cancel-in-progress: true }
 jobs:
   hands:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: window, only: '허락|시험 창|버튼|쓰기|고르는|메뉴|목록|돌아오지|종이|글쇠|비밀번호|대답하지|그림뿐|말로가 앞에|끝내면' }
+          - { name: apps, only: '허락|텍스트|파인더|시스템 설정' }
+          - { name: web1, only: 'Safari|Firefox' }
+          - { name: web2, only: 'Chrome|Edge' }
     runs-on: ${{ inputs.os || 'macos-26' }}
-    timeout-minutes: 25
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: sw_vers; mkdir -p build; swiftc -O -swift-version 5 desktop/hands/mac/Hands.swift -o build/mallo-hands; swiftc -swift-version 5 tests/hands/Window.swift -o build/hands-window
+      - run: |
+          sw_vers; defaults write -g AppleLanguages -array ko-KR en-US; defaults write -g AppleLocale ko_KR; killall Finder Dock || true
+          mkdir -p build; swiftc -O -swift-version 5 desktop/hands/mac/Hands.swift -o build/mallo-hands & swiftc -swift-version 5 tests/hands/Window.swift -o build/hands-window & swiftc -swift-version 5 tests/hands/Dump.swift -o build/hands-dump & wait
       - run: node tests/hands-mac.e2e.mjs
-        env: { SHOTS: shots, SHOW: '1', ONLY: '${{ inputs.only }}' }
+        timeout-minutes: 5
+        env: { SHOTS: shots, SHOW: '1', ONLY: '${{ matrix.only }}' }
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: shots, path: shots, if-no-files-found: ignore }
+        with: { name: 'shots-${{ matrix.name }}', path: shots, if-no-files-found: ignore }

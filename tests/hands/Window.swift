@@ -62,7 +62,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
     @objc func menu(_ x: NSMenuItem) { note("메뉴 \(x.title)") }
     @objc func enter(_ x: NSTextField) { note("엔터 \(x.stringValue)") }
     @objc func openRow() { note("열기 \(table.clickedRow)") }
-    @objc func hang() { note("멈춤"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Thread.sleep(forTimeInterval: 14); say("풀림") } }
+    @objc func hang() { note("멈춤"); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { Thread.sleep(forTimeInterval: 20); say("풀림") } }
     @objc func ask() { let a = NSAlert(); a.messageText = "정말 지울까요?"; a.informativeText = "지우면 되돌릴 수 없습니다."; a.addButton(withTitle: "지우기"); a.addButton(withTitle: "그만두기"); let r = a.runModal(); note(r == .alertFirstButtonReturn ? "지웠음" : "안 지움") }
     @objc func sheet() { let a = NSAlert(); a.messageText = "종이 위의 물음"; a.addButton(withTitle: "확인"); a.addButton(withTitle: "취소"); a.beginSheetModal(for: win) { r in self.note(r == .alertFirstButtonReturn ? "종이 확인" : "종이 취소") } }
     func numberOfRows(in t: NSTableView) -> Int { 100 }
