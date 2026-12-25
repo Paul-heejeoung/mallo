@@ -15,5 +15,10 @@ $base = 'mscorlib', 'System', 'System.Core', 'System.Drawing', 'System.Web.Exten
 # 접근성 창구의 모양을 윈도우에서 뽑아 exe 속에 녹여 넣는다(/link). 그래서 파일 하나로 돈다
 Run $tlb "$env:WINDIR\System32\UIAutomationCore.dll" /namespace:UIA "/out:$out\UIA.dll" /nologo /silent
 Run $csc @flags @base "/link:$out\UIA.dll" "/r:$winmd" "/r:$ref\Facades\System.Runtime.dll" "/r:$ref\Facades\System.Runtime.InteropServices.WindowsRuntime.dll" "/r:$ref\Facades\System.Threading.Tasks.dll" "/r:$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\System.Runtime.WindowsRuntime.dll" "/out:$out\mallo-hands.exe" desktop\hands\win\Hands.cs
-if ($Test) { Run $csc @flags @base "/r:$ref\System.Windows.Forms.dll" "/r:$ref\PresentationFramework.dll" "/r:$ref\PresentationCore.dll" "/r:$ref\WindowsBase.dll" "/r:$ref\System.Xaml.dll" "/out:$out\hands-app.exe" tests\hands-win-app.cs }
-Get-ChildItem "$out\*.exe" | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1kb))KB" }
+if ($Test) { Run $csc @flags @base "/r:$ref\System.Windows.Forms.dll" "/r:$ref\PresentationFramework.dll" "/r:$ref\PresentationCore.dll" "/r:$ref\WindowsBase.dll" "/r:$ref\System.Xaml.dll" "/link:$out\UIA.dll" "/out:$out\hands-app.exe" tests\hands-win-app.cs }
+# 켜져 있는 엔브이디에이에게 말을 시키는 정식 창구(NV Access, LGPL 2.1). 고치지 않은 그대로 exe 옆에 둔다
+$url = 'https://download.nvaccess.org/releases/2026.3.3/nvda_2026.3.3_controllerClient.zip'; $sha = 'SHA'
+$zip = "$out\nvda.zip"; $ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest $url -OutFile $zip -UseBasicParsing
+if ((Get-FileHash $zip).Hash -ne $sha) { throw "엔브이디에이 창구의 확인 번호가 다름: $((Get-FileHash $zip).Hash)" }
+Expand-Archive $zip "$out\nvda" -Force; Copy-Item "$out\nvda\x64\nvdaControllerClient.dll" $out -Force; Copy-Item "$out\nvda\license.txt" "$out\nvdaControllerClient-license.txt" -Force; Remove-Item $zip, "$out\nvda" -Recurse -Force
+Get-ChildItem "$out\*.exe", "$out\*.dll" | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1kb))KB" }

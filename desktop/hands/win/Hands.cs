@@ -11,6 +11,7 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
@@ -31,8 +32,13 @@ static class Hands {
     /** 그대로 들려드려도 되는 말. 나머지 오류는 까닭을 바깥에 내지 않는다 */
     sealed class Say : Exception { public Say(string s) : base(s) { } }
     sealed class D : Dictionary<string, object> { }
-    sealed class Job { public volatile bool dead; public object v; public string why; public readonly ManualResetEventSlim done = new ManualResetEventSlim(); }
-    [ThreadStatic] static Job job;
+    /** 부탁 하나. on은 누르려는 창, acted는 이미 눌렀다는 표시다. 누른 뒤에 멈추면 "못 했다"고 하지 않는다. 그러면 한 번 더 눌러 두 번 보내질 수 있다 */
+    sealed class Job {
+        public volatile bool acted; public View on; public object v; public string why; public readonly Stopwatch clock = Stopwatch.StartNew(); public readonly ManualResetEventSlim done = new ManualResetEventSlim();
+        public object Busy => new D { ["title"] = on.title, ["app"] = on.app, ["window"] = "", ["items"] = new object[0], ["more"] = false, ["busy"] = true };
+    }
+    [ThreadStatic] static Job job; // 이 일꾼이 맡은 부탁
+    static Job turn; static readonly object gate = new object(); // 지금 차례인 부탁. 답을 보내면 차례가 끝나, 뒤늦게 남은 일은 누르지도 번호를 바꾸지도 못한다
     static volatile bool closed; // 말로가 끝났다. 하던 읽기만 마치고 더는 아무것도 누르지 않는다
 
     // ── 주고받기 ──
@@ -58,8 +64,9 @@ static class Hands {
         object id = null; var j = new Job();
         try {
             var q = Json.Deserialize<Dictionary<string, object>>(line); q.TryGetValue("id", out id);
-            new Thread(() => { job = j; try { j.v = Do(q); } catch (Exception e) { j.why = Why(e, S(q, "do")); } j.done.Set(); }) { IsBackground = true }.Start();
-            if (!j.done.Wait(7500)) { j.dead = true; j = new Job { why = MUTE }; }
+            lock (gate) turn = j;
+            new Thread(() => { job = j; try { j.v = Do(q); } catch (Exception e) { if (j.acted && (!(e is Say) || e.Message == MUTE)) { Log($"busy 0x{e.HResult:X8}"); j.v = j.Busy; } else j.why = Why(e, S(q, "do")); } j.done.Set(); }) { IsBackground = true }.Start();
+            j.done.Wait(7500); lock (gate) { turn = null; if (!j.done.IsSet) j = j.acted ? new Job { v = j.Busy } : new Job { why = MUTE }; }
         } catch (Exception e) { Log(e.GetType().Name); j = new Job { why = "부탁을 알아듣지 못했습니다." }; }
         var o = new D { ["id"] = id, ["ok"] = j.why == null }; if (j.why == null) o["v"] = j.v; else o["why"] = j.why;
         var b = Encoding.UTF8.GetBytes(Json.Serialize(o) + "\n"); try { Out.Write(b, 0, b.Length); Out.Flush(); } catch (IOException) { Die(); }
@@ -75,8 +82,8 @@ static class Hands {
     static double F(Dictionary<string, object> q, string k) => Convert.ToDouble(G(q, k), CultureInfo.InvariantCulture);
     static IntPtr H(Dictionary<string, object> q, string k) => new IntPtr(Convert.ToInt64(G(q, k) ?? 0L, CultureInfo.InvariantCulture));
     static bool Y(Dictionary<string, object> q, string k) => G(q, k) is bool b && b;
-    /** 누르거나 쓰기 바로 앞에서 부른다. 이미 늦었다고 답한 일을 뒤늦게 하지 않는다 */
-    static void Check() { if (closed || job != null && job.dead) throw new Say(MUTE); }
+    /** 누르거나 쓰기 바로 앞에서 부른다. 이미 답을 보낸 부탁이면 하지 않는다 */
+    static void Check(bool act = true) { lock (gate) { if (closed || job != turn) { Log("late"); throw new Say(MUTE); } if (act) job.acted = true; } }
 
     static object Do(Dictionary<string, object> q) {
         string what = S(q, "do");
@@ -85,6 +92,7 @@ static class Hands {
         if (what == "skip") { skip = new HashSet<uint>(((System.Collections.IEnumerable)G(q, "pids") ?? new object[0]).Cast<object>().Select(x => Convert.ToUInt32(x))); return true; }
         Awake();
         switch (what) {
+            case "say": return new D { ["by"] = Speak(S(q, "text")) };
             case "front": return About(Target()).Json(false);
             case "windows": return Open();
             case "go": return Go(H(q, "wid"), Y(q, "quiet"));
@@ -97,12 +105,12 @@ static class Hands {
             case "picture": return Picture();
             case "photo": return Photo(Y(q, "whole"));
             case "point": return Point(F(q, "x"), F(q, "y"));
-            case "raise": Check(); return Front(H(q, "hwnd"));
+            case "raise": return Front(H(q, "hwnd"));
             default: throw new Say("모르는 부탁입니다.");
         }
     }
     /** 잠긴 화면에서는 읽지도 누르지도 않는다 */
-    static void Awake() {
+    static void Awake() { // 낭독기도 잠긴 화면에서 말하게 하지 않는다. 옆 사람이 들을 수 있다
         if (WTSQuerySessionInformationW(IntPtr.Zero, -1, 25, out var p, out _)) { int flags = Marshal.ReadInt32(p, 16); WTSFreeMemory(p); if (flags == 0) throw new Say(DARK); }
         var d = OpenInputDesktop(0, false, 1); if (d == IntPtr.Zero) throw new Say("윈도우 보안 화면이 떠 있어 제가 볼 수 없습니다. 직접 눌러 주셔야 합니다."); // 관리자 허락을 묻는 화면 같은 것
         CloseDesktop(d);
@@ -114,6 +122,7 @@ static class Hands {
     static List<IntPtr> Tops() { var l = new List<IntPtr>(); EnumWindows((h, _) => { l.Add(h); return true; }, IntPtr.Zero); return l; } // 앞에서부터
     static uint Pid(IntPtr h) { GetWindowThreadProcessId(h, out uint p); return p; }
     static uint Tid(IntPtr h) => GetWindowThreadProcessId(h, out _);
+    static string Kind(IntPtr h) { var s = new StringBuilder(256); RealGetWindowClassW(h, s, 256); return s.ToString(); } // 프로그램이 새 이름을 붙인 칸이라도 본디 무엇인지
     static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassNameW(h, s, 256); return s.ToString(); }
     static string Title(IntPtr h) { var s = new StringBuilder(512); GetWindowTextW(h, s, 512); return Clean(s.ToString()); } // 멈춘 창이어도 기다리지 않는다
     static bool Mine(IntPtr h) => skip.Contains(Pid(h));
@@ -129,7 +138,7 @@ static class Hands {
         var r = Box(h); return IsIconic(h) ? Title(h) != "" : r.Width > 40 && r.Height > 24 && (Title(h) != "" || r.Width > 200 && r.Height > 100);
     }
     static IntPtr Target() {
-        var all = Tops(); var f = GetForegroundWindow(); IntPtr h;
+        var all = Tops(); var f = GetForegroundWindow(); IntPtr h; if (Class(f) == "Ghost") f = HungWindowFromGhostWindow(f); // 멈춘 창 앞에는 윈도우가 희뿌연 가짜 창을 세운다
         if (f != IntPtr.Zero && Shown(f) && !Mine(f) && !SHELL.Contains(Class(f))) h = f;
         else h = all.Skip(f != IntPtr.Zero && Mine(f) ? all.IndexOf(f) + 1 : 0).FirstOrDefault(x => Plain(x)); // 말로가 앞이면 바로 뒤의 창
         if (h != IntPtr.Zero && !IsWindowEnabled(h)) { uint t = Tid(h); var p = all.FirstOrDefault(x => x != h && Shown(x) && !Mine(x) && IsWindowEnabled(x) && Tid(x) == t && (Under(x, h) || Plain(x))); if (p != IntPtr.Zero) h = p; } // 대화 상자가 막고 있으면 그 상자
@@ -189,7 +198,7 @@ static class Hands {
         public string Print() { var b = new StringBuilder(h.ToString()); foreach (var o in items) foreach (var k in o) if (k.Key != "focus") b.Append(k.Value).Append('|'); return b.ToString(); }
     }
     static volatile View view; // 마지막으로 읽은 화면. 항목 번호는 여기 것만 통한다
-    static View Keep(View v) { v.Number(); if (!job.dead) view = v; return v; }
+    static View Keep(View v) { v.Number(); lock (gate) if (job == turn) view = v; else Log("late"); return v; }
     static View About(IntPtr h) { var v = new View { h = h }; if (h != IntPtr.Zero) { v.window = Title(h); v.box = Box(h); App(h, out v.app, out v.title); } return v; }
 
     static readonly HashSet<IntPtr> dull = new HashSet<IntPtr>(); // 기다려 봤지만 아무것도 내놓지 않던 창
@@ -254,18 +263,18 @@ static class Hands {
     /** 창 하나를 차례대로 읽는다 */
     sealed class Reader {
         struct Way { public bool bar, only, head, web, pick, pop; public int deep; } // only: 이미 이름으로 합쳐 읽은 묶음 안이라 따로 누를 수 있는 것만 더한다
-        readonly View v; readonly Stopwatch clock = Stopwatch.StartNew(); readonly float k; readonly HashSet<string> once = new HashSet<string>(); int bars; public int docs; public readonly bool Web;
+        readonly View v; readonly Stopwatch clock = Stopwatch.StartNew(); readonly float k; readonly HashSet<string> once = new HashSet<string>(); int bars; bool top; public int docs; public readonly bool Web;
         public Reader(View v) { this.v = v; k = Scale(v.h); string c = Class(v.h); Web = c.StartsWith("Chrome_WidgetWin") || c == "MozillaWindowClass"; }
         bool Full => v.items.Count >= 260 || v.chars >= 9000 || clock.ElapsedMilliseconds > 3500;
 
         public void Go() {
-            foreach (var p in Popups(v.h)) Root(p, true); // 떠 있는 것이 먼저다
+            top = true; foreach (var p in Popups(v.h)) Root(p, true); top = false; // 떠 있는 것이 먼저다
             if (IsWindowEnabled(v.h) || v.items.Count == 0) Root(v.h, false);
             if (Web && docs > 0) for (int i = 0; i < v.items.Count; i++) if (!v.nodes[i].web && !v.nodes[i].pop) v.items[i]["bar"] = true; // 인터넷 창에서 문서 바깥은 모두 도구다
         }
         void Root(IntPtr h, bool pop) {
             El r; try { r = new El(uia.ElementFromHandleBuildCache(h, one)); } catch (Exception) when (pop) { return; }
-            var c = new Way { pop = pop, pick = pop }; if (r.type == WINDOW || r.type == PANE) foreach (var n in Kids(r)) One(n, c); else One(r, c); Flush();
+            var c = new Way { pop = pop, pick = pop }; if (r.type == WINDOW || r.type == PANE || pop && (r.type == MENU || r.type == MENUBAR || r.type == TOOLBAR)) foreach (var n in Kids(r)) One(n, c); else One(r, c); Flush();
         }
         List<El> Kids(El n) {
             var l = new List<El>(); if (Full) { v.more = true; return l; }
@@ -282,7 +291,7 @@ static class Hands {
 
         void One(El n, Way c) {
             if (Full || c.deep++ > 60 || c.bar && bars > 90) { v.more = true; return; }
-            string same = $"{n.type}|{n.name}|{n.r}"; if (c.pop) once.Add(same); else if (once.Contains(same)) return; // 띄운 목록이 본 창 안에서 또 나오는 프로그램이 있다
+            if (n.name != "" && (n.Row || n.type == MENUITEM || n.type == TREEITEM || n.type == BUTTON || n.type == CHECK || n.type == RADIO || n.type == TEXT)) { string same = $"{n.type}|{n.name}|{n.r}"; if (top ? !once.Add(same) : once.Contains(same)) return; } // 띄운 메뉴와 목록이 본 창 안에서 또 나오는 프로그램이 있다
             switch (n.type) {
                 case SCROLLBAR: case TIP: case THUMB: case SEPARATOR: return;
                 case TITLEBAR: c.bar = c.only = true; break; // 제목은 window로 따로 준다
@@ -316,7 +325,7 @@ static class Hands {
                 case CHECK: return n.aria == "switch" ? "스위치" : "체크";
                 case RADIO: return "라디오"; case COMBO: return "선택 상자"; case LINK: return "링크"; case TABITEM: return "탭"; case MENUITEM: return "메뉴"; case TREEITEM: return "항목";
                 case LISTITEM: case DATAITEM: return n.toggle >= 0 ? "체크" : n.picked == null && !n.invoke ? null : c.pick ? "선택지" : "항목";
-                case SLIDER: case SPINNER: return n.still == false ? "입력칸" : null;
+                case SLIDER: case SPINNER: return n.still == false || n.stuck == false ? "입력칸" : null;
                 default: return n.invoke || n.toggle >= 0 ? "버튼" : null;
             }
         }
@@ -327,7 +336,7 @@ static class Hands {
             string label = n.Row ? Line(n, kids) : n.name != "" ? n.name : n.help != "" ? n.help : n.type == COMBO || n.type == SPINNER ? By(n) : Inner(kids, 0);
             Once(label); var o = Add(n, role, Cut(label), c); var d = v.nodes[v.nodes.Count - 1]; o["tap"] = d.tap = true;
             if (label == "") { Hint(o, n); if (role == "버튼" || role == "링크") Spot(o, n.r); }
-            if (role == "입력칸") { d.range = true; o["value"] = n.now.ToString("0.##", CultureInfo.InvariantCulture); }
+            if (role == "입력칸") { d.range = n.still == false; o["value"] = d.range ? n.now.ToString("0.##", CultureInfo.InvariantCulture) : Cut(Clean(n.value), 200); }
             if (role == "선택 상자") { string s = Clean(n.value); if (s == "") s = Chosen(n); if (s == "") s = Inner(kids.Where(x => x.type == TEXT).ToList(), 0); if (s != "" && s != label) o["value"] = Cut(s, 200); }
             if (n.toggle >= 0) { if (n.toggle < 2) o["checked"] = n.toggle == 1; } else if (role == "라디오") o["checked"] = n.picked == true; else if (n.picked == true) o["checked"] = true;
             if (n.open >= 0 && n.open < 3) o["open"] = n.open > 0; if (!n.on) o["disabled"] = true;
@@ -378,15 +387,21 @@ static class Hands {
         void Paragraphs(El n, Way c) {
             string s = null;
             try {
-                var p = Pat<IUIAutomationTextPattern>(n.e, 10014); var all = p.DocumentRange; var see = p.GetVisibleRanges();
+                var p = Pat<IUIAutomationTextPattern>(n.e, 10014); var all = p?.DocumentRange; var see = p?.GetVisibleRanges(); if (p == null && n.hwnd != IntPtr.Zero && Kind(n.hwnd) == "Edit") s = Seen(n.hwnd, n.value ?? "");
                 if (see != null && see.Length > 0) {
                     var r = see.GetElement(0).Clone(); r.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, see.GetElement(see.Length - 1), TextPatternRangeEndpoint.TextPatternRangeEndpoint_End);
                     if (r.CompareEndpoints(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, all, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End) < 0) v.more = true; all = r;
                 }
-                s = all.GetText(3001);
+                if (all != null) s = all.GetText(3001);
             } catch (Exception e) { Log($"text 0x{e.HResult:X8}"); }
             if (s == null) s = n.value ?? ""; if (s.Length > 3000) { v.more = true; s = Cut(s, 3000); }
             foreach (var line in s.Split('\r', '\n', '\v', '\f', '\a')) foreach (var t in Pieces(Clean(line))) { if (Full) { v.more = true; return; } Add(n, "글", t, c); v.nodes[v.nodes.Count - 1].multi = true; }
+        }
+        /** 글 기능이 없는 옛 칸에서 지금 보이는 줄만 골라낸다 */
+        string Seen(IntPtr h, string all) {
+            int a = (int)Msg(h, 0xCE), from = (int)Msg(h, 0xBB, a), next = (int)Msg(h, 0xBB, a + 1); if (next <= from || !GetClientRect(h, out var r)) return all;
+            int tall = (short)(Msg(h, 0xD6, next) >> 16) - (short)(Msg(h, 0xD6, from) >> 16), to = tall < 1 ? -1 : (int)Msg(h, 0xBB, a + (r.B + tall - 1) / tall);
+            if (to < from || to > all.Length) to = all.Length; if (from > to) return all; v.more |= from > 0 || to < all.Length; return all.Substring(from, to - from);
         }
         /** 글 하나는 500자까지. 넘으면 버리지 않고 띄어 쓴 데서 나눈다 */
         static IEnumerable<string> Pieces(string s) { while (s.Length > 500) { int i = s.LastIndexOf(' ', 499, 200); if (i < 0) i = char.IsHighSurrogate(s[499]) ? 499 : 500; yield return s.Substring(0, i).TrimEnd(); s = s.Substring(i).TrimStart(); } if (s != "") yield return s; }
@@ -413,7 +428,7 @@ static class Hands {
     static bool Dead(int hr) => hr == LOST || hr == unchecked((int)0x80010108) || hr == unchecked((int)0x800706BA) || hr == unchecked((int)0x800706BE) || hr == unchecked((int)0x80010012);
     /** 그 번호의 항목. 이름이 그새 바뀌었으면 딴것이다. "지우기"로 바뀐 자리를 누르지 않는다 */
     static Node Get(int item) {
-        var v = view; if (v == null || item < 1 || item > v.nodes.Count || !IsWindow(v.h) || Target() != v.h) throw new Say(GONE); if (Above(v.h)) throw new Say(HIGH); if (!Alive(v.h)) throw new Say(MUTE);
+        var v = view; if (v == null || item < 1 || item > v.nodes.Count || !IsWindow(v.h) || Target() != v.h) throw new Say(GONE); if (Above(v.h)) throw new Say(HIGH); if (!Alive(v.h)) throw new Say(MUTE); job.on = v;
         var n = v.nodes[item - 1]; var b = Box(v.h); if (n.spot) { if (b.Size != v.box.Size) throw new Say(GONE); return n; }
         try { if (Clean(n.e.CurrentName) != n.name) throw new Say(GONE); return n; } catch (Exception e) when (!(e is Say)) { throw new Say(e.HResult == SLOW ? MUTE : GONE); }
     }
@@ -431,48 +446,52 @@ static class Hands {
     static bool Press(Node n, View v) {
         var e = n.e; T Has<T>(int id) where T : class { try { return Pat<T>(e, id); } catch (Exception) { return null; } }
         var pick = Has<IUIAutomationSelectionItemPattern>(10010); var call = Has<IUIAutomationInvokePattern>(10000); var flip = Has<IUIAutomationTogglePattern>(10015); var fold = Has<IUIAutomationExpandCollapsePattern>(10005); var old = Has<IUIAutomationLegacyIAccessiblePattern>(10018);
-        Func<bool> Fold = fold == null ? (Func<bool>)null : () => { int s = (int)fold.CurrentExpandCollapseState; if (s == 3) return false; if (s == 0) fold.Expand(); else fold.Collapse(); return true; };
-        Func<bool> Pick = pick == null ? (Func<bool>)null : () => { pick.Select(); return true; }, Call = call == null ? (Func<bool>)null : () => { call.Invoke(); return true; }, Flip = flip == null ? (Func<bool>)null : () => { flip.Toggle(); return true; };
-        Func<bool> Old = old == null ? (Func<bool>)null : () => { if (string.IsNullOrEmpty(old.CurrentDefaultAction)) return false; old.DoDefaultAction(); return true; };
+        Func<bool> Fold = fold == null ? (Func<bool>)null : () => { int s = (int)fold.CurrentExpandCollapseState; if (s == 3) return false; Check(); if (s == 0) fold.Expand(); else fold.Collapse(); return true; };
+        Func<bool> Pick = pick == null ? (Func<bool>)null : () => { Check(); pick.Select(); Tell(e); return true; }, Call = call == null ? (Func<bool>)null : () => { Check(); call.Invoke(); return true; }, Flip = flip == null ? (Func<bool>)null : () => { Check(); flip.Toggle(); return true; };
+        Func<bool> Old = old == null ? (Func<bool>)null : () => { if (string.IsNullOrEmpty(old.CurrentDefaultAction)) return false; Check(); old.DoDefaultAction(); return true; };
         switch (n.role) {
-            case "입력칸": Front(v.h); return Try(() => { e.SetFocus(); return true; });
+            case "입력칸": Front(v.h); return Try(() => { Check(); e.SetFocus(); return true; });
             case "체크": case "스위치": return Try(Flip, Call, Pick, Old);
             case "라디오": case "탭": case "선택지": return Try(Pick, Call, Flip, Old);
             case "선택 상자": return Try(Fold, Call, Old);
             case "메뉴": Front(v.h); return Try(Fold, Call, Old);
             case "항목": // 누르는 것은 여는 것이다
-                if (n.type == TREEITEM) return Try(() => { bool was = pick != null && pick.CurrentIsSelected != 0; pick?.Select(); if (fold == null) return pick != null; var s = (int)fold.CurrentExpandCollapseState; if (s == 0) fold.Expand(); else if (s == 1 && was) fold.Collapse(); return pick != null || s != 3; }, Call, Old);
+                if (n.type == TREEITEM) return Try(() => { bool was = pick != null && pick.CurrentIsSelected != 0; Check(); pick?.Select(); if (fold == null) return pick != null; var s = (int)fold.CurrentExpandCollapseState; Check(); if (s == 0) fold.Expand(); else if (s == 1 && was) fold.Collapse(); return pick != null || s != 3; }, Call, Old);
                 return Try(Call, Old);
             case "글": case "제목": case "목록": return false;
             default: return Try(Call, Flip, Fold, Old, Pick);
         }
     }
+    /** 옛 목록 상자는 접근성 명령으로 고르면 프로그램에 아무 말도 하지 않는다. 사람이 골랐을 때처럼 알려 준다 */
+    static void Tell(IUIAutomationElement e) {
+        try { var p = uia.ControlViewWalker.GetParentElement(e); var h = p == null ? IntPtr.Zero : p.CurrentNativeWindowHandle; if (h != IntPtr.Zero && Kind(h) == "ListBox") { Check(); Msg(GetParent(h), 0x111, 1 << 16 | GetDlgCtrlID(h) & 0xFFFF, h.ToInt64()); } } catch (COMException x) { Log($"tell 0x{x.HResult:X8}"); }
+    }
     /** 되는 것을 만날 때까지 차례로. 대화 상자를 띄우는 버튼은 상자가 닫힐 때까지 돌아오지 않으므로 따로 돌리고 1.5초만 기다린다 */
     static bool Try(params Func<bool>[] ways) {
         foreach (var f in ways) {
-            if (f == null) continue; Check(); bool ok = false; Exception bad = null; var done = new ManualResetEventSlim();
-            new Thread(() => { try { ok = f(); } catch (Exception e) { bad = e; } done.Set(); }) { IsBackground = true }.Start();
+            if (f == null) continue; Check(false); bool ok = false; Exception bad = null; var done = new ManualResetEventSlim(); var mine = job;
+            new Thread(() => { job = mine; try { ok = f(); } catch (Exception e) { bad = e; } done.Set(); }) { IsBackground = true }.Start();
             if (!done.Wait(1500)) return true; if (bad == null) { if (ok) return true; continue; }
-            int hr = bad.HResult; Log($"press 0x{hr:X8}"); if (hr == SLOW) return true; if (hr == OFF) throw new Say(CANT); if (Dead(hr)) throw new Say(GONE);
-            // 못 하는 일이라고 답한 것만 다른 길로 간다. 까닭을 모르면 두 번 눌릴 수 있어 멈춘다
-            if (hr != unchecked((int)0x80040204) && hr != unchecked((int)0x80131509) && hr != unchecked((int)0x80004001) && hr != unchecked((int)0x80020003) && hr != unchecked((int)0x80004002)) throw new Say("누르지 못했습니다.");
+            int hr = bad.HResult; Log($"press 0x{hr:X8}"); if (hr == OFF) throw new Say(CANT);
+            // 못 하는 일이라고 답한 것만 다른 길로 간다. 나머지는 이미 눌렸을 수 있어(누르자마자 닫히는 창도 오류를 낸다) 두 번 누르지 않고 화면을 본다
+            if (hr != unchecked((int)0x80040204) && hr != unchecked((int)0x80131509) && hr != unchecked((int)0x80004001) && hr != unchecked((int)0x80020003) && hr != unchecked((int)0x80004002)) return true;
         }
         return false;
     }
-    /** 행동한 뒤의 화면: 0.3초 두고, 0.35초 사이에 달라진 것이 없을 때까지(길어도 2.5초) 본다 */
+    /** 행동한 뒤의 화면: 0.3초 두고, 0.35초 사이에 달라진 것이 없을 때까지(길어도 2.5초) 본다. 누른 뒤에 프로그램이 멈추면 조금 더 기다렸다가 busy로 답한다 */
     static object After(bool see) {
         Thread.Sleep(300); var t = Stopwatch.StartNew(); string was = null;
         for (;;) {
-            long at = t.ElapsedMilliseconds; View v = null; try { v = Read(); } catch (Exception e) when (!(e is Say) && t.ElapsedMilliseconds < 2500) { Log($"after 0x{e.HResult:X8}"); } // 닫히는 중인 창
-            string now = v?.Print(); if (v != null && (now == was || t.ElapsedMilliseconds > 2500)) return see ? See().Json() : v.Json(); was = now;
+            long at = t.ElapsedMilliseconds; View v = null; try { v = Read(); } catch (Exception e) when (job.clock.ElapsedMilliseconds < 5000) { Log($"after 0x{e.HResult:X8}"); } // 닫히는 중인 창이나, 잠깐 바쁜 프로그램
+            string now = v?.Print(); if (v != null && (now == was || t.ElapsedMilliseconds > 2500)) { Awake(); return see ? See().Json() : v.Json(); } was = now;
             Thread.Sleep((int)Math.Max(20, 350 - (t.ElapsedMilliseconds - at)));
         }
     }
 
     static object Type(int item, string text, bool enter) {
         var n = Get(item); var v = view; if (n.pass || !n.spot && n.e.CurrentIsPassword != 0) throw new Say("비밀번호 칸에는 쓰지 않습니다."); if (n.role != "입력칸" && n.role != "선택 상자") throw new Say("쓸 수 있는 칸이 아닙니다. 먼저 눌러 보세요.");
-        if (n.e.CurrentIsEnabled == 0) throw new Say("지금은 쓸 수 없는 칸입니다."); Check(); text = text.Replace("\r\n", "\n").Replace('\r', '\n');
-        if (n.range) { if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)) throw new Say("이 칸에는 숫자만 쓸 수 있습니다."); Pat<IUIAutomationRangeValuePattern>(n.e, 10003).SetValue(d); }
+        if (n.e.CurrentIsEnabled == 0) throw new Say("지금은 쓸 수 없는 칸입니다."); text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        if (n.range) { if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)) throw new Say("이 칸에는 숫자만 쓸 수 있습니다."); Check(); Pat<IUIAutomationRangeValuePattern>(n.e, 10003).SetValue(d); }
         else if (n.role == "선택 상자") Choose(n, v, text);
         else if (n.multi) Insert(n, v, text);
         else Replace(n.e, v, text.Replace('\n', ' '));
@@ -482,14 +501,14 @@ static class Hands {
     static void Focus(IUIAutomationElement e, View v) { if (!Front(v.h)) throw new Say("그 프로그램을 앞으로 가져오지 못했습니다."); if (e.CurrentHasKeyboardFocus == 0) { e.SetFocus(); for (int i = 0; i < 10 && e.CurrentHasKeyboardFocus == 0; i++) Thread.Sleep(30); } }
     /** 한 줄 칸은 통째로 바꾼다 */
     static void Replace(IUIAutomationElement e, View v, string text) {
-        try { if (Pat<IUIAutomationValuePattern>(e, 10002) is IUIAutomationValuePattern p) { if (p.CurrentIsReadOnly != 0) throw new Say("지금은 쓸 수 없는 칸입니다."); string was = p.CurrentValue; p.SetValue(text); if (p.CurrentValue != was || was == text) return; } }
-        catch (Exception x) when (!(x is Say) && x.HResult != SLOW && !Dead(x.HResult)) { Log($"value 0x{x.HResult:X8}"); }
+        try { if (Pat<IUIAutomationValuePattern>(e, 10002) is IUIAutomationValuePattern p) { if (p.CurrentIsReadOnly != 0) throw new Say("지금은 쓸 수 없는 칸입니다."); string was = p.CurrentValue; Check(); p.SetValue(text); if (p.CurrentValue != was || was == text) return; } }
+        catch (Exception x) when (!(x is Say)) { Log($"value 0x{x.HResult:X8}"); if (x.HResult == SLOW || Dead(x.HResult)) return; } // 이미 들어갔을 수 있다. 덮어쓰지 않고 화면을 본다
         Focus(e, v); Send(K(17, false), K('A', false), K('A', true), K(17, true)); if (text == "") Send(K(46, false), K(46, true)); else Write(text); // 값을 바로 넣지 못하는 칸은 모두 고르고 덮어쓴다
     }
     /** 여러 줄 칸은 있는 글을 지우지 않고 커서 자리에 넣는다. 골라 둔 글이 있어도 덮어쓰지 않게 고른 것부터 푼다 */
     static void Insert(Node n, View v, string text) {
         var h = n.hwnd; if (h != IntPtr.Zero && Class(h).IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0) {
-            long was = Msg(h, 14); Msg(h, 0xB1, -1, 0); SendMessageTimeoutW(h, 0xC2, new IntPtr(1), text.Replace("\n", "\r\n"), 2, 3000, out _); Msg(h, 0xB7); if (text == "" || Msg(h, 14) != was) return;
+            long was = Msg(h, 14); Check(); Msg(h, 0xB1, -1, 0); SendMessageTimeoutW(h, 0xC2, new IntPtr(1), text.Replace("\n", "\r\n"), 2, 3000, out _); Msg(h, 0xB7); if (text == "" || Msg(h, 14) != was) return;
         }
         Focus(n.e, v);
         try { var s = Pat<IUIAutomationTextPattern>(n.e, 10014).GetSelection(); if (s.Length > 0 && s.GetElement(0).GetText(1) != "") { var r = s.GetElement(0); r.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, r, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End); r.Select(); } } catch (Exception e) { Log($"caret 0x{e.HResult:X8}"); }
@@ -511,7 +530,7 @@ static class Hands {
         var fold = Pat<IUIAutomationExpandCollapsePattern>(n.e, 10005); bool opened = false; IUIAutomationElementArray a = null; var some = uia.CreatePropertyCondition(KIND, LISTITEM);
         for (int i = 0; i < 12; i++) { a = n.e.FindAll(TreeScope.TreeScope_Descendants, some); if (a != null && a.Length > 0 || fold == null) break; if (!opened) { opened = true; Check(); fold.Expand(); } Thread.Sleep(100); }
         var names = new List<string>(); for (int i = 0; a != null && i < a.Length; i++) names.Add(a.GetElement(i).CurrentName ?? ""); int k = Best(names);
-        if (k >= 0) Try(() => { Pat<IUIAutomationSelectionItemPattern>(a.GetElement(k), 10010).Select(); return true; }, () => { Pat<IUIAutomationInvokePattern>(a.GetElement(k), 10000).Invoke(); return true; });
+        if (k >= 0) Try(() => { Check(); Pat<IUIAutomationSelectionItemPattern>(a.GetElement(k), 10010).Select(); return true; }, () => { Check(); Pat<IUIAutomationInvokePattern>(a.GetElement(k), 10000).Invoke(); return true; });
         try { if (fold != null && (int)fold.CurrentExpandCollapseState == 1) fold.Collapse(); } catch (Exception e) { Log($"fold 0x{e.HResult:X8}"); }
         if (k < 0) throw None(names);
     }
@@ -534,7 +553,7 @@ static class Hands {
             if (MODS.TryGetValue(x, out int m)) mods.Add(m); else if (key != 0) throw new Say("키는 한 번에 하나만 누를 수 있습니다."); else if (KEYS.TryGetValue(x, out key)) { }
             else if (x.Length == 1 && (x[0] >= 'a' && x[0] <= 'z' || x[0] >= '0' && x[0] <= '9')) key = char.ToUpperInvariant(x[0]); else if (Regex.IsMatch(x, "^f([1-9]|1[0-2])$")) key = 111 + int.Parse(x.Substring(1)); else throw new Say("모르는 키입니다.");
         }
-        var h = Target(); if (h != IntPtr.Zero) { if (Above(h)) throw new Say(HIGH); if (!Front(h)) throw new Say("그 프로그램을 앞으로 가져오지 못했습니다."); }
+        var h = Target(); job.on = About(h); if (h != IntPtr.Zero) { if (Above(h)) throw new Say(HIGH); if (!Alive(h)) throw new Say(MUTE); if (!Front(h)) throw new Say("그 프로그램을 앞으로 가져오지 못했습니다."); }
         var a = mods.Select(m => K(m, false)).ToList(); if (key != 0) { a.Add(K(key, false)); a.Add(K(key, true)); } mods.Reverse(); a.AddRange(mods.Select(m => K(m, true))); if (a.Count > 0) Send(a.ToArray());
         return After(false);
     }
@@ -548,9 +567,9 @@ static class Hands {
     }
     static object Scroll(string dir, int on) {
         int side = dir == "left" ? 0 : dir == "right" ? 3 : 2, tall = dir == "up" ? 0 : dir == "down" ? 3 : 2; if (side == 2 && tall == 2) throw new Say("어느 쪽으로 넘길지 알 수 없습니다.");
-        var v = view; if (v == null || v.h != Target()) { if (on > 0) throw new Say(GONE); v = Read(); } if (v.h == IntPtr.Zero) throw new Say("열려 있는 창이 없습니다."); if (v.locked) throw new Say(HIGH);
+        var v = view; if (v == null || v.h != Target()) { if (on > 0) throw new Say(GONE); v = Read(); } if (v.h == IntPtr.Zero) throw new Say("열려 있는 창이 없습니다."); if (v.locked) throw new Say(HIGH); if (!Alive(v.h)) throw new Say(MUTE); job.on = v;
         var n = on > 0 ? Get(on) : v.nodes.Where(x => x.scroll).OrderByDescending(x => (long)x.r.Width * x.r.Height).FirstOrDefault();
-        if (n == null || !Try(() => { var e = n.e; for (int i = 0; e != null && i < 8; i++) { if (Pat<IUIAutomationScrollPattern>(e, 10004) is IUIAutomationScrollPattern s && (side == 2 ? s.CurrentVerticallyScrollable : s.CurrentHorizontallyScrollable) != 0) { s.Scroll((ScrollAmount)side, (ScrollAmount)tall); return true; } e = uia.ControlViewWalker.GetParentElement(e); } return false; })) {
+        if (n == null || !Try(() => { var e = n.e; for (int i = 0; e != null && i < 8; i++) { if (Pat<IUIAutomationScrollPattern>(e, 10004) is IUIAutomationScrollPattern s && (side == 2 ? s.CurrentVerticallyScrollable : s.CurrentHorizontallyScrollable) != 0) { Check(); s.Scroll((ScrollAmount)side, (ScrollAmount)tall); return true; } e = uia.ControlViewWalker.GetParentElement(e); } return false; })) {
             var r = n?.r ?? v.box; r.Intersect(Box(v.h)); // 넘기는 명령이 없는 프로그램은 바퀴를 돌린다
             Mouse(v.h, new Point(r.X + r.Width / 2, r.Y + r.Height / 2), () => Send(new INPUT { type = 0, mflags = side == 2 ? 0x800u : 0x1000u, data = (dir == "down" || dir == "left" ? -1 : 1) * 480 }));
         }
@@ -561,12 +580,13 @@ static class Hands {
         if (!IsWindow(h)) return false; if (IsIconic(h)) { ShowWindowAsync(h, 9); for (int i = 0; i < 20 && IsIconic(h); i++) Thread.Sleep(25); }
         if (!IsWindowEnabled(h)) { var p = GetWindow(h, 6); if (p != IntPtr.Zero && IsWindowVisible(p)) h = p; }
         bool Now() { var f = GetForegroundWindow(); return f == h || f != IntPtr.Zero && Under(f, h); }
-        for (int way = 0; way < 4; way++) {
-            if (Now()) return true; Check(); uint me = GetCurrentThreadId(), other = 0;
+        for (int way = 0; way < 5; way++) {
+            if (Now()) return true; Check(false); uint me = GetCurrentThreadId(), other = 0;
             if (way == 1) SendInput(1, new[] { new INPUT { type = 0 } }, Marshal.SizeOf(typeof(INPUT))); // 제자리 마우스 신호 하나. 마지막으로 입력을 넣은 프로그램은 창을 바꿀 수 있다
             if (way == 2) { var f = GetForegroundWindow(); if (f != IntPtr.Zero && Alive(f, 200)) { other = Tid(f); if (!AttachThreadInput(me, other, true)) other = 0; } } // 앞 창과 입력을 함께 쓴다. 멈춘 창과 묶이면 같이 멈추므로 대답하는 창일 때만
             if (way == 3) SendInput(1, new[] { K(18, false) }, Marshal.SizeOf(typeof(INPUT))); // Alt를 누르고 있는 동안은 막지 않는다
-            BringWindowToTop(h); SetForegroundWindow(h); if (other != 0) AttachThreadInput(me, other, false); if (way == 3) SendInput(1, new[] { K(18, true) }, Marshal.SizeOf(typeof(INPUT)));
+            if (way == 4) { if (Class(GetForegroundWindow()) != "Windows.UI.Core.CoreWindow") break; SendInput(2, new[] { K(27, false), K(27, true) }, Marshal.SizeOf(typeof(INPUT))); Thread.Sleep(250); } // 시작 메뉴와 찾기 창은 열려 있는 동안 자리를 내주지 않는다. Esc로 닫고 다시 한다
+            SetWindowPos(h, IntPtr.Zero, 0, 0, 0, 0, 0x4013); SetForegroundWindow(h); if (other != 0) AttachThreadInput(me, other, false); if (way == 3) SendInput(1, new[] { K(18, true) }, Marshal.SizeOf(typeof(INPUT)));
             for (int i = 0; i < 12 && !Now(); i++) Thread.Sleep(20);
         }
         return Now();
@@ -577,8 +597,24 @@ static class Hands {
         return l.Select(h => { App(h, out var app, out var title); return new D { ["wid"] = h.ToInt64(), ["title"] = title, ["window"] = Title(h), ["app"] = app, ["front"] = h == top }; }).ToList();
     }
     static object Go(IntPtr h, bool quiet) {
-        if (!IsWindow(h) || !IsWindowVisible(h)) throw new Say("그 창은 이미 닫혔습니다."); if (!Front(h)) throw new Say("그 창을 앞으로 가져오지 못했습니다.");
+        if (!IsWindow(h) || !IsWindowVisible(h)) throw new Say("그 창은 이미 닫혔습니다."); job.on = About(h); if (!Front(h)) throw new Say("그 창을 앞으로 가져오지 못했습니다."); Check();
         return quiet ? true : After(false);
+    }
+
+    // ── 켜져 있는 화면 낭독기의 목소리로 말하기. 초점은 그대로 둔다 ──
+    static readonly bool nvda = LoadLibraryW(AppDomain.CurrentDomain.BaseDirectory + "nvdaControllerClient.dll") != IntPtr.Zero; // 옆에 없으면 조용히 넘어간다
+    /** 말해 준 낭독기의 이름. 없거나 2초 안에 말하지 못하면 null */
+    static string Speak(string text) {
+        // 낭독기가 떠 있을 때만 부른다. 꺼져 있을 때 부르면 윈도우가 그 낭독기를 켜 버린다
+        bool On(string exe) { int me = Process.GetCurrentProcess().SessionId; if (!Process.GetProcessesByName(exe).Any(p => p.SessionId == me)) return false; Check(false); return true; }
+        object Com(string id, string what, params object[] a) { var t = System.Type.GetTypeFromProgID(id, true); return t.InvokeMember(what, BindingFlags.InvokeMethod, null, Activator.CreateInstance(t), a); }
+        var ways = new (string, Func<bool>)[] {
+            ("nvda", () => { if (!nvda || nvdaController_testIfRunning() != 0) return false; Check(false); return nvdaController_speakText(text) == 0; }),
+            ("sense", () => { if (!On("xvsrd")) return false; Com("SenseReader.Application", "Speak", text); return true; }),
+            ("jaws", () => On("jfw") && Com("FreedomSci.JawsApi", "SayString", text, false) as bool? != false),
+        };
+        string by = null; var mine = job; var w = new Thread(() => { job = mine; foreach (var (name, say) in ways) try { if (say()) { by = name; return; } } catch (Exception e) { Log($"say {name} 0x{e.HResult:X8}"); } }) { IsBackground = true };
+        w.SetApartmentState(ApartmentState.STA); w.Start(); return w.Join(2000) ? by : null;
     }
 
     // ── 이름표가 없는 화면: 찍어서 이 컴퓨터 안에서 글자를 읽고, 그 자리를 누른다 ──
@@ -654,7 +690,7 @@ static class Hands {
     }
     /** 그림에서 본 자리를 누른다. 0에서 100까지 */
     static object Point(double x, double y) {
-        var h = Target(); if (h == IntPtr.Zero) throw new Say("열려 있는 창이 없습니다."); if (view != null && view.h != h) throw new Say(GONE); if (Above(h)) throw new Say(HIGH); if (!Alive(h)) throw new Say(MUTE); var b = Box(h);
+        var h = Target(); if (h == IntPtr.Zero) throw new Say("열려 있는 창이 없습니다."); if (view != null && view.h != h) throw new Say(GONE); if (Above(h)) throw new Say(HIGH); if (!Alive(h)) throw new Say(MUTE); job.on = About(h); var b = Box(h);
         Click(h, new Point(b.X + (int)(b.Width * Math.Max(0, Math.Min(99.5, x)) / 100), b.Y + (int)(b.Height * Math.Max(0, Math.Min(99.5, y)) / 100)), false); return After(true);
     }
 
@@ -671,7 +707,10 @@ static class Hands {
     [DllImport("user32")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
     [DllImport("user32")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32")] static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint how);
+    [DllImport("user32")] static extern IntPtr HungWindowFromGhostWindow(IntPtr h);
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern uint RealGetWindowClassW(IntPtr h, StringBuilder s, uint n);
+    [DllImport("user32")] static extern bool GetClientRect(IntPtr h, out RECT r);
     [DllImport("user32")] static extern bool AttachThreadInput(uint a, uint b, bool on);
     [DllImport("user32")] static extern bool ShowWindowAsync(IntPtr h, int how);
     [DllImport("user32")] static extern bool IsWindow(IntPtr h);
@@ -715,4 +754,7 @@ static class Hands {
     [DllImport("advapi32")] static extern IntPtr GetSidSubAuthorityCount(IntPtr sid);
     [DllImport("wtsapi32", CharSet = CharSet.Unicode)] static extern bool WTSQuerySessionInformationW(IntPtr s, int id, int what, out IntPtr b, out int n);
     [DllImport("wtsapi32")] static extern void WTSFreeMemory(IntPtr p);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryW(string path);
+    [DllImport("nvdaControllerClient")] static extern int nvdaController_testIfRunning();
+    [DllImport("nvdaControllerClient", CharSet = CharSet.Unicode)] static extern int nvdaController_speakText(string s);
 }

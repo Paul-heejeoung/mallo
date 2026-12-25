@@ -1,5 +1,5 @@
 // 윈도우 손(mallo-hands.exe) 시험에 쓰는 창들과, 손을 거치지 않고 사정을 알려 주는 눈. tests/hands-win.e2e.mjs가 띄운다.
-//   form 흔한 창, wpf 새 방식 창, drawn 글자를 그림으로만 그린 창, hang 멈추는 창, plain 빈 창, eye 눈, medium 보통 권한으로 다른 프로그램 띄우기
+//   form 흔한 창, wpf 새 방식 창, drawn 글자를 그림으로만 그린 창, hang 멈추는 창, slow 일을 시키면 10초씩 멈추는 창, plain 빈 창, eye 눈, medium 보통 권한으로 다른 프로그램 띄우기
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -30,7 +30,7 @@ static class App {
             case "eye": Lines(Eye, true); Thread.Sleep(Timeout.Infinite); break;
             case "wpf": var w = Wpf(); Lines(q => w.Dispatcher.Invoke(Take), true); new W.Application().Run(w); break;
             default:
-                Application.EnableVisualStyles(); var f = a[0] == "form" ? Usual() : a[0] == "drawn" ? Drawn() : a[0] == "hang" ? Hang(a.Length > 1) : new Form { Text = a[1], Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(300, 200) };
+                Application.EnableVisualStyles(); var f = a[0] == "form" ? Usual() : a[0] == "drawn" ? Drawn() : a[0] == "hang" ? Hang(a.Length > 1) : a[0] == "slow" ? Slow() : new Form { Text = a[1], Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(300, 200) };
                 if (a[0] == "plain") f.Controls.Add(new TextBox { AccessibleName = "말씀", Bounds = new Rectangle(20, 20, 300, 24) });
                 f.Shown += (s, e) => Print(new { hwnd = f.Handle.ToInt64(), pid = Process.GetCurrentProcess().Id });
                 if (a.Length < 3) Lines(q => f.Invoke((Func<object>)(() => Tell(q, f))), true); Application.Run(f); break;
@@ -39,7 +39,7 @@ static class App {
     static readonly Dictionary<string, object> state = new Dictionary<string, object>();
     static readonly List<string> log = new List<string>();
     static object Tell(string[] q, Form f) {
-        if (q[0] == "caret") { var t = (TextBoxBase)f.Controls.Find(q[1], true)[0]; t.Focus(); t.Select(int.Parse(q[2]), int.Parse(q[3])); return true; }
+        if (q[0] == "sly") return sly = q[1] == "켜기"; if (q[0] == "caret") { var t = (TextBoxBase)f.Controls.Find(q[1], true)[0]; t.Focus(); t.Select(int.Parse(q[2]), int.Parse(q[3])); return true; }
         foreach (var t in All(f).OfType<TextBoxBase>()) state[t.Name] = t.Text;
         state["active"] = f.ActiveControl?.Name; return Take();
     }
@@ -87,6 +87,22 @@ static class App {
     sealed class Stuck : Form { public bool deep; protected override void WndProc(ref Message m) { if (deep && m.Msg == 0x3D) Thread.Sleep(20000); base.WndProc(ref m); } }
     static Form Hang(bool deep) { var f = new Stuck { deep = deep, Text = "멈춘 창", Size = new Size(400, 200), StartPosition = FormStartPosition.Manual, Location = new Point(200, 150) }; f.Controls.Add(new Button { Text = "누르기", Location = new Point(20, 20) }); var t = new System.Windows.Forms.Timer { Interval = 1000 }; t.Tick += (s, e) => { t.Stop(); Thread.Sleep(Timeout.Infinite); }; f.Shown += (s, e) => { if (!deep) t.Start(); }; return f; }
 
+    // ── 일을 시키면 10초 동안 멈추는 창. 한 번 눌렀는지 두 번 눌렀는지 센다 ──
+    static bool sly; // 켜면 이름을 물을 때마다 늦게 답한다
+    static void Nap(string why) { log.Add(why); Thread.Sleep(10000); log.Add("깸"); }
+    sealed class Slug : Control { protected override AccessibleObject CreateAccessibilityInstance() => new Slow1(this); sealed class Slow1 : ControlAccessibleObject { public Slow1(Control c) : base(c) { } public override string Name { get { if (sly) Thread.Sleep(3300); return "느린 이름"; } set { } } public override AccessibleRole Role => AccessibleRole.StaticText; } }
+    sealed class Lazy : ListBox { protected override void WndProc(ref Message m) { if (sly && (m.Msg == 0x115 || m.Msg == 0x197 || m.Msg == 0x20A)) { sly = false; Nap("넘김"); } base.WndProc(ref m); } }
+    sealed class Still : Form { protected override void WndProc(ref Message m) { if (sly && m.Msg == 0) Thread.Sleep(2000); base.WndProc(ref m); } }
+    static Form Slow() {
+        var f = new Still { Text = "느린 창", ClientSize = new Size(500, 400), StartPosition = FormStartPosition.Manual, Location = new Point(180, 120), KeyPreview = true }; f.KeyDown += (s, e) => { if (e.KeyCode == Keys.F9) Nap("키"); };
+        var b = new Button { Text = "보내기", Bounds = new Rectangle(20, 20, 100, 28) }; b.Click += (s, e) => Nap("보냄"); f.Controls.Add(b);
+        var t = new TextBox { Name = "who", AccessibleName = "받는 사람", Bounds = new Rectangle(140, 22, 200, 24) }; t.TextChanged += (s, e) => { if (t.Text != "") Nap("씀"); }; f.Controls.Add(t);
+        var tree = new TreeView { Bounds = new Rectangle(20, 60, 200, 100) }; tree.Nodes.Add("그대로"); var d = tree.Nodes.Add("서류함"); d.Nodes.Add("속"); tree.AfterSelect += (s, e) => { if (e.Node == d) Nap("고름"); }; tree.AfterExpand += (s, e) => log.Add("펼침"); f.Controls.Add(tree);
+        var l = new Lazy { Name = "lazy", AccessibleName = "긴 목록", Bounds = new Rectangle(240, 60, 200, 100) }; for (int i = 1; i < 500; i++) l.Items.Add($"{i}번"); f.Controls.Add(l);
+        for (int i = 0; i < 4; i++) { var p = new Panel { Bounds = new Rectangle(20, 180 + i * 40, 300, 34) }; p.Controls.Add(new Slug { Bounds = new Rectangle(4, 4, 200, 24) }); f.Controls.Add(p); }
+        return f;
+    }
+
     // ── 새 방식(WPF) 창 ──
     static W.Window Wpf() {
         var p = new C.StackPanel { Margin = new W.Thickness(12) }; var w = new W.Window { Title = "새 방식 창", Width = 760, Height = 640, Left = 100, Top = 50, Content = p, WindowStartupLocation = W.WindowStartupLocation.Manual }; void Log(string s) => log.Add(s);
@@ -115,6 +131,7 @@ static class App {
             case "close": return PostMessageW(H(), 16, IntPtr.Zero, IntPtr.Zero);
             case "fold": return ShowWindow(H(), 6);
             case "lock": return LockWorkStation();
+            case "peek": return Peek(H());
             case "shot": var r = SystemInformation.VirtualScreen; using (var i = new Bitmap(r.Width, r.Height)) { using (var g = Graphics.FromImage(i)) g.CopyFromScreen(r.Location, Point.Empty, r.Size); i.Save(q[1]); } return true;
         }
         return null;
@@ -122,8 +139,23 @@ static class App {
     static object One(IntPtr h) { var t = new StringBuilder(300); GetWindowTextW(h, t, 300); var c = new StringBuilder(300); GetClassNameW(h, c, 300); GetWindowThreadProcessId(h, out uint pid); string exe = ""; try { exe = Process.GetProcessById((int)pid).ProcessName; } catch (ArgumentException) { } return new { hwnd = h.ToInt64(), title = t.ToString(), cls = c.ToString(), pid, exe }; }
     static IntPtr Edit(IntPtr top) { IntPtr hit = IntPtr.Zero; EnumChildWindows(top, (h, _) => { var c = new StringBuilder(300); GetClassNameW(h, c, 300); if (c.ToString() == "Edit" || c.ToString().StartsWith("RichEdit")) { hit = h; return false; } return true; }, IntPtr.Zero); return hit; }
 
+    /** 접근성 나무를 있는 그대로 적는다. 손이 잘못 읽었을 때 까닭을 찾는 데 쓴다 */
+    static string Peek(IntPtr h) {
+        var u = new UIA.CUIAutomation8(); var b = new StringBuilder(); int n = 0; var kinds = new[] { ("Invoke", 30031), ("Toggle", 30041), ("Expand", 30028), ("Pick", 30036), ("Value", 30043), ("Range", 30033), ("Text", 30040), ("Scroll", 30034), ("Old", 30090) };
+        void Go(UIA.IUIAutomationElement e, int deep) {
+            if (n++ > 1200 || deep > 30) return; var r = e.CurrentBoundingRectangle; bool pass = e.CurrentIsPassword != 0; string name = e.CurrentName ?? ""; var old = e.GetCurrentPattern(10018) as UIA.IUIAutomationLegacyIAccessiblePattern;
+            b.Append(' ', deep).Append($"{e.CurrentControlType - 50000} \"{name.Substring(0, Math.Min(80, name.Length))}\" [{e.CurrentClassName}] #{e.CurrentAutomationId} {e.CurrentFrameworkId} h={e.CurrentNativeWindowHandle} {r.left},{r.top},{r.right},{r.bottom}{(e.CurrentIsOffscreen != 0 ? " 안보임" : "")}{(e.CurrentIsEnabled == 0 ? " 못누름" : "")}{(e.CurrentIsControlElement == 0 ? " 날것" : "")}");
+            foreach (var (what, id) in kinds) { object has = e.GetCurrentPropertyValue(id); if (has is bool y && y) b.Append(' ').Append(what); }
+            if (old != null) b.Append($" 옛:{old.CurrentRole}/{old.CurrentDefaultAction}/{(pass ? "***" : (old.CurrentValue ?? "").Replace("\r", " ").Replace("\n", " "))}"); b.Append('\n');
+            for (var c = u.RawViewWalker.GetFirstChildElement(e); c != null; c = u.RawViewWalker.GetNextSiblingElement(c)) Go(c, deep + 1);
+        }
+        try { Go(u.ElementFromHandle(h), 0); } catch (Exception e) { b.Append(e.Message); } return b.ToString();
+    }
+
     /** 깃허브의 윈도우는 관리자 권한으로 돈다. 실제로 쓰는 것과 같게 보통 권한으로 내려서 띄운다 */
     static int Medium(string[] a) {
+        // 보통 권한인 시험이 이 파일을 만들면 관리자 권한 창을 띄우고, 지우면 닫는다
+        var flag = Path.GetFullPath("high.flag"); File.Delete(flag); var t2 = new Thread(() => { for (;;) { while (!File.Exists(flag)) Thread.Sleep(100); var f = new Form { Text = "관리자 창", Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(240, 160) }; f.Controls.Add(new Button { Text = "관리자 단추", Bounds = new Rectangle(20, 20, 120, 28) }); var w = new System.Windows.Forms.Timer { Interval = 100, Enabled = true }; w.Tick += (s, e) => { if (!File.Exists(flag)) f.Close(); }; Application.Run(f); w.Dispose(); } }) { IsBackground = true }; t2.SetApartmentState(ApartmentState.STA); t2.Start();
         OpenProcessToken(Process.GetCurrentProcess().Handle, 0xF01FF, out var t); DuplicateTokenEx(t, 0x2000000, IntPtr.Zero, 2, 1, out var low); ConvertStringSidToSidW("S-1-16-8192", out var sid);
         var label = Marshal.AllocHGlobal(16); Marshal.WriteIntPtr(label, sid); Marshal.WriteInt32(label, 8, 0x20); if (!SetTokenInformation(low, 25, label, 16)) throw new System.ComponentModel.Win32Exception();
         var s = new STARTUP { cb = Marshal.SizeOf(typeof(STARTUP)), flags = 0x100, i = GetStdHandle(-10), o = GetStdHandle(-11), e = GetStdHandle(-12) }; foreach (var h in new[] { s.i, s.o, s.e }) SetHandleInformation(h, 1, 1);
