@@ -11,6 +11,6 @@
 | ONNX Runtime | Microsoft Corporation | 위 계산 엔진 | MIT |
 | Electron, Chromium | OpenJS Foundation 외 | 컴퓨터용 앱의 틀 | MIT 외(설치 폴더의 LICENSES.chromium.html) |
 
-정보를 가져오는 곳: 날씨 [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), 새 소식 연합뉴스 RSS.
+정보를 가져오는 곳: 날씨와 미세먼지 [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), 미세먼지 예보는 코페르니쿠스 대기 감시 서비스(CAMS)의 자료, 새 소식 연합뉴스 RSS.
 
 위 회사와 단체는 말로를 만들거나 보증하지 않았습니다.

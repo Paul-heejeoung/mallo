@@ -224,7 +224,7 @@ export class Mallo {
     if (!forced && !this.ai && !this.pending && !this.agent && !this.busy && LOSS.test(text)) { this.platform.signal('heard'); return this.speaker.say('마음이 많이 힘드시겠어요. 연락하실 분이 있으면 말씀해 주세요. 전화를 걸어 달라고 하셔도 되고, 문자를 보내 달라고 하셔도 돼요.', { remember: false }); }
     if (!forced && !this.pending && !this.agent && !this.busy && this.rang && this.now() - this.rang.at < 1800000 && TOOK.test(text)) { this.platform.signal('heard'); return this.speaker.say('네, 알겠어요.', { remember: false }); }
     const site = this.platform.site && !forced && !this.pending && !this.agent && !this.busy && about(text); if (site) { this.platform.signal('heard'); return this.#guard(() => this.#toSite(site)); }
-    if (!forced && !this.pending && !this.agent && !this.busy && this.sky && this.now() - this.sky.at < 300000) { const d = text.match(/^(그럼\s?|그러면\s?|그리고\s?)?(오늘|내일|모레|글피|주말|이번\s?주말|[월화수목금토일]요일)(은|는|에는|엔)?(요|\s?어때|\s?어때요|\s?날씨(는)?)?[.!?]*$/); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#route(`${this.sky.city} ${d[2]} 날씨`, 'weather', 1)); } }
+    if (!forced && !this.pending && !this.agent && !this.busy && this.sky && this.now() - this.sky.at < 300000) { const d = text.match(/^(그럼\s?|그러면\s?|그리고\s?)?(오늘|내일|모레|글피|주말|이번\s?주말|[월화수목금토일]요일)(은|는|에는|엔)?(요|\s?어때|\s?어때요|\s?날씨(는)?)?[.!?]*$/); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#route(`${this.sky.city} ${d[2]} ${this.sky.of ?? '날씨'}`, 'weather', 1)); } }
     const care = !forced && !this.pending && !this.agent && !this.busy && (trap(text) ?? undo(text));
     if (care) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(care)); }
     const both = !forced && !this.pending && !this.agent && !this.busy && this.platform.alarms && this.queue.length < 5 && alarms.split(text, at);
@@ -542,7 +542,7 @@ export class Mallo {
           city = skills.cityIn(a) ?? (/(줘|주세요|몇\s?시|뭐야|어때)[.!?]?$/.test(a) ? null : await slow(skills.findCity(pf, a)));
           if (city) await pf.store.set('city', city); else if (/(줘|주세요|줄래|몇\s?시야?|뭐야)[.!?]?$/.test(a)) { this.queue.push({ text: a, at: this.now() }); return undefined; }
         }
-        const r = await slow(skills.weather(pf, city, text)); this.sky = { city, at: this.now() }; return show(r);
+        const r = await slow(skills.sky(pf, city, text)); this.sky = { city, at: this.now(), of: r.of }; return show(r);
       }
       case 'news': return show(await slow(skills.news(pf)));
       case 'calendar': if (pf.calendar) return show(await slow(skills.calendar(pf, text, this.now()))); break;
@@ -1443,7 +1443,7 @@ function quick(t) {
   if (/^(뭐라꼬|뭐라꼬요|뭐라구|뭐라구요|안들렸어|안들렸어요|못들었는데|잘못들었어)(다시(말해|말해줘|말해주세요|읽어줘)?)?$|^(미안|죄송한데|아까거|방금거|방금그거)?(다시한번|한번더|다시)(말해|읽어|들려)(줘|주세요|줄래|줘봐|봐)?(요)?$/.test(s)) return 'repeat';
   if (/^(이제|좀|인자)?(뉴스|날씨|소식|이야기|얘기)?(는|은|를|을)?(이제|좀)?(그만|그만해|그만해줘|그만읽어|그만읽어줘|그만말해|그만들을래|그만할래|그만틀어|꺼줘|꺼|꺼주세요|멈춰줘|멈춰주세요|잠깐멈춰|잠깐멈춰줘)(요)?$|^(읽지마|말하지마|그만읽으라고)(세요)?$/.test(s) && !/^날씨꺼|^(뉴스|소식)꺼내/.test(s)) return 'stop';
   if (/^(뭔|무슨|먼)소리(여|야|고|예요|인지)?$|^뭐라(고|카노|캤노|노)$|^못들었어(요)?$/.test(s)) return 'repeat';
-  if (/^(오늘|내일|모레|글피|주말|이번주말)?(에|에는|은|는)?(비|눈)(가|는|이)?(와|온대|올까|오나)(요)?$/.test(s) && !/^(비|눈)(는|가|이)?와$/.test(s)) return 'weather';
+  if (skills.asks(t)) return 'weather';
   if (s.length < 18 && !/(켜|꺼|불러|틀어|열어|닫아|찾아|사|보내|해|올려|내려)(줘|주|라|봐|줄)|니까|이불|옷장/.test(s) && !/(한테|에게|알려달라|카톡|문자|영화|옷|노래|방송|드라마)/.test(s) && /(비|눈)(가|는|이|도)?(오|올|와|내리)(나|남|냐|니|려나|까|는지|겠|요|지)|(춥|덥|추울|더울|추워|더워)(나|냐|니|까|지|려나|요|$)|우산(챙|필요|가져)/.test(s)) return 'weather';
   if (/눌러(줘|줘요|주세요|줄래|줄래요|봐)?$/.test(s)) return 'press';
   // 곁에 누가 있다는 말. 잘못 들어도 가리기만 하니 넓게 받는다
