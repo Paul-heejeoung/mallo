@@ -91,7 +91,7 @@ app.on((e) => {
   if (e.type === 'state') {
     root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; onNow = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
     showNow();
-    if (e.state === 'idle' && !app.pending) { answered = false; if (!linked) choose([]); status(); }
+    if (e.state === 'idle' && !app.pending) { if (!app.busy) answered = false; /* 앞의 일이 늦게 끝나며 보낸 쉼이면 지금 답은 아직 읽는 중이다 */ if (!linked) choose([]); status(); }
   }
   if (e.type === 'trouble') trouble = true;
   if (e.type === 'voice') { clearTimeout(quiet); if (e.on) { sounding = true; showNow(); } else quiet = setTimeout(() => { sounding = false; showNow(); }, 500); }

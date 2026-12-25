@@ -221,3 +221,9 @@ test('말로를 남에게 알려 주시려는 말은 방금 드린 답이 아니
   for (const [t, re] of [['말로 앱 친구한테 보내 줘', /친구를 찾아 보내세요\.$/], ['친구한테 말로 앱 보내 줘', /친구를 찾아 보내세요\.$/], ['말로 공유해 줘', /받는 분을 찾아 보내세요\.$/], ['이 앱 공유해 줘', /받는 분을 찾아 보내세요\.$/], ['말로 주소 보내 줘', /받는 분을 찾아 보내세요\.$/]]) { const { p, m } = await phone(); await say(m, t); assert.match(cards(p)[0], /^화면을 안 봐도 쓰는 무료 AI 비서 말로예요\..*\/mallo\/try\/$/, t); assert.match(last(p), re, t); }
   const { p, m } = await phone(); await say(m, '도착했다고 딸한테 보내 줘'); assert.deepEqual(cards(p), ['도착했다']); assert.match(last(p), /딸을 찾아 보내세요\.$/);
 });
+test('웹: 이름 없이 가까운 곳을 물으시거나, 경기와 택배와 신문을 물으셔도 AI를 권하지 않고 찾는 버튼을 드린다', async () => {
+  for (const [t, q] of [['약국 어디 있어', '근처 약국'], ['응급실 어디야', '근처 응급실'], ['근처 약국 열었어?', '근처 약국'], ['오늘 야구 어떻게 됐어', '오늘 야구 결과'], ['택배 어디쯤 왔어', '택배 조회'], ['신문 읽어 줘', '오늘 뉴스'], ['내일 부산 가는 기차표 끊어 줘', '내일 부산 가는 기차표 예매']])
+    for (const o of [{ ai: null }, {}]) { const x = await web({ lite: L }); if ('ai' in o) x.m.ai = null; await say(x.m, t); assert.equal(links(x.p).at(-1), `네이버에서 ${q} 찾기`, t); assert.equal(x.sent.length, 0, t); assert.equal(x.m.pending, null, t); }
+  for (const [t, re] of [['카톡 왜 안 돼', /메시지는 못 해요/], ['카톡은 돼?', /메시지는 못 해요/], ['내일 두 시에 안과 가는 거 일정에 넣어 줘', /달력은/], ['병원 예약 언제야', /달력은/], ['표 끊어 줘', /예매를 대신 하지 못해요\. 휴대폰의 앱이나 전화로/], ['말로 지워 줘', /지우실 것이 없어요/], ['톡백이 이상해', /휴대폰을 껐다 켜시면/], ['전화번호 저장해 줘', /휴대폰의 연락처 앱에서/]]) { const x = await web({ lite: { ...L, calendar: '달력은 못 해요.' } }); x.m.ai = null; await say(x.m, t); assert.match(heard(x.p), re, t); assert.equal(x.m.pending, null, t); assert.equal(links(x.p).length, 0, t); }
+  for (const t of ['병원에서 뭐라고 했어', '야구가 뭐야', '택배 상자 버리는 법', '신문에 낼 글 써 줘', '은행 이자 계산해 줘', '일정 짜 줘']) { const x = await web({ lite: L }); await say(x.m, t); assert.equal(x.sent.length, 1, t); }
+});

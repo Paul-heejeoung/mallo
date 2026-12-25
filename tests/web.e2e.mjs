@@ -59,7 +59,8 @@ const jobs = {
   },
   '글자를 아주 크게 하셔도 답의 첫말이 화면에 보인다': async () => {
     const x = await open({ viewport: { width: 360, height: 740 } }); await x.p.evaluate(() => localStorage.setItem('mallo.look', JSON.stringify({ size: 2.4 }))); await x.p.reload(); await x.p.click('#begin'); await x.said(/말로예요/); await x.tell('도움말'); await x.p.waitForTimeout(2500);
-    const top = await x.p.evaluate(() => [...document.querySelectorAll('#log .turn')].at(-1).firstElementChild.getBoundingClientRect().top); assert.ok(top >= -2 && top < 740, `첫말 자리 ${top}`); if (SH) await x.p.screenshot({ path: `${SH}/web-큰글자.png` }); await x.c.close();
+    const see = async (n) => { const top = await x.p.evaluate(() => [...document.querySelectorAll('#log .turn')].at(-1).firstElementChild.getBoundingClientRect().top); assert.ok(top >= -2 && top < 740, `${n} 첫말 자리 ${top}`); };
+    await see('읽는 동안'); await x.said(/자세한 내용이/); await x.p.waitForTimeout(600); await see('자세한 내용이 더 있다고 말한 뒤'); if (SH) await x.p.screenshot({ path: `${SH}/web-큰글자.png` }); await x.c.close();
   },
   '공유한 사진은 로그인하고 돌아와도 이어서 설명하고, 열 수 없는 사진과 다른 사이트가 보낸 글은 말해 준다': async () => {
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
