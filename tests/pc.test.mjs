@@ -12,7 +12,7 @@ const mk = async ({ os = 'win32', on = true, see = true, reader = false, after =
   const step = (name) => async (...a) => { x.did.push([name, ...a]); if (after instanceof Error) throw after; if (after) x.now = typeof after === 'function' ? after(name, ...a) : after; return x.now; };
   const pc = { can: async () => ({ on: x.on, see: x.see, ocr: true }), ready: async () => x.on, openSettings: async (stale, what) => { x.did.push(['settings', stale, what]); }, look: async () => x.now, see: async () => { x.did.push(['see']); return { ...x.now, seen: true, items: [{ id: 1, role: '이미지 글자', label: '난방 24도', tap: true, x: 10, y: 10 }] }; }, tap: step('tap'), type: step('type'), key: step('key'), scroll: step('scroll'),
     go: async (wid) => { x.did.push(['go', wid]); return x.now; }, windows: async () => wins ?? [{ wid: 7, title: '메모장', window: '편지', front: true }, { wid: 9, title: '크롬', window: '네이버 - Chrome', front: false }], ...more };
-  const p = fake({ os, pc, phone: pc, reader: { on: () => reader, hold: async () => true }, names: async (n) => [n, { 엣지: 'Microsoft Edge', 크롬: 'Google Chrome' }[n]].filter(Boolean), home: async () => { x.did.push(['home']); return true; }, startup: async (v) => { if (v != null) x.start = v; return !!x.start; }, quit: async () => { x.did.push(['quit']); },
+  const p = fake({ os, pc, phone: pc, reader: { on: () => reader, hold: async () => true, quiet: async () => {} }, names: async (n) => [n, { 엣지: 'Microsoft Edge', 크롬: 'Google Chrome' }[n]].filter(Boolean), home: async () => { x.did.push(['home']); return true; }, startup: async (v) => { if (v != null) x.start = v; return !!x.start; }, quit: async () => { x.did.push(['quit']); },
     openApp: async (n) => { x.did.push(['open', n]); return n; }, callKey: async (to) => { if (to) { if (x.taken !== to) x.key = x.want = to; } return { key: x.key, want: x.want, all: x.keys, extra: x.extra ?? null }; }, ...over });
   const m = await boot(p); m.autoListen = false; return Object.assign(x, { p, m });
 };
@@ -144,4 +144,11 @@ test('AI가 없어도 어려운 부탁에 창이라도 읽어 드린다', async 
 });
 test('짧은 말을 컴퓨터 일로 잘못 알아듣지 않는다', () => {
   for (const t of ['카톡 읽어 줘', '뉴스 읽어 줘', '약 봉투 읽어 줘', '냉장고 문 닫아 줘', '창문 닫아 줘', '소리 올려 줘', '엄마한테 간다고 써 줘', '저장', '알람 저장해 줘?', '내일 창원 날씨', '문서 써 줘', '글 써 줘', '버튼이 고장 났어', '열이 났어', '불이 났어', '새 신발 사 줘', '체크카드 알려 줘', '칸이 좁아', '위로해 줘', '병원으로 데려다 줘 전화번호가 뭐야?', '알림 왔어', '여기 어디야', '지금 어디야', '택시 불러 줘', '설명서 어디 있어']) { const w = screen.wants(t, true); assert.ok(!w || w.sure === false, t); } // 그런 이름의 창이 있을 때만 하는 것은 괜찮다
+});
+test('버튼 어디 있어: 누르지 않고 키보드의 자리만 옮기고, 무슨 키로 누르는지 말한다', async () => {
+  const aimed = [], more = { aim: async (id) => { aimed.push(id); return { ok: true, key: 'space' }; } }, add = (x) => x.now.items.push(B(7, '자세히 보기', { role: '링크' }), B(8, '결제하기'), T(9, '총 결제금액 12,000원'));
+  { const x = await mk({ more }); add(x); await all(x.m, '저장 버튼 어디 있어'); await until(() => aimed.length); assert.match(x.p.all(), /저장 버튼을 찾았어요\. 그 자리로 옮길게요\. 맞으면 스페이스 키를 누르세요\./); assert.doesNotMatch(x.p.all(), /테두리|톡백|두 번 탭/); assert.deepEqual(aimed, [4]); assert.deepEqual(x.did, []); }
+  { const x = await mk({ more, reader: true }); add(x); await all(x.m, '자세히 보기 링크 어디 있어'); await until(() => aimed.length > 1); const said = JSON.stringify(x.p.events); assert.match(said, /맞으면 엔터 키를 누르세요/); assert.equal(aimed[1], 7); await all(x.m, '제목 칸 어디 있어'); await until(() => aimed.length > 2); assert.match(JSON.stringify(x.p.events), /거기에 바로 쓰시면 돼요/); assert.equal(aimed[2], 3); }
+  { const x = await mk({ more }); add(x); await all(x.m, '결제하기 눌러 줘'); await until(() => aimed.length > 3); assert.match(x.p.all(), /돈이 나갈 수 있어서 제가 누르지 않아요.*12,000원.*맞으면 스페이스 키를 누르세요/); assert.equal(aimed[3], 8); assert.deepEqual(x.did, [], '누르지 않는다'); }
+  { const x = await mk({ more: { aim: async () => { throw new Error('그 자리로 옮기지 못했습니다.'); } } }); await all(x.m, '저장 버튼 어디 있어'); await until(() => /그 자리로 옮기지 못했어요/.test(x.p.all())); }
 });

@@ -90,7 +90,7 @@ const NOT = /(?:하지|지)\s?(?:않|마|말)|않(?:을|고|기|음)|안\s?(?:�
  */
 export function seek(items, want, noun = '') {
   const w = flat(want), box = /칸|란|창/.test(noun); if (!w) return null; const pick = /^(?:탭|스위치|체크.*)$/.test(noun) ? new RegExp(noun.slice(0, 2)) : null;
-  const l = items.filter((e) => e.tap && (box ? e.role === '입력칸' : !/버튼|아이콘|링크/.test(noun) || e.role !== '입력칸')), named = l.filter((e) => known(e) && (NOT.test(want) || !NOT.test(e.label)));
+  const l = items.filter((e) => (e.tap || e.role === '입력칸') && (box ? e.role === '입력칸' : !/버튼|아이콘|링크/.test(noun) || e.role !== '입력칸')), named = l.filter((e) => known(e) && (NOT.test(want) || !NOT.test(e.label)));
   const cost = (e) => (pick ? !pick.test(e.role ?? '') : PICK.test(e.role ?? '') ? 1 : 0) * 4 + (e.disabled ? 2 : 0) + (e.bar ? 1 : 0), by = (a, b) => cost(a) - cost(b) || a.label.length - b.label.length;
   const found = (f, how, apart = false) => {
     const hits = named.filter((e) => f(flat(e.label), flat(e.label.split(',')[0]), bare(e.label))).sort(by); if (!hits.length) return null;
@@ -162,6 +162,8 @@ export function choose(names, a) {
   if (/^(?:아무거나|네|응|예|그래|첫번째|첫째)/.test(f)) return 0;
   const hit = n.map((x, i) => [x, i]).filter(([x]) => x.includes(f) || f.includes(x)); return hit.length === 1 ? hit[0][1] : -1;
 }
+/** 컴퓨터에서는 키보드의 자리가 거기로 간다. 무슨 키로 누르는지는 종류마다 다르다 */
+const by = (e) => (e.disabled ? '' : e.role === '입력칸' ? '거기에 바로 쓰시면 돼요.' : `맞으면 ${/^(?:링크|메뉴|선택지|항목)$/.test(e.role) ? '엔터' : '스페이스'} 키를 누르세요.`);
 /** 말할 것과 옮길 자리. reader: 화면 낭독기를 쓰시는지. used: 쓰는 법을 이미 들으셨는지. 다 들으셔야 움직이므로 짧게 말한다 */
 function tell(s, { e, how, twins, picks }, { reader = false, pc = false, used = false, moved = 0, name = '' } = {}) {
   const many = twins && twins.map((x) => ({ x, of: whose(s.items, x) })).filter((x) => x.of), ask = picks ? picks.map((x) => ({ x, of: call(x).replace(/ 버튼$/, '') })) : many && many.length === twins.length && new Set(many.map((x) => x.of)).size === twins.length ? many : null;
@@ -177,14 +179,15 @@ function tell(s, { e, how, twins, picks }, { reader = false, pc = false, used = 
   if (e.disabled) l.push('지금은 누를 수 없는 버튼이에요.');
   if (BUY.test(`${n} ${name}`)) { const m = money(price(s.items, e)); if (m) l.push(m); }
   // 쓰는 법을 아시면 여기까지만 말한다. 톡백이 그 버튼에 가서 이름을 스스로 읽는다
-  if (reader) { if (!used) l.push(`${pc ? '그 자리로' : '톡백을 거기로'} 옮길게요.`, ...(e.disabled ? [] : [`맞으면 ${pc ? '스페이스 키를 누르세요' : '두 번 탭하세요'}.`])); }
+  if (pc) { if (!used || !reader) l.push('그 자리로 옮길게요.', ...[by(e)].filter(Boolean)); }
+  else if (reader) { if (!used) l.push('톡백을 거기로 옮길게요.', ...(e.disabled ? [] : ['맞으면 두 번 탭하세요.'])); }
   else l.push(how === 'place' ? '테두리를 둘렀어요.' : `${at ? `${at}에 ` : ''}테두리를 둘렀어요.`);
   return { summary: l.join(' '), aim: spotOf(e) };
 }
 /** 말로가 누르지 않는 버튼을 넘겨 드릴 때. 거기까지 모시고, 누르는 것은 맡긴다 */
 export function hand(s, e, { reader = false, pc = false } = {}) {
   const at = place(e);
-  return { summary: [`${josa(call(e), '은/는')} 돈이 나갈 수 있어서 제가 누르지 않아요.`, money(price(s.items, e)), reader ? `${pc ? '그 자리로' : '톡백을 거기로'} 옮길게요. 맞으면 ${pc ? '스페이스 키를 누르세요' : '두 번 탭하세요'}.` : `${at ? `${at}에 ` : ''}테두리를 둘렀어요. 맞으면 직접 눌러 주세요.`].filter(Boolean).join(' '), aim: spotOf(e) };
+  return { summary: [`${josa(call(e), '은/는')} 돈이 나갈 수 있어서 제가 누르지 않아요.`, money(price(s.items, e)), pc ? `그 자리로 옮길게요. ${by(e)}`.trim() : reader ? '톡백을 거기로 옮길게요. 맞으면 두 번 탭하세요.' : `${at ? `${at}에 ` : ''}테두리를 둘렀어요. 맞으면 직접 눌러 주세요.`].filter(Boolean).join(' '), aim: spotOf(e) };
 }
 /** 옮길 자리 하나. AI가 넘길 때도 쓴다 */
 export const spotOf = (e) => ({ id: e.id, name: known(e) ? call(e) : may(e) ? `아마 ${may(e)}` : '이름표 없는 버튼', at: place(e) });
