@@ -167,6 +167,7 @@ export class Mallo {
     this.speaker.readyAt = Date.now() + (this.earMs ?? 450);
     if (my !== this.listenSeq) return null;
     this.hearing = false;
+    if (this.deaf && (r?.text || r?.error === 'silence')) { this.deaf = 0; this.platform.store.get('autoListen').then((v) => { this.autoListen = v ?? true; }); } // 받아쓰기가 다시 된다. 멈춰 둔 이어 듣기를 정해 두신 대로 돌린다
     if (r?.text) {
       this.#state('idle'); await this.hear(r.text);
       if (this.follow && this.autoListen && !this.out && this.platform.stt.available !== false && this.listenSeq === my + 1 && !this.pending && !this.busy && !this.agent) {
@@ -177,8 +178,10 @@ export class Mallo {
     }
     this.#state(this.pending ? 'waiting' : this.busy ? 'working' : 'idle');
     if (r?.error === 'cancelled' || soft && r?.error !== 'permission') return null;
-    const deaf = { offline: '인터넷이 끊겨서 말씀을 알아듣지 못했어요. 글로 입력하시거나, 인터넷을 확인한 뒤 다시 말씀해 주세요.', nomic: '마이크를 찾지 못했어요. 글로 입력해 주세요.', unable: '여기서는 말하기 버튼을 쓸 수 없어요. 글 입력란에서 키보드의 받아쓰기로 말씀하시면 돼요.' }[r?.error];
-    if (deaf) { this.autoListen = false; await this.speaker.say(deaf, { remember: false }); return null; }
+    if (!['silence', 'permission'].includes(r?.error)) this.deaf = (this.deaf ?? 0) + 1; // 말씀이 아니라 받아쓰기가 안 된 횟수. 까닭을 모르는 고장도 두 번 이어지면 다시 말씀하시라고 하지 않는다
+    const unable = '여기서는 말하기 버튼을 쓸 수 없어요. 글 입력란에서 키보드의 받아쓰기로 말씀하시면 돼요.', deaf = { offline: '인터넷이 끊겨서 말씀을 알아듣지 못했어요. 글로 입력하시거나, 인터넷을 확인한 뒤 다시 말씀해 주세요.', nomic: '마이크를 찾지 못했어요. 글로 입력해 주세요.', unable,
+      none: this.platform.kind === 'android' ? '이 휴대폰의 받아쓰기를 쓸 수 없어요. 글 입력란에 적어 주세요. 키보드에 마이크 버튼이 있으면, 그 버튼으로 말씀하셔도 돼요.' : unable }[r?.error] ?? (this.deaf > 1 ? '지금 받아쓰기가 안 되고 있어요. 글 입력란에 적어 주시거나, 조금 뒤에 다시 말씀해 주세요.' : null);
+    if (deaf) { if (r.error !== 'offline' || this.deaf > 1) this.autoListen = false; await this.speaker.say(deaf, { remember: false }); return null; } // 인터넷은 금방 돌아오기도 해서, 한 번 끊긴 것으로는 이어 듣기를 멈추지 않는다
     if (this.pending && this.speaker.reader && this.pending.auto) { this.pending.auto = false; return null; } // 고르시는 중일 수 있다. 초점을 빼앗지 않는다
     if (r?.error === 'permission') await this.speaker.say(this.platform.lite || this.platform.trial ? '마이크가 막혀 있어요. 이 인터넷 앱의 설정에서 이 화면의 마이크를 허용해 주세요. 글로 입력하셔도 돼요.' : '마이크 권한을 허용해 주셔야 들을 수 있어요. 권한을 묻는 창이 나오면 허용을 눌러 주세요. 글로 입력하셔도 돼요.');
     else if (this.pending && (this.pending.silent = (this.pending.silent ?? 0) + 1) < 2) { await this.speaker.say(`잘 못 들었어요. ${this.pending.hint ? `${among(this.pending.hint)} 말씀해 주세요.` : '한 번 더 말씀해 주세요.'}`, { remember: false }); return this.listen(); }
