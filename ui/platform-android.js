@@ -1,4 +1,4 @@
-import { tone, VIBES } from './signals.js';
+import { tone, awake, VIBES } from './signals.js';
 import { makeWeb } from '../core/web-page.js';
 import { named } from '../core/names.js';
 import { cover } from './cover.js';
@@ -37,7 +37,7 @@ export function android() {
     kind: 'android', reader, cover, panel: (o) => call('panel', o), guide: full, full, version: A.version?.(), fontScale: A.fontScale?.(), mic: A.mic ? async () => A.mic() : null,
     signal: (name) => { tone(name); call('vibrate', VIBES[name] ?? [0, 30]); },
     tts: { speak: (t, o) => call('tts.speak', t, o?.rate ?? 1, o?.volume ?? 1, o?.voice ?? ''), voices: () => call('tts.voices'), stop: () => call('tts.stop') },
-    stt: { listen: () => call('stt.listen'), stop: () => call('stt.stop') },
+    stt: { listen: () => call('stt.listen', awake()), stop: () => call('stt.stop') },
     store: { get: async (k) => { const v = await call('store.get', k); return v == null ? undefined : JSON.parse(v); }, set: (k, v) => call('store.set', k, v == null ? null : JSON.stringify(v)) },
     secret: { get: (k) => call('secret.get', k), set: (k, v) => call('secret.set', k, v) },
     http: (r) => call('http', r),
@@ -52,6 +52,8 @@ export function android() {
     openUrl: (u) => call('openUrl', u), front: () => call('reader.hold'), // 말로가 지금 앞에 있는지
     // 휴대폰이 이미 가진 화면: 전화, 문자, 연락처 고르기, 시계 앱의 알람, 방의 밝기. 걸고 보내는 것은 본인이 누르신다
     outside: { dial: (num) => call('out.dial', num), sos: (num, say) => call('out.sos', num, say ?? null), sms: (num, text) => call('out.sms', num, text ?? null), pick: () => call('out.pick'), light: () => call('out.light'), clock: (o) => call('out.clock', o), nextAlarm: () => call('out.next'), showAlarms: () => call('out.alarms') },
+    // 따로 허락받지 않고 휴대폰이 바로 하는 일: 다른 앱의 소리, 손전등, 진동과 벨소리, 꼭 맞는 설정 화면, 통화 기록
+    direct: { media: (k) => call('do.media', k, awake()), torch: (on) => call('do.torch', on), ring: () => call('do.ring'), mode: (to) => call('do.mode', to), louder: (what, d) => call('do.louder', what, d), setting: (page, app) => call('do.setting', page, app ?? null), calls: () => call('do.calls'), app: (n) => call('do.app', n) },
     eyes: { open: () => call('see.open'), frame: (t) => call('see.frame', t), snap: () => call('see.snap'), light: (on) => call('see.light', on), close: () => call('see.close'), test: (f) => call('see.test', f) },
     share: (pkg, text) => call('share', pkg, text),
     peek,

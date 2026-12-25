@@ -123,7 +123,11 @@ public class Hands extends AccessibilityService {
             more[0] |= fwd; add(items, n, "목록", "").put("disabled", false);
         }
         if (act(n)) {
-            String role = role(n), label = label(n, 0, true);
+            String role = role(n), label = label(n, 0, true); AccessibilityNodeInfo box = n.isCheckable() || n.isEditable() ? null : box(n);
+            if (box != null) { // 줄을 누르면 그 줄의 스위치가 바뀐다. 톡백처럼 하나로 읽는다: "비행기 모드, 꺼짐"
+                JSONObject o = add(items, n, role(box), label).put("tap", true).put("checked", box.isChecked()); if (!n.isEnabled()) o.put("disabled", true); return;
+            }
+            if (label.isEmpty() && n.isCheckable()) label = row(n);
             JSONObject o = add(items, n, role, label).put("tap", true);
             if (label.isEmpty() && n.getViewIdResourceName() != null) o.put("hint", n.getViewIdResourceName().replaceAll(".*[/:]", ""));
             if (n.isPassword()) o.put("password", true);
@@ -169,6 +173,18 @@ public class Hands extends AccessibilityService {
             String t = label(c, depth + 1, false); if (!t.isEmpty()) b.append(b.length() > 0 ? ", " : "").append(t);
         }
         return cut(b.toString());
+    }
+    /** 누를 수 있는 줄 안에 든 단 하나의 스위치나 체크 상자. 그것만 따로 누를 수 있으면 줄과는 다른 일을 하는 것이라 묶지 않는다 */
+    private static AccessibilityNodeInfo box(AccessibilityNodeInfo row) {
+        List<AccessibilityNodeInfo> l = new ArrayList<>(); inside(row, l, 0); AccessibilityNodeInfo b = l.size() == 1 ? l.get(0) : null;
+        return b != null && b.isCheckable() && !b.isClickable() && !b.isEditable() ? b : null;
+    }
+    private static void inside(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> l, int depth) { for (int i = 0; i < n.getChildCount() && depth < 8 && l.size() < 2; i++) { AccessibilityNodeInfo c = n.getChild(i); if (c == null || !c.isVisibleToUser()) continue; if (act(c)) l.add(c); else inside(c, l, depth + 1); } }
+    /** 이름 없는 스위치는 같은 줄에 적힌 제목이 그 이름이다 */
+    private String row(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo p = n.getParent(); Rect q = new Rect();
+        for (int i = 0; i < 4 && p != null; i++, p = p.getParent()) { p.getBoundsInScreen(q); if (q.height() > 200 * size().density) return ""; String t = label(p, 0, true); if (!t.isEmpty()) { int c = t.indexOf(", "); return c > 0 ? t.substring(0, c) : t; } }
+        return "";
     }
     private static String cut(String t) { return t.length() > 180 ? t.substring(0, 180) : t; }
     private static String role(AccessibilityNodeInfo n) {

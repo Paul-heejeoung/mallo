@@ -6,6 +6,9 @@ import android.app.RemoteInput;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.media.session.MediaController;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Parcelable;
@@ -36,6 +39,19 @@ public class Letters extends NotificationListenerService {
     @Override public void onDestroy() { self = null; super.onDestroy(); }
     @Override public void onNotificationPosted(StatusBarNotification n) { try { take(n); } catch (Exception e) { Core.log(e.getClass().getSimpleName()); } }
     @Override public void onNotificationRemoved(StatusBarNotification n) { synchronized (talks) { for (Talk t : talks.values()) if (n.getKey().equals(t.key)) t.fresh = false; } }
+
+    /** 노래를 틀고 있는 앱, 없으면 가장 최근에 틀었던 앱. 알림을 읽는 권한이 있을 때만 알 수 있다 */
+    static MediaController song(Context c) {
+        if (self == null) return null; MediaController last = null;
+        try {
+            for (MediaController m : c.getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(c, Letters.class))) {
+                PlaybackState s = m.getPlaybackState(); if (s == null || m.getPackageName().equals(c.getPackageName())) continue;
+                if (s.getState() == PlaybackState.STATE_PLAYING || s.getState() == PlaybackState.STATE_BUFFERING) return m;
+                if (last == null && (s.getState() == PlaybackState.STATE_PAUSED || s.getState() == PlaybackState.STATE_STOPPED)) last = m;
+            }
+        } catch (SecurityException e) { Core.log("song " + e.getClass().getSimpleName()); }
+        return last;
+    }
 
     private static String kind(String p) {
         if (p.equals("com.kakao.talk")) return "kakao";

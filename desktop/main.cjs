@@ -1,6 +1,6 @@
 // 컴퓨터용 껍데기. 기기 기능만 맡고, 판단은 core/가 한다.
 const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, safeStorage, globalShortcut, systemPreferences, session, net, Menu, Notification, Tray, nativeImage, powerMonitor } = require('electron');
-const path = require('node:path'), fs = require('node:fs'), http = require('node:http'), { execFile } = require('node:child_process');
+const path = require('node:path'), fs = require('node:fs'), os = require('node:os'), http = require('node:http'), { execFile } = require('node:child_process');
 
 // 맥에서 키체인 암호 창이 뜨지 않게 한다 (secrets.cjs 설명 참고)
 if (process.platform === 'darwin') app.commandLine.appendSwitch('use-mock-keychain');
@@ -140,6 +140,9 @@ const ALIAS = { 메모장: process.platform === 'darwin' ? 'Notes' : 'Notepad', 
 const SOUND = { Control: '컨트롤', Shift: '시프트', Alt: '알트', Space: '스페이스', M: '엠', F8: '에프 팔' }, sound = (k) => k.split('+').map((x) => SOUND[x] ?? x).join(' ');
 const norm = (s) => s.toLowerCase().replace(/[\s.]/g, '');
 const run = (cmd, args) => new Promise((r) => execFile(cmd, args, { timeout: 15000, windowsHide: true }, (e, out) => r(e ? null : out)));
+// 바로 열어 드리는 설정 화면. 윈도우 이름은 마이크로소프트 문서(launch-settings)에 있는 것, 맥 이름은 맥에 들어 있는 설정 화면의 것이다
+const SETTING = mac ? { wifi: 'com.apple.wifi-settings-extension', bluetooth: 'com.apple.BluetoothSettings', display: 'com.apple.Displays-Settings.extension', sound: 'com.apple.Sound-Settings.extension', notify: 'com.apple.Notifications-Settings.extension', dnd: 'com.apple.Focus-Settings.extension', battery: 'com.apple.Battery-Settings.extension', location: 'com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices', security: 'com.apple.Lock-Screen-Settings.extension', access: 'com.apple.Accessibility-Settings.extension', home: '' }
+  : { wifi: 'network-wifi', bluetooth: 'bluetooth', airplane: 'network-airplanemode', network: 'network-mobilehotspot', display: 'display', sound: 'sound', notify: 'notifications', dnd: Number(os.release().split('.')[2]) >= 22000 ? 'notifications' : 'quiethours', battery: 'powersleep', location: 'privacy-location', security: 'signinoptions', access: 'easeofaccess', home: '' }; // 윈도우 11은 방해 금지가 알림 화면에 있다
 const FOLDERS = { 다운로드: 'downloads', 내려받기: 'downloads', 문서: 'documents', '내 문서': 'documents', '바탕 화면': 'desktop', 바탕화면: 'desktop', 사진: 'pictures', 그림: 'pictures', 음악: 'music', 동영상: 'videos', 비디오: 'videos' };
 /** "다운로드 폴더 열어 줘". 사진, 음악은 프로그램 이름이기도 해서 폴더라고 하셨을 때만 */
 async function openFolder(name) {
@@ -266,8 +269,10 @@ const handlers = {
   oauthWait: (url) => new Promise((ok) => { doorDone = ok; if (testing) trace.push(['open', url]); else shell.openExternal(url); setTimeout(() => { if (doorDone === ok) closeDoor(null); }, 10 * 60000); }),
   oauthCancel: () => closeDoor(null),
   openApp: (n) => (testing && process.env.MALLO_HANDS !== '1' ? (trace.push(['openApp', n]), n) : openApp(n)), appNames: () => appNames(), appAlias: (n) => [n, ALIAS[n], ...(/ ?폴더$/.test(n) ? [n.replace(/ ?폴더$/, ''), { downloads: 'Downloads', documents: 'Documents', desktop: 'Desktop', pictures: 'Pictures', music: 'Music', videos: 'Videos' }[FOLDERS[n.replace(/ ?폴더$/, '')]]] : [])].filter(Boolean), recent, openRecent,
-  openUrl: (u) => { // 정해 둔 세 곳만 연다: 새 버전 파일, 무료 모델 설정, 네이버에서 찾은 화면
-    if (!/^https:\/\/(github\.com\/Paul-heejeoung\/mallo\/releases\/download\/v[\d.]+\/mallo-[\w.-]+|openrouter\.ai\/settings\/privacy|search\.naver\.com\/search\.naver\?query=[\w%.!~*'()-]{1,900})$/.test(u)) throw new Error('안전하지 않은 주소');
+  // 말씀하신 것이 있는 설정 화면. 정해 둔 이름만 받고, 그 화면이 없으면 false
+  openSetting: async (page) => { const u = Object.hasOwn(SETTING, page) ? SETTING[page] : null; if (u == null) return false; const to = mac ? `x-apple.systempreferences:${u}` : `ms-settings:${u}`; if (testing && process.env.MALLO_HANDS !== '1') { trace.push(['open', to]); return true; } return shell.openExternal(to).then(() => true, () => false); },
+  openUrl: (u) => { // 정해 둔 네 곳만 연다: 새 버전 파일, 무료 모델 설정, 네이버와 유튜브에서 찾은 화면
+    if (!/^https:\/\/(github\.com\/Paul-heejeoung\/mallo\/releases\/download\/v[\d.]+\/mallo-[\w.-]+|openrouter\.ai\/settings\/privacy|search\.naver\.com\/search\.naver\?query=[\w%.!~*'()-]{1,900}|www\.youtube\.com\/results\?search_query=[\w%.!~*'()-]{1,900})$/.test(u)) throw new Error('안전하지 않은 주소');
     if (testing) trace.push(['open', u]); else return shell.openExternal(u);
   },
   webLoad: async (u, stay) => { if (!/^https?:\/\//.test(u)) throw new Error('주소가 아닙니다'); if (!stay) webClean(); const wc = webTop().webContents; let dom = false; const seen = () => { dom = true; }; wc.once('did-navigate', seen);

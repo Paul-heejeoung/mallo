@@ -107,7 +107,7 @@ export function desktop() {
       }
       return name;
     },
-    ...(pc ? { phone: pc, pc } : {}), home: () => n.goBack(), startup: (on) => n.startup(on), quit: () => n.quit(), online: async () => navigator.onLine, recent: () => n.recent(), openRecent: (name, show) => n.openRecent(name, show), callKey: (to) => n.callKey(to),
+    ...(pc ? { phone: pc, pc } : {}), home: () => n.goBack(), startup: (on) => n.startup(on), quit: () => n.quit(), online: async () => navigator.onLine, setting: (page) => n.openSetting(page), recent: () => n.recent(), openRecent: (name, show) => n.openRecent(name, show), callKey: (to) => n.callKey(to),
     /** 창 이름을 찾을 때 쓸 이름들. 엣지는 Microsoft Edge이기도 하다 */
     names: (name) => n.appAlias(name),
     notice: { allowed: async () => true, allow: async () => true, show: (kind) => n.notice(kind) },

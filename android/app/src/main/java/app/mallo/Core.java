@@ -60,6 +60,7 @@ final class Core {
     private final Eyes eyes;
     private final Secrets secrets;
     final Outside outside;
+    final Direct direct;
     final Reader reader;
     private boolean over; // 다른 앱 위에서 부르셨으면, 끝난 뒤에도 그 앱에 그대로 둔다
     private final SharedPreferences store;
@@ -82,6 +83,7 @@ final class Core {
         door = new Door(this);
         eyes = new Eyes(this);
         outside = new Outside(this);
+        direct = new Direct(this);
         reader = new Reader(this);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         wrap = new MutableContextWrapper(c);
@@ -250,6 +252,7 @@ final class Core {
         if (name.startsWith("peek.")) { peek(name.substring(5), a, re); return; }
         if (name.startsWith("web.")) { web.call(name.substring(4), a, re); return; }
         if (name.startsWith("out.")) { outside.call(name.substring(4), a, re); return; }
+        if (name.startsWith("do.")) { direct.call(name.substring(3), a, re); return; }
         if (name.equals("see.open")) { ask(() -> { if (!has(Manifest.permission.CAMERA)) re.fail("카메라를 쓸 수 있는 권한이 없습니다."); else try { eyes.call("open", a, re); } catch (Exception e) { re.fail("카메라를 켜지 못했습니다."); } }, Manifest.permission.CAMERA); return; }
         if (name.startsWith("see.")) { eyes.call(name.substring(4), a, re); return; }
         switch (name) {
@@ -272,7 +275,7 @@ final class Core {
             case "tts.speak": voice.speak(a.getString(0), (float) a.optDouble(1, 1), (float) a.optDouble(2, 1), a.optString(3, ""), re); break;
             case "tts.voices": voice.voices(re); break;
             case "tts.stop": voice.stop(); re.ok(null); break;
-            case "stt.listen": voice.stop(); ears.listen(re); break;
+            case "stt.listen": direct.listening(a.optBoolean(0)); voice.stop(); ears.listen(re); break;
             case "stt.stop": ears.stop(); re.ok(null); break;
             case "vibrate": vibrate(a.getJSONArray(0)); re.ok(null); break;
             case "store.get": re.ok(store.getString(a.getString(0), null)); break;

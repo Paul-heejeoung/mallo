@@ -20,6 +20,7 @@ final class Reader {
     private final AccessibilityManager am;
     private final AudioManager audio;
     private MediaSession session;
+    private boolean aside;
     private boolean last;
 
     Reader(Core c) {
@@ -56,9 +57,12 @@ final class Reader {
         });
     }
 
+    /** 다른 앱의 노래를 멈추거나 넘기는 동안 이어폰 버튼을 놓는다. 말로가 쥐고 있으면 그 신호가 노래 앱이 아니라 말로에게 돌아온다 */
+    void aside(boolean want) { if (want) { button(false); aside = true; blip(); } else { aside = false; core.buttons(); } }
+
     // ── 이어폰 버튼: 한 번 누르면 말하기, 일하는 중이면 그대로 듣고 보탠다 ──
     void button(boolean want) {
-        if (want == (session != null)) return;
+        if (aside || want == (session != null)) return;
         if (!want) { session.setActive(false); session.release(); session = null; return; }
         session = new MediaSession(core.app, "mallo");
         session.setCallback(new MediaSession.Callback() {
@@ -72,8 +76,10 @@ final class Reader {
             }
         }, core.main);
         session.setPlaybackState(new PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE).setState(PlaybackState.STATE_PAUSED, 0, 1).build());
-        session.setActive(true);
-        // 가장 최근에 소리를 낸 앱이 버튼을 받는다. 들리지 않는 짧은 소리를 낸다
+        session.setActive(true); blip();
+    }
+    /** 가장 최근에 소리를 낸 앱이 버튼을 받는다. 들리지 않는 짧은 소리를 내면 휴대폰이 누가 받을지 다시 정한다 */
+    private void blip() {
         try {
             byte[] z = new byte[3200];
             AudioTrack t = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()).setAudioFormat(new AudioFormat.Builder().setSampleRate(16000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()).setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(z.length).build();
