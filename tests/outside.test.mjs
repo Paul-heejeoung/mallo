@@ -263,3 +263,19 @@ test('전체판: AI가 전화 화면을 연 것이 마지막 일이면 말로가
   const c = await run([CALL, END], '아니요'); assert.deepEqual(c.did, []); assert.equal(c.back, 1, '열지 않았으면 말로로 돌아온다');
   const d = await run([['phone_open', { name: '날씨' }], CALL, END]); assert.equal(d.back, 0, '다른 앱을 본 뒤에 연 전화 화면도 덮지 않는다');
 });
+test('콜택시: 지역 이름을 먼저 말씀하시면 다시 여쭙지 않고, 가실 곳을 붙이셔도 알아듣는다. 다른 앱 이름이나 나중 일은 아니다', async () => {
+  for (const [t, city] of [['부산 콜택시 불러 줘', '부산'], ['부산 장애인 콜택시 불러 줘', '부산'], ['수원에서 콜택시 불러 줘', '수원'], ['수원시 콜택시 불러 줘', '수원'], ['경기도 콜택시 불러 줘', '경기도'], ['경기도 광주 콜택시 불러 줘', '경기도'], ['경기도 수원 택시 불러 줘', '수원'], ['서울 콜택시 불러 줘', '서울'], ['해남군 장애인 콜택시 불러 줘', '해남'], ['청도 콜택시 불러 줘', '청도'], ['제주도 택시 불러 줘', '제주'], ['전라남도 장애인 콜택시 불러 줘', '전라남도'], ['부산 복지콜 불러 줘', '부산']]) { const w = wants(t); assert.equal(w?.do, 'taxi', t); assert.equal(w.city, city, t); assert.ok(!w.tell, t); }
+  { const w = wants('대구 장애인 콜택시 전화번호 알려 줘'); assert.deepEqual([w?.do, w?.tell, w?.city], ['taxi', true, '대구']); }
+  for (const t of ['강남역까지 콜택시 불러 줘', '병원 가게 택시 불러 줘', '집에 갈 택시 불러 줘', '집으로 택시 불러 줘', '수원역 앞으로 택시 불러 줘', '병원에 가야 되니까 콜택시 불러 줘', '여기 콜택시 불러 줘', '이 근처 택시 불러 줘', '우리 집 앞에 택시 불러 줘']) { const w = wants(t); assert.equal(w?.do, 'taxi', t); assert.equal(w.city, undefined, t); }
+  for (const t of ['카카오 택시 불러 줘', '카카오로 택시 불러 줘', '카카오 콜택시 불러 줘', '내일 병원에 갈 택시 불러 줘', '3시까지 택시 불러 줘', '주말에 택시 불러 줘', '아침에 택시 불러 줘', '엄마도 택시 불러 줘', '도착시 택시 불러 줘', '병원까지 택시비 얼마야', '부산 택시 요금 알려 줘', '부산까지 얼마나 걸려', '택시 부르지 마', '강남역까지 택시 부르지 마', '버스 말고 택시 타고 싶다고 엄마한테 보내 줘']) assert.notEqual(wants(t)?.do, 'taxi', t);
+  const a = await mk(); await all(a.m, '수원 콜택시 불러 줘'); assert.deepEqual(a.did, [['dial', '16660420']], '어디 사시는지 다시 여쭙지 않는다'); assert.equal(await a.p.store.get('city') ?? null, null, '다른 곳에 가 계실 수도 있으니 사는 곳으로 적지 않는다');
+  const b = await mk(); await all(b.m, '부산 복지콜 불러 줘'); assert.match(b.m.pending.question, /^부산의 장애인 콜택시 번호는 제가 아직 몰라요/, '서울 번호를 드리지 않는다'); assert.deepEqual(b.did, []);
+  const c = await mk(); await all(c.m, '콜택시 불러 줘', '나주요'); assert.match(c.m.pending.question, /^나주의 장애인 콜택시 번호는 제가 아직 몰라요/, '목록에 없는 곳도 한 번에 듣는다'); await say(c.m, '네'); assert.deepEqual(c.did, [['url', `https://search.naver.com/search.naver?query=${encodeURIComponent('나주 장애인 콜택시 전화번호')}`]]);
+  const d = await mk(); await all(d.m, '콜택시 불러 줘', '경기도 광주요'); assert.deepEqual(d.did, [['dial', '16660420']], '전라도 광주로 듣지 않는다'); assert.equal(await d.p.store.get('city') ?? null, null, '날씨를 전라도 광주로 답하게 하지 않는다');
+  const e = await mk(); await all(e.m, '콜택시 불러 줘', '경기도 수원에 살아요'); assert.deepEqual(e.did, [['dial', '16660420']]); assert.equal(await e.p.store.get('city'), '수원');
+});
+test('길 찾기: 무엇을 타고 어떻게 가실지는 갈 곳 이름에 넣지 않는다', () => {
+  for (const t of ['강남역까지 지하철 타고 가는 길 알려 줘', '강남역까지 지하철로 가는 길 알려 줘', '버스 타고 강남역 가는 길 알려 줘', '지하철 타고 강남역까지 가는 길 알려 줘', '강남역까지 택시 타고 가는 길 알려 줘', '강남역까지 대중교통으로 가는 길', '강남역까지 혼자 가는 길 알려 줘', '강남역까지 제일 빠른 길 알려 줘', '강남역 가장 빠른 길 알려 줘', '강남역으로 빨리 가는 길 알려 줘', '강남역까지 혼자서 걸어서 가는 길 알려 줘', '강남역까지 안전하게 가는 길 알려 줘']) assert.deepEqual(wants(t), { do: 'way', to: '강남역' }, t);
+  assert.deepEqual(wants('수원 버스 터미널 가는 길 알려 줘'), { do: 'way', to: '수원 버스 터미널' }, '이름에 든 버스는 떼지 않는다'); assert.equal(wants('우리 집까지 제일 빠른 길 알려 줘')?.mine, '집');
+  assert.deepEqual(wants('제일 빠른 길 알려 줘'), { do: 'way', to: null }, '갈 곳을 말씀하지 않으셨다'); assert.notEqual(wants('부산까지 기차 타고 가는 길 알려 줘')?.do, 'way', '먼 길은 길동무의 몫이 아니다');
+});
