@@ -196,7 +196,7 @@ const brain = (m, ...plan) => { const got = []; let n = 0; m.ai = { provider: 'g
 const FIND = '수원시청에서 여권 만드는 법 찾아 보고 전화도 하게 해 줘';
 test('AI 도구: 기기에서 되는 것만, 목록의 맨 끝에 있다', () => {
   const o = { dial() {}, sms() {}, pick() {} }, f = (p) => { const t = toolsFor(p, null).at(-1).function; return t.name === 'open_outside' ? t.parameters.properties.what.enum : null; }, a = { kind: 'android', outside: o, openUrl() {}, openApp() {} };
-  assert.deepEqual(f(a), ['call', 'sms', 'way', 'app']); assert.deepEqual(f({ ...a, phone: {}, messages: {} }), ['call', 'sms', 'way'], '다른 앱을 누를 수 있으면 앱은 그 도구로 연다'); assert.deepEqual(f({ outside: { tel: true }, link: true }), ['call', 'way']); assert.equal(f({ openApp() {}, openUrl() {}, phone: {}, pc: {} }), null, '컴퓨터');
+  assert.deepEqual(f(a), ['call', 'sms', 'way', 'app']); assert.deepEqual(f({ ...a, phone: { open() {} }, messages: {} }), ['call', 'sms', 'way'], '앱을 여는 도구가 따로 있으면 앱은 그 도구로 연다'); assert.deepEqual(f({ ...a, phone: { look() {} } }), ['call', 'sms', 'way', 'app'], '화면을 읽기만 할 수 있으면 앱은 여기서 연다'); assert.deepEqual(f({ outside: { tel: true }, link: true }), ['call', 'way']); assert.equal(f({ openApp() {}, openUrl() {}, phone: {}, pc: {} }), null, '컴퓨터');
 });
 test('AI가 찾은 번호: 누구의 몇 번인지 말하고 여쭌 뒤에 전화 화면을 연다', async () => {
   const { p, m, did } = await mk(), got = brain(m, ['open_outside', { what: 'call', to: '031-228-2114', who: '수원시청' }], ['finish', { summary: '수원시청 전화 화면을 열었어요.', private: false }]);

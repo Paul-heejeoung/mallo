@@ -306,8 +306,8 @@ export const hushed = (m) => ({ silent: ' 그런데 지금 휴대폰이 무음�
 export const go = (c, w, text) => ({ call, sms, taxi: cab, near: road, way: road, light: lamp })[w.do](c, w, text);
 
 // ── AI가 이어 달라고 한 화면 (도구 open_outside) ──
-/** 이 기기에서 AI가 열 수 있는 것. 다른 앱을 읽고 누를 수 있으면 앱은 그 도구로 연다 */
-export const opens = (pf) => ['call', 'sms', 'way', 'app'].filter((k) => (k === 'app' ? !!pf.outside?.dial && !!pf.openApp && !pf.phone : can({ do: k }, pf)));
+/** 이 기기에서 AI가 열 수 있는 것. 앱을 여는 도구(phone_open)가 따로 있으면 앱은 그것으로 연다. 화면을 읽기만 하는 때에는 여기서 연다 */
+export const opens = (pf) => ['call', 'sms', 'way', 'app'].filter((k) => (k === 'app' ? !!pf.outside?.dial && !!pf.openApp && !pf.phone?.open : can({ do: k }, pf)));
 const END = '사용자는 이미 들었습니다. 다시 부르지 말고 finish로 끝내세요.';
 /**
  * 번호와 글은 AI가 인터넷에서 읽은 것일 수 있다. 그래서 무엇을 여는지 그대로 말하고 여쭌 뒤에만 연다. 걸고 보내는 것은 그 뒤에도 본인이 누르신다.

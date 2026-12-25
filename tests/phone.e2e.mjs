@@ -27,7 +27,7 @@ const only = process.env.ONLY && new RegExp(process.env.ONLY); let bad = 0;
 const step = async (n, f) => { if (only && !only.test(n)) return; const t = Date.now(); try { if (!ev) { sh('am start -W -n app.mallo/.MainActivity'); await attach(); } await home(); await f(); console.log(`✔ ${n} (${Date.now() - t}ms)`); } catch (e) { bad++; console.log(`✘ ${n}\n  ${e.message}`); } };
 const rows = (uri, where) => { const r = sh(`content query --uri ${uri} --projection _id --where "${where}"`); return [...r.matchAll(/_id=(\d+)/g)].map((m) => m[1]); };
 
-sh('cmd statusbar collapse'); const AX = 'enabled_accessibility_services', had = sh(`settings get secure ${AX}`), hands = () => { if (ED === 'full') { sh(`settings put secure ${AX} app.mallo/app.mallo.Hands`); sh('settings put secure accessibility_enabled 1'); } }; // 전체판은 접근성을 켠 채로 쓴다
+sh('cmd statusbar collapse'); const AX = 'enabled_accessibility_services', had = sh(`settings get secure ${AX}`), bare = () => { sh(`settings delete secure ${AX}`); sh('settings put secure accessibility_enabled 0'); }, hands = () => { if (ED === 'full') { sh(`settings put secure ${AX} app.mallo/app.mallo.Hands`); sh('settings put secure accessibility_enabled 1'); } }; // 전체판은 접근성을 켠 채로 쓴다
 if (!only) { adb('install', '-r', '-d', APK); sh('pm clear app.mallo'); for (const p of ['RECORD_AUDIO', 'POST_NOTIFICATIONS', 'CAMERA']) sh(`pm grant app.mallo android.permission.${p}`); hands(); sh('am start -W -n app.mallo/.MainActivity'); await attach(); await until(() => ev('!!mallo.pending'), '처음 인사'); await hear('괜찮아요'); await idle(); }
 
 const clean = { 소리() { sh('cmd audio set-ringer-mode NORMAL'); }, 연락처() { for (const id of rows('content://com.android.contacts/raw_contacts', "sync1='mallo-test'")) sh(`content delete --uri content://com.android.contacts/raw_contacts/${id}?caller_is_syncadapter=true`); }, 사진() { sh('rm -f /sdcard/Pictures/mallo-*.jpg'); sh('content call --uri content://media/ --method scan_volume --arg external_primary'); } };
@@ -44,7 +44,10 @@ try {
   });
   await step('연락처에서 고르지 않고 돌아오시면 전화 화면을 열지 않는다', async () => { await hear('말로시험한테 전화해 줘'); await until(() => /contacts/.test(front() ?? ''), '연락처 화면'); await wait(800); sh('input keyevent KEYCODE_BACK'); await heard(/고르지 않으/); assert.equal(front(), 'app.mallo'); });
   await step('문자: 쓴 글이 들어간 문자 화면이 열리고, 보내지지는 않는다', async () => {
+    // 가상 휴대폰의 구글 메시지(2024년 5월 판)는 접근성이 켜져 있으면 글 칸을 화면 목록에 싣지 않는다. 화면에는 글이 보이고, 말로를 거치지 않고 열어도 같다. 그래서 이 단계만 접근성을 끄고 본다
+    if (ED === 'full') bare(); try {
     const n = rows('content://sms/sent', '1=1').length; await hear('010-1234-5678로 지금 간다고 문자 보내 줘'); await heard(/지금 간다, 이렇게 써서 말씀하신 번호로 문자 화면을 열게요\. 보내기 버튼을 누르셔야 보내져요\./); await until(() => front() === role('SMS'), '문자 화면'); await until(() => / text="지금 간다"/.test(tree()), '문자 화면의 글'); await wait(500); assert.equal(rows('content://sms/sent', '1=1').length, n, '보내지면 안 된다');
+    } finally { hands(); }
   });
   await step('깨워 줘: 휴대폰 시계 앱에 알람이 생기고, 휴대폰에게 다시 물어 확인한 뒤에 맞췄다고 한다', async () => {
     const next = () => sh('dumpsys alarm').match(/Next alarm clock information:([\s\S]*?)\n\s*\n/)?.[1] ?? '', at = await ev(`(async () => new Date(await mallo.platform.outside.nextAlarm() ?? 0).toTimeString().slice(0, 5))()`); assert.notEqual(at, '04:37', '지난 시험의 알람이 남아 있다');
@@ -59,8 +62,8 @@ try {
   });
   await step('불 켜져 있어: 조도 센서로 답한다', async () => { try { for (const [lux, re] of [[300, /^지금 계신 곳은 밝아요\./], [0, /^지금 계신 곳은 어두워요\./]]) { adb('emu', 'sensor', 'set', 'light', String(lux)); await ev('said.length = 0, 1'); await hear('불 켜져 있어?'); await heard(re); await idle(); } } finally { adb('emu', 'sensor', 'set', 'light', '0'); } });
   await step('AI가 찾은 번호(AI는 흉내): 누구의 몇 번인지 여쭌 뒤에 전화 화면을 연다', async () => {
-    await ev(`(() => { let n = 0; const call = (name, a) => ({ id: 'c' + n, type: 'function', function: { name, arguments: JSON.stringify(a) } }); mallo.ai = { provider: 'gemini', p: { name: '구글' }, chat: async () => ({ content: null, tool_calls: [++n === 1 ? call('open_outside', { what: 'call', to: '031-228-2114', who: '수원시청' }) : call('finish', { summary: '수원시청 전화 화면을 열었어요.', private: false })] }) }; return 1; })()`);
-    try { await hear('수원시청에서 여권 만드는 법 찾아 보고 전화도 하게 해 줘'); await asked(/수원시청, 0 3 1, 2 2 8, 2 1 1 4번으로 전화 화면을 열까요\?/); assert.equal(front(), 'app.mallo'); await hear('네'); await dialed('0312282114'); } finally { await ev('mallo.ai = null, 1'); }
+    await ev(`(() => { let n = 0; const call = (name, a) => ({ id: 'c' + n, type: 'function', function: { name, arguments: JSON.stringify(a) } }); mallo.ai = { provider: 'gemini', p: { name: '구글' }, chat: async () => { if (n) await new Promise((r) => setTimeout(r, 1500)); return { content: null, tool_calls: [++n === 1 ? call('open_outside', { what: 'call', to: '031-228-2114', who: '수원시청' }) : call('finish', { summary: '수원시청 전화 화면을 열었어요.', private: false })] }; } }; return 1; })()`);
+    try { await hear('수원시청에서 여권 만드는 법 찾아 보고 전화도 하게 해 줘'); await asked(/수원시청, 0 3 1, 2 2 8, 2 1 1 4번으로 전화 화면을 열까요\?/); assert.equal(front(), 'app.mallo'); await hear('네'); await dialed('0312282114'); await idle(); await wait(2000); assert.equal(front(), role('DIALER'), 'AI의 일이 끝난 뒤에도 전화 화면이 앞에 남아야 한다'); } finally { await ev('mallo.ai = null, 1'); }
   });
   const T = ['행복아파트 안내', '내일 오전 10시부터', '물이 나오지 않습니다'];
   /** 글을 적은 사진을 그려 갤러리에 넣는다. turn: 글을 돌려 그린다, exif: 사진에 적는 방향 */
