@@ -13,6 +13,7 @@ const ALL = {
   // 들려주는 방법 견주기 (시험용 작은 앱)
   ways: 'compare/compare.mjs --when key --times 3 --ways before,beforeNotify,beforeLive,front150,front250,before:h2,before:label,beforeAgain --deny yes',
 };
+for (const n of [1, 2, 3, 4]) ALL[`focus${n}`] = ALL[`fix${n}`].replace('--fixed', '--fixed focus'); // 둘째 제안(proposal-focus.patch)
 const { SETS = '', RUN = '', OS = '', SOURCE = '' } = process.env, os = OS || 'xcode-27';
 const list = RUN ? [{ name: 'run', os, run: RUN }] : (SETS || 'new,own1,own2').split(',').map((x) => { const [k, at] = x.trim().split('@'); if (!ALL[k]) throw new Error(`그런 묶음이 없음: ${k}. 있는 것: ${Object.keys(ALL).join(', ')}`); return { name: `${k}-${at || os}`, os: at || os, run: ALL[k] }; });
 for (const x of list) if (x.run.startsWith('app.mjs')) x.run += SOURCE ? ' --source' : ' --app /Applications/Mallo.app';
