@@ -12,8 +12,10 @@ jobs:
         include:
           - { name: window, only: '허락|시험 창|버튼|쓰기|고르는|메뉴|목록|돌아오지|종이|글쇠|비밀번호|대답하지|그림뿐|말로가 앞에|끝내면' }
           - { name: apps, only: '허락|텍스트|파인더|시스템 설정' }
-          - { name: web1, only: 'Safari|Firefox' }
-          - { name: web2, only: 'Chrome|Edge' }
+          - { name: safari, only: 'Safari' }
+          - { name: chrome, only: 'Chrome' }
+          - { name: edge, only: 'Edge' }
+          - { name: firefox, only: 'Firefox' }
     runs-on: ${{ inputs.os || 'macos-26' }}
     timeout-minutes: 8
     steps:
