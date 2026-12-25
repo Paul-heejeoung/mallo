@@ -213,6 +213,8 @@ final class Screen {
         case "AXMenuItem": try menuItem(n, at); return
         case "AXRow" where !at.web: flush(at); try row(n, at); return
         case "AXImage":
+            // 파인더의 아이콘 보기: 그림 하나가 파일 하나다
+            if !at.web, !n.name.isEmpty, actions(e).contains("AXOpen") { flush(at); var o: Obj = ["tap": true]; if n.num("AXSelected") == 1 { o["checked"] = true }; put(e, "항목", n.name, at, o); return }
             if at.web || !n.name.isEmpty, actions(e).contains("AXPress") { flush(at); try control(n, "버튼", at) } else if n.name.count > 1 { say(n.name, e, at); if !at.web { flush(at) } }
             return
         case "AXProgressIndicator", "AXBusyIndicator":
@@ -532,7 +534,10 @@ func scroll(_ dir: String, _ on: Int?) throws -> Screen {
     CGWarpMouseCursorPosition(p); CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); pause(0.08)
     for _ in 0..<4 { let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: side ? 0 : step, wheel2: side ? step : 0, wheel3: 0); e?.location = p; e?.post(tap: .cghidEventTap); pause(0.03) }
     pause(0.35); if let was { CGWarpMouseCursorPosition(was) }
-    let now = try after(); if side || now.places != s.places { return now }
+    var now = try after(); if side { return now }
+    // 크롬은 화면을 넘기고도 자리를 늦게 고쳐 적는다. 그대로라고 믿고 한 번 더 넘기면 그 사이의 글을 빼먹는다
+    let end = Date().addingTimeInterval(2.5); while now.places == s.places, Date() < end { pause(0.3); now = try look() }
+    if now.places != s.places { return now }
     // 바퀴가 안 듣는 화면. 글을 쓰는 칸에 계시지 않으면 키로 넘긴다
     if let e = child(AXUIElementCreateApplication(s.pid), "AXFocusedUIElement"), ["AXTextField", "AXTextArea", "AXComboBox"].contains(get(e, "AXRole") as? String ?? "") { return now }
     guard frontPid() == s.pid else { return now }; try press(up ? "pageup" : "pagedown"); pause(0.3); return try after()

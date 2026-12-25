@@ -93,7 +93,7 @@ try {
       v = await h.ask({ do: 'type', item: v.items.find((x) => x.role === '입력칸' && /가는 곳/.test(x.label)).id, text: '부산 해운대', enter: true }); assert.ok(v.items.some((x) => /부산 해운대 찾는 중/.test(x.label)), '쓰고 엔터');
       v = await h.ask({ do: 'type', item: find(v, '입력칸', '남길 말').id, text: ' 덧붙임' }); assert.ok(v.items.some((x) => /덧붙임/.test(`${x.label}${x.value ?? ''}`)), '여러 줄 칸');
       v = await h.ask({ do: 'tap', item: find(v, '버튼', '상자 버튼').id }); assert.ok(v.items.some((x) => x.label === '상자 눌림'));
-      v = await h.ask({ do: 'scroll', dir: 'down' }); console.log('넘긴 뒤', v.items.filter((x) => !x.bar).slice(0, 4).map((x) => x.label)); assert.ok(!v.items.some((x) => x.label === '기차 시간표'), '넘어감');
+      v = await h.ask({ do: 'scroll', dir: 'down' }); const top = () => v.items.filter((x) => !x.bar).slice(0, 4).map((x) => x.label); console.log('넘긴 뒤', top()); const news = v.items.map((x) => x.label.match(/^소식 (\d+)$/)?.[1]).filter(Boolean).map(Number); if (v.items.some((x) => x.label === '기차 시간표')) { await wait(3000); v = await h.ask({ do: 'look' }); console.log('3초 뒤', top()); assert.fail('넘어감'); } assert.ok(news[0] <= 9, `건너뛴 글이 있음: 소식 ${news[0]}부터`);
     });
     if (run) run.kill(); else try { sh('pkill', ['-x', bin]); } catch { /* 벌써 꺼졌다 */ } await wait(1500);
   }
