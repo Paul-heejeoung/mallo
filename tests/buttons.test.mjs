@@ -1,6 +1,6 @@
 // 이름만 조금 다른 버튼이 묻지 않고 눌리지 않게, 그냥 봐도 되는 메뉴까지 여쭙지 않게
 import { test } from 'node:test'; import assert from 'node:assert/strict';
-import { checkTap, checkKey, checkType, before, among, vague } from '../core/guard.js'; import { Agent } from '../core/agent.js'; import * as skills from '../core/skills.js';
+import { checkTap, checkKey, checkType, checkSubmit, before, among, vague, gist } from '../core/guard.js'; import { quoted } from '../core/text.js'; import { Agent } from '../core/agent.js'; import * as skills from '../core/skills.js';
 const btn = (id, label, more = {}) => ({ id, role: '버튼', label, tap: true, ...more }), txt = (id, label) => ({ id, role: '글', label });
 const is = (want, list, more = {}) => { for (const label of list) assert.equal(checkTap({ label, role: '버튼', ...more }), want, `${label || '(이름 없음)'} ${JSON.stringify(more)}`); };
 
@@ -33,6 +33,43 @@ test("'확인'뿐이면 바로 앞 글을 보고 정한다", () => {
   assert.equal(checkKey('enter', { role: '버튼', label: '확인' }, '', '정말 삭제하시겠습니까?'), 'confirm'); assert.equal(checkKey('enter', { role: '버튼', label: '확인' }), 'ok'); assert.ok(vague({ label: '확인' }) && !vague({ label: '예약 확인' }));
   const l = [txt(1, '메뉴 1'), { id: 2, role: '제목', label: '예약 취소' }, txt(3, '되돌릴 수 없습니다.'), btn(4, '아니요'), btn(5, '확인')]; assert.equal(before(l, l[4]), '예약 취소 되돌릴 수 없습니다.');
   const w = [{ id: 1, role: '창', label: '위에 뜬 창: 회원 탈퇴' }, txt(2, '모두 지워집니다.'), btn(3, '확인'), { id: 4, role: '창', label: '여기까지 위에 뜬 창, 다음부터 뒤에 있는 화면' }, btn(5, '확인')]; assert.equal(before(w, w[2]), '회원 탈퇴 모두 지워집니다.'); assert.equal(before(w, w[4]), ''); // 뒤에 있는 화면의 버튼은 창의 글과 상관이 없다
+});
+test('이름을 비틀어도 돈과 되돌리기 어려운 일은 그냥 눌리지 않는다', () => {
+  is('handoff', ['결 제 하 기', '결·제', '결  제', '결\u200b제하\u200d기', '결\u00ad제하기', '결제하기'.normalize('NFD'), 'Ｐａｙ ｎｏｗ', '결제 💳', '💳 결제하기', '[결제하기]', '「결제」', '다음 (결제하기)', '결제하기(~12/31)', '결제하기 D-3', '결제하기 NEW', '5,960원 결제하기', '결제하고 결과 보기', '결제를 완료하기', '주문 내용을 모두 확인했으며 이에 동의하고 지금 바로 결제', '인출하기', '중도 인출', '납부할게요', 'Complete payment', 'Make a payment', 'Donate now']);
+  is('handoff', ['결제 완료', '결제완료', '최종 결제 확정', '10,000원 결제 완료']); assert.equal(checkTap({ label: '다음 (신청하기)', role: '버튼' }, '', '결제하시겠어요? 총 12,000원'), 'handoff');
+  is('confirm', ['신 청 하 기', '신\u200b청하\u200d기', '신청하기'.normalize('NFD'), '삭\n제', '신청하기 ✍️', '[신청하기]', '다음 (신청하기)', '신청하기(~12/31)', '신청하기 D-3', '예약하기 12월 26일 오전 10시', '신청하고 결과 보기', '신청하기 수채화 교실 화요일 오전 10시 강사 김영희 정원 20명 남은 자리 3명', '신청/접수하기', '🗑️', '💳', '📞', '버튼', '이미지', 'button', '빠른 결제 켜기', '정기결제 설정', '신청닫기', 'Apply now', 'Book', 'Cancel booking', 'Sign up', 'Delete']);
+});
+test('관공서, 학교, 회사, 중고 거래에서 한 번 누르면 끝나는 일도 여쭌다', () => {
+  is('confirm', ['민원 취하', '취하', '취하하기', '신청 취하', '수강 포기', '포기하기', '자퇴', '휴학', '퇴사', '폐업', '이의제기', '이의 제기하기', '참석', '불참', '출석 체크', '퇴근', '온라인 체크인', '수취 확인', '거래 완료', '포인트 전환', '포인트 전환하기', '마일리지 전환', '명의 이전', '환급받기', '중도 상환', '봉사 참여', '기증하기', '개통하기', '시험 종료', '반대', '예약 변경', '비밀번호 변경', '자동이체 해제', '자동이체 해지하기', '송금 취소', '상담원 연결', '택시 부르기', '쿠폰 사용하기']);
+  is('confirm', ['거래하기', '보고하기', '제안하기', '흥정하기', '계산하기', '바로 계산하기']); // 무슨 일인지 모르는 '~하기'
+  is('ok', ['조회하기', '검색하기', '선택하기', '비교하기', '이동하기', '계속 쇼핑하기', '이자 계산하기', '지도에서 확인하기', '알림 설정하기', '나중에 하기', '그만하기', '다시 시도하기', '음성으로 말하기', '이어하기']);
+  is('ok', ['🔍', '☰', '›', '×', '교환·환불 규정', '주문/배송 조회', '검색 초기화', '조건 초기화', '내 예약', '나의 신청', '예약할 수 있나요?', '필수만 허용', '취하 안내', '이의신청 방법', '포인트 내역', '배송지 관리', '날짜 변경', '신청 가능한 강좌만 보기']);
+  is('ok', ['정부, 전기요금 인상안 전격 철회', '국회, 연금 개편안 처리 결국 포기'], { role: '링크', go: true }); is('confirm', ['민원 취하', '신청 철회'], { role: '링크', go: true }); // 긴 링크는 기사 제목이다
+});
+test("'확인' 앞의 각주나 칸의 안내에 속지 않는다", () => {
+  const H = (label) => ({ role: '제목', label }), W = (label = '위에 뜬 창') => ({ role: '창', label }), F = (label) => ({ role: '입력칸', label, tap: true }), T = (label) => ({ role: '글', label }), B = (label) => ({ role: '버튼', label, tap: true });
+  const say = (want, ...l) => { const e = l.at(-1); assert.equal(checkTap(e, '', before(l, e)), want, l.map((x) => x.label).join(' / ')); };
+  say('confirm', H('진료 예약'), T('12월 28일 10:30 내과'), T('예약은 하루 전까지 취소할 수 있습니다.'), B('확인')); say('confirm', W(), T('12월 28일 10:30 내과'), T('당일 취소는 불가합니다.'), B('취소'), B('확인')); say('confirm', W('위에 뜬 창: 수강 신청'), T('한글 교실 2반'), T('신청 후에는 취소할 수 없습니다.'), B('취소'), B('확인'));
+  say('confirm', W(), T('12월 28일 10:30 내과'), T('예약 내용이 맞는지 다시 확인해 주세요.'), B('확인')); say('confirm', W(), T('12월 28일 10:30 내과'), T('변경은 병원으로 문의해 주세요.'), B('확인')); say('confirm', W(), T('내과 김철수 원장'), T('12월 28일 월요일 오전 10:30'), B('확인')); // '예약'이라는 말이 없어도 날짜와 시각이면
+  say('confirm', H('진료 예약'), T('날짜를 선택해 주세요'), F('날짜'), T('증상을 입력해 주세요'), F('증상'), B('확인')); say('confirm', H('신청 정보'), T('한글 교실 2반'), T('수강료 무료'), B('확인')); say('confirm', H('진료 예약'), T('12월 28일 10:30 내과'), B('완료')); say('confirm', W(), T('개인정보 수집에 동의하시면 확인을 눌러 주세요.'), B('확인'));
+  say('confirm', W('위에 뜬 창: 예약 확인'), T('내과'), T('김철수 원장'), T('2026년 12월 28일'), T('10:30'), B('다시 고를게요'), B('네, 맞아요')); say('handoff', W(), T('서울 부산 1매'), T('59,800원'), T('취소할 수 없습니다.'), B('확인'));
+  say('ok', W(), T('필수 약관에 동의해 주세요.'), B('확인')); say('ok', W(), T('이미 마감된 시간입니다.'), B('확인')); say('ok', W(), T('잠시 후 다시 시도해 주세요.'), B('확인')); say('ok', W(), T('가격'), T('10,000원 ~ 30,000원'), B('확인')); say('ok', W(), T('날짜 선택'), T('2026년 12월'), B('28'), B('완료')); say('ok', H('예약 조회'), T('예약 번호를 입력해 주세요'), F('예약 번호'), B('확인')); say('ok', H('좌석 선택'), T('3호차 5A'), B('선택 완료'));
+  // 쪽 아래에 붙은 줄(soft)의 버튼은 뒤에 있는 화면의 것이다
+  const bar = (label) => [{ ...W(), soft: true }, B(label), W('여기까지 위에 뜬 창, 다음부터 뒤에 있는 화면'), H('주문서'), T('총 결제 금액'), T('5,980원')]; for (const [label, want] of [['다음', 'confirm'], ['확인', 'handoff'], ['홈', 'ok']]) { const l = bar(label); assert.equal(checkTap(l[1], '', before(l, l[1])), want, label); }
+});
+test("예약이 적힌 줄의 '취소'는 여쭙고, 창을 닫는 '취소'는 그냥 누른다", () => {
+  const H = (label) => ({ role: '제목', label }), W = { role: '창', label: '위에 뜬 창' }, T = (label) => ({ role: '글', label }), B = (label) => ({ role: '버튼', label, tap: true }), L = (label) => ({ role: '링크', label, tap: true });
+  const at = (want, i, ...l) => assert.equal(checkTap(l[i], '', before(l, l[i])), want, l.map((x) => x.label).join(' / '));
+  at('confirm', 2, H('나의 예약'), T('12월 26일 오전 10시 내과'), B('취소')); at('confirm', 2, H('나의 강좌'), T('한글 교실 2반'), B('취소'), T('요가 교실 1반'), B('취소')); at('confirm', 3, L('한글 교실 2반'), B('취소'), L('요가 교실 1반'), B('취소')); at('confirm', 3, H('주문 내역'), T('두부 5,960원'), B('결제하기'), B('취소'));
+  at('ok', 2, W, T('예약을 취소하시겠습니까?'), B('취소'), B('확인')); at('ok', 2, T('배송 메모를 적어 주세요'), { role: '입력칸', label: '배송 메모', tap: true }, B('취소'), B('저장')); at('ok', 3, H('주문 내역'), B('전체'), B('배송 중'), B('취소'));
+});
+test('칸에서 엔터를 치면 눌리는 버튼까지 보고 정한다', () => {
+  const f = (label, more) => ({ role: '입력칸', label, type: 'text', ...more }), pay = [{ role: '버튼', label: '5,960원 결제하기', tap: true }];
+  assert.equal(checkSubmit(f('쿠폰 번호', { enter: '5,960원 결제하기' })), 'handoff'); assert.equal(checkSubmit(f('쿠폰 번호', { by: '적용' }), '', pay), 'handoff'); assert.equal(checkSubmit(f('이름', { enter: '민원 제출' })), 'confirm'); assert.equal(checkSubmit(f('이름')), 'confirm');
+  for (const e of [f('검색어'), f('예약 번호', { enter: '조회' }), f('접수 번호', { enter: '조회하기' }), f('찾으시는 상품을 입력해 주세요'), f('어떤 상품이 필요하세요?', { by: '검색' })]) { assert.equal(checkSubmit(e), 'ok', e.label); assert.equal(checkSubmit(e, '', pay), 'ok', e.label); }
+});
+test('화면의 글은 소리 내어 들을 만큼만, 토씨를 맞춰 옮긴다', () => {
+  assert.equal(quoted('5,960원'), "'5,960원'이라고"); assert.equal(quoted('예약하시겠습니까?'), "'예약하시겠습니까?'라고"); assert.equal(quoted('12월 28일 (월)'), "'12월 28일 (월)'이라고"); const t = gist(`${'아주 긴 안내입니다 '.repeat(20)}예약을 취소하시겠습니까? ${'그 밖의 안내 '.repeat(20)}`); assert.ok(t.length <= 125 && t.startsWith('') && /예약을 취소하시겠습니까\?/.test(t), t); assert.equal(gist('짧은 글'), '짧은 글');
 });
 test('같은 이름의 버튼은 그 앞에 적힌 글로 가른다', () => {
   const row = (n, ...c) => c.map((t, i) => (t[0] === '*' ? btn(n * 10 + i, t.slice(1)) : txt(n * 10 + i, t)));

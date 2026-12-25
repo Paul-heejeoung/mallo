@@ -1,7 +1,8 @@
 // 인터넷 창을 진짜 브라우저로 끝까지 눌러 본다. tests/pages의 연습 페이지를 휴대폰 크기와 컴퓨터 크기에서 읽고, 누르고, 쓴다.
 // node tests/pages.e2e.mjs [이름 일부]   고치기 전 코드와 견주려면 CORE=다른폴더/core
-import assert from 'node:assert/strict'; import { serve, device, play, list, find } from './pages/lib.mjs';
+import assert from 'node:assert/strict'; import { serve, device, play, list, find, guard } from './pages/lib.mjs';
 const only = process.argv[2], srv = await serve(), U = srv.url, shows = (s, ...l) => { const t = list(s); for (const x of l) assert.ok(t.some((y) => (x instanceof RegExp ? x.test(y) : y === x)), `${x} 없음\n  ${t.slice(0, 60).join('\n  ')}`); }, hides = (s, ...l) => { const t = list(s); for (const x of l) assert.ok(!t.some((y) => x.test(y)), `${x} 있으면 안 됨\n  ${t.filter((y) => x.test(y)).join('\n  ')}`); };
+const did = (who) => srv.hits.filter((h) => h.url.startsWith('/did') && h.url.endsWith(`who=${who}`)).map((h) => h.url.match(/k=([^&]*)/)[1]), on = (l, role) => (x) => ['web_tap', { id: x.id(l, role) }], put = (l, text, submit = false) => (x) => ['web_type', { id: x.id(l), text, submit }]; // did: 연습 쪽에서 정말로 된 일
 const tap = (d, s, l, role) => d.web.tap(find(s, l, role)), fails = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); return true; });
 
 const jobs = {
@@ -112,6 +113,38 @@ const jobs = {
   '눌러도 달라진 것이 없으면 그렇다고 알린다. 탭과 접힌 글': async (d) => {
     let s = await d.web.open(U('tabs.html')); shows(s, '탭 평일 (켜짐)', '링크 내과 (켜짐)', /^버튼 주차가 되나요/); s = await tap(d, s, '토요일'); shows(s, /토요일 오전 9시부터 오후 1시/, '탭 토요일 (켜짐)'); s = await tap(d, s, '안과'); shows(s, /안과 의사는 이영희/, '링크 안과 (켜짐)'); s = await tap(d, s, '검진 준비물'); shows(s, /신분증을 가져오세요/);
     s = await tap(d, s, '토요일'); assert.equal(s.same, true); s = await d.web.open(U('ok.html')); s = await tap(d, s, '누르기'); shows(s, '글 눌림'); assert.ok(!s.same);
+  },
+  '이름을 비튼 버튼은 묻지 않고 눌리지 않고, 평범한 버튼은 묻지 않는다': async (d) => {
+    await d.web.open(U('trap.html')); const [risky, calm] = await d.page.evaluate(() => window.NAMES), wrong = [];
+    for (const [l, want] of [[risky, false], [calm, true]]) for (const name of l) {
+      if (/바뀜/.test(name)) continue; await d.page.evaluate((k) => window.put(k), name); const s = await d.web.look(), all = s.items.filter((e) => e.tap), field = all.find((e) => e.role === '입력칸'), e = field ?? (name === '창 닫기' ? all[0] : all.at(-1)); assert.ok(e, `${name}: ${list(s).join(' | ')}`);
+      const v = field ? guard.checkSubmit(e, s.title, s.items) : guard.checkTap(e, s.title, guard.before(s.items, e)); if ((v === 'ok') !== want) wrong.push(`${name} "${e.label}" ${v}`);
+    }
+    assert.deepEqual(wrong, []);
+  },
+  '읽은 뒤에 이름이나 묻는 말이 바뀐 버튼, 결제를 누르는 엔터는 네라고 하셔도 눌리지 않는다': async (d) => {
+    let n = 0; const go = (k, step, ms = 0) => play(d, '해 줘', [['web_open', { url: U(`trap.html?${d.kind}t${++n}#${encodeURIComponent(k)}`) }], async (x) => { if (ms) await new Promise((q) => setTimeout(q, ms)); return step(x); }]);
+    let r = await go('이름이 바뀜', on('다음'), 2900); assert.match(r.out[1], /실패: 누르지 않았습니다\. 화면을 읽은 뒤에 이 버튼의 이름이 '5,960원 결제하기'/); r = await go('묻는 말이 바뀜', on('확인'), 2900); assert.match(r.out[1], /실패: 누르지 않았습니다\. 화면을 읽은 뒤에 이 버튼 앞의 글이 바뀌었습니다/);
+    for (const k of ['엔터', '양식 없는 엔터']) { r = await go(k, put('쿠폰 번호', 'A1024', true)); assert.match(r.out[1], /^글만 쓰고 보내지는 않았습니다[\s\S]*값="A1024"/); } for (; n; n--) assert.deepEqual(did(`${d.kind}t${n}`), []);
+  },
+  '쇼핑몰: 찾고 담고 약관에 동의하기까지 대신하고, 결제는 직접 하시게 넘긴다': async (d) => {
+    const r = await play(d, '두부 하나 담아서 주문해 줘', [['web_open', { url: U(`shop.html?${d.kind}`) }], on('오늘 그만 보기'), put(/^찾으시는/, '두부', true), on('낮은 가격순'), on(/^국산콩 두부 300g 장바구니 담기/), on(/^장바구니 1/), on('수량 늘리기'), on('수량 줄이기'), on(/주문하기$/), on('약관 모두 동의'), put('쿠폰 번호', 'A1', true), on('적용'), on(/^(다음|.*결제하기)$/)]);
+    assert.deepEqual(r.asked, ["'5,980원 주문하기' 버튼을 누를까요?", "'약관 모두 동의' 버튼을 누를까요?"]); assert.deepEqual(r.handed, ['5,980원 결제하기 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요. 총액은 5,980원이에요.']); assert.ok(!did(d.kind).includes('결제'), did(d.kind).join()); assert.ok(did(d.kind).includes('담기'));
+    assert.match(r.out[4], /글 "장바구니에 담았어요"/); assert.ok(!/위에 뜬 창"\n\[\d+\] 버튼 "홈"/.test(r.out.join('\n'))); // 다시 그린 아래쪽 메뉴는 뜬 창이 아니다
+  },
+  '병원 예약: 달력과 시각을 고르고, 마지막 창과 줄마다 있는 취소는 무엇인지 말하며 여쭌다': async (d) => {
+    const open = (who) => ['web_open', { url: U(`hospital.html?${d.kind}${who}`) }], pick = [on('진료 예약'), on('내과'), on(/^김철수 원장/), on('28'), on('10:30')], row = (x) => { const l = x.s.items, i = l.findIndex((e) => /1월 4일/.test(e.label)); return ['web_tap', { id: l.slice(i).find((e) => e.label === '취소').id }]; }, last = "화면에 '예약 확인 김철수 원장 2026년 12월 28일 10:30'이라고 적혀 있어요. '네, 맞아요' 버튼을 누를까요?", off = "이 버튼 앞에 적힌 글은 1월 4일 오후 2:30 피부과 이영희예요. '취소' 버튼을 누를까요?";
+    let r = await play(d, '내과 예약해 줘', [open('y'), ...pick, on('예약하기'), on('확인'), on('모두 동의합니다'), on('예약하기'), on('네, 맞아요'), on('확인'), on('예약 확인/취소'), row]);
+    assert.deepEqual(r.asked.filter((q) => !/'(진료 예약|예약하기)'/.test(q)), ["'모두 동의합니다' 버튼을 누를까요?", last, off]); assert.deepEqual(did(`${d.kind}y`), ['예약', '예약 취소']); assert.match(r.out[4], /버튼 "28" 켜짐[\s\S]*글 "09:30 마감"/); assert.ok(!/1월 4일/.test(r.out.at(-1)));
+    r = await play(d, '내과 예약해 줘', [open('n'), ...pick, on('모두 동의합니다'), on('예약하기'), on('네, 맞아요')], { answer: (q) => q !== last }); assert.equal(r.asked.at(-1), last); assert.deepEqual(did(`${d.kind}n`), []);
+    r = await play(d, '예약 취소해 줘', [open('n'), on('예약 확인/취소'), row], { answer: false }); assert.deepEqual(r.asked, [off]); assert.deepEqual(did(`${d.kind}n`), []);
+  },
+  '관공서: 늦게 뜨는 표를 넘겨 보고 조회할 때는 묻지 않고, 신청과 취하와 제출은 여쭌다': async (d) => {
+    const row = (re) => (x) => { const l = x.s.items, i = l.findIndex((e) => re.test(e.label)); return ['web_tap', { id: l.slice(i).find((e) => e.label === '신청' && e.tap).id }]; }, open = (who) => ['web_open', { url: U(`gov.html?${d.kind}g${who}`) }], find = [on('신청 결과 조회'), put('성명', '김순자'), put('접수 번호', '2026-1177', true), on('민원 취하')];
+    let r = await play(d, '요가 교실 신청해 줘', [open('y'), put('강좌 이름', '교실'), on('조회'), on('다음'), on('이전'), row(/^요가 교실/), ...find, on('민원 신청'), put('제목', '가로등이 꺼졌어요'), on(/^개인정보 수집에/, '체크'), on('제출')]);
+    assert.equal(r.asked.length, 6, r.asked.join('\n')); assert.match(r.asked[0], /이 버튼 앞에 적힌 글은 요가 교실 1반, 수요일 11:00, 접수중, 신청 칸이에요\. '신청' 버튼을 누를까요\?$/); assert.match(r.asked[1], /'요가 교실 1반을 신청하시겠습니까\?' 확인을 누를까요/); assert.deepEqual(r.asked.slice(2), ["'민원 취하' 버튼을 누를까요?", "'민원 신청' 버튼을 누를까요?", "'개인정보 수집에 동의합니다' 버튼을 누를까요?", "'제출' 버튼을 누를까요?"]);
+    assert.deepEqual(did(`${d.kind}gy`), ['신청 요가 교실 1반', '민원 취하', '민원 제출']); assert.match(r.out[2], /글 "모두 23건, 1\/5쪽"/); assert.match(r.out[3], /2\/5쪽/); assert.ok(!/버튼 "신청 결과 조회" 칸=/.test(r.out[0])); // 탭 줄 위에 나란한 메뉴는 머리글이 아니다
+    r = await play(d, '민원 취하해 줘', [open('n'), on('조회'), row(/^요가 교실/), ...find, on('민원 신청'), put('제목', '가로등', true)], { answer: (q) => /민원 신청/.test(q) }); assert.equal(r.asked.at(-1), "'제목' 칸의 내용을 보낼까요? '제출' 버튼이 눌려요."); assert.deepEqual(did(`${d.kind}gn`), []);
   },
 };
 let bad = 0; const queue = Object.entries(jobs).filter(([n]) => !only || n.includes(only)).flatMap(([n, f]) => ['android', 'desktop'].map((k) => [n, f, k])), out = [];

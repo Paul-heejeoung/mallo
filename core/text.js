@@ -35,6 +35,8 @@ export function josa(word, pair) {
   if (a === '으로') return word + (batchim && !rieul ? a : b);
   return word + (batchim ? a : b);
 }
+/** 화면에 적힌 글을 옮길 때: '5,960원'이라고, '예약할까요?'라고 */
+export const quoted = (t) => `'${t}'${josa(t.replace(/[^가-힣\da-z]+$/i, ''), '이라고/라고').match(/이?라고$/)[0]}`;
 /** 길면 문장 단위로 나눈다 */
 export function chunks(text, max = 180) {
   const out = [];

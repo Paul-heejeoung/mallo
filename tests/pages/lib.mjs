@@ -2,7 +2,7 @@
 // CORE=다른 폴더/core 로 고치기 전 코드와 견줄 수 있다.
 import { chromium } from 'playwright'; import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 const HERE = import.meta.dirname, CORE = process.env.CORE ? path.resolve(process.env.CORE) : path.join(HERE, '../../core');
-export const { makeWeb } = await import(`${CORE}/web-page.js`); export const { Agent } = await import(`${CORE}/agent.js`);
+export const { makeWeb } = await import(`${CORE}/web-page.js`); export const { Agent } = await import(`${CORE}/agent.js`); export const guard = await import(`${CORE}/guard.js`);
 
 /** 연습 서버 둘. 두 번째는 다른 회사의 화면 흉내다(출처가 다르다). hits에 들어온 요청이 남는다 */
 export async function serve(routes = {}, dir = process.env.PAGES ?? HERE) {

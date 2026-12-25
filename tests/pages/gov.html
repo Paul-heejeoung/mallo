@@ -1,0 +1,29 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>한들시청 민원 창구</title>
+<style>body{margin:0;font-family:sans-serif}.gnb li{display:inline-block;margin:4px}.tab{cursor:pointer;display:inline-block;padding:8px 12px;border:1px solid #888}.tab.on{background:#036;color:#fff}table{border-collapse:collapse}td,th{border:1px solid #999;padding:6px}.pg a{padding:6px}</style>
+<div id=gnb><ul class=gnb><li><a href="gov.html?menu=1">민원 안내</a></li><li><a href="gov.html?menu=2">서식 다운로드</a></li><li><a href="javascript:;" onclick="pick(0)">강좌 신청</a></li></ul></div>
+<h1>민원 창구</h1><div id=tabs><span class="tab on">강좌 찾기</span><span class=tab>신청 결과 조회</span><span class=tab>민원 신청</span></div>
+<div id=body></div>
+<script>
+// 관공서 조회: 늦게 뜨는 표, 쪽 번호, 확인창, 엔터로 보내지는 양식, 생각하는 사이에 저절로 뜨는 창
+const who = location.search.slice(1), did = (k) => fetch(`/did?k=${encodeURIComponent(k)}&who=${who}`), B = document.getElementById('body'), later = (f, ms = 1500) => setTimeout(f, ms);
+const ROWS = Array.from({ length: 23 }, (_, i) => [`${['수채화', '스마트폰', '요가', '한글 서예', '우쿨렐레'][i % 5]} 교실 ${Math.floor(i / 5) + 1}반`, `${'월화수목금'[i % 5]}요일 ${9 + (i % 4)}:00`, i % 4 === 3 ? '접수마감' : '접수중']);
+let at = 1, q = '';
+const show = () => {
+  const l = ROWS.filter((r) => r[0].includes(q)), p = l.slice((at - 1) * 5, at * 5), n = Math.ceil(l.length / 5), box = document.getElementById('list'); box.innerHTML = '<p>조회 중입니다. 잠시만 기다려 주십시오.</p>';
+  later(() => { box.innerHTML = `<p>모두 ${l.length}건, ${at}/${n}쪽</p><table><thead><tr><th>강좌</th><th>요일과 시각</th><th>상태</th><th>신청</th></tr></thead><tbody>${p.map((r) => `<tr><td><a href="#none" onclick="see('${r[0]}');return false">${r[0]}</a></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[2] === '접수중' ? `<input type=button value="신청" onclick="join('${r[0]}')">` : '-'}</td></tr>`).join('')}</tbody></table><p class=pg><a href="#none" onclick="go(at-1);return false">이전</a>${Array.from({ length: n }, (_, i) => `<a href="#none" onclick="go(${i + 1});return false">${i + 1 === at ? `<strong>${i + 1}</strong>` : i + 1}</a>`).join('')}<a href="#none" onclick="go(at+1);return false">다음</a></p>`; });
+};
+window.go = (n) => { at = Math.max(1, n); show(); }; window.see = (t) => { document.getElementById('more').innerHTML = `<h2>${t}</h2><p>수강료 무료, 정원 20명, 장소 평생학습관 2층</p>`; };
+window.join = (t) => { if (confirm(`${t}을 신청하시겠습니까?`)) later(() => { did(`신청 ${t}`); alert('신청되었습니다.'); }, 300); };
+window.pick = (i) => {
+  [...document.querySelectorAll('.tab')].forEach((x, k) => x.classList.toggle('on', k === i));
+  if (i === 0) B.innerHTML = `<fieldset><legend>검색 조건</legend><label>강좌 이름 <input id=w></label> <select id=day title="요일"><option>모든 요일</option><option>월요일</option></select> <button type=button id=find>조회</button> <button type=button id=clear>초기화</button></fieldset><div id=list></div><div id=more></div>`;
+  if (i === 1) B.innerHTML = `<form id=f1><p><label for=nm>성명</label><input id=nm name=nm></p><p><label for=rc>접수 번호</label><input id=rc name=rc></p><button>조회하기</button></form><div id=out></div>`;
+  if (i === 2) B.innerHTML = `<form id=f2><h2>민원 신청서</h2><p><label for=ti>제목</label><input id=ti name=ti></p><p><label for=tx>내용</label><textarea id=tx name=tx></textarea></p><p><input type=checkbox id=ag><label for=ag>개인정보 수집에 동의합니다</label></p><button type=button>임시 저장</button> <button type=submit>제출</button></form><div id=out></div>`;
+  const on = (id, n, f) => document.getElementById(id)?.addEventListener(n, f);
+  on('find', 'click', () => { q = document.getElementById('w').value.trim(); at = 1; show(); }); on('clear', 'click', () => { document.getElementById('w').value = ''; });
+  on('f1', 'submit', (e) => { e.preventDefault(); const o = document.getElementById('out'); o.innerHTML = '<div aria-busy=true></div>'; later(() => { o.innerHTML = '<dl><dt>접수 번호</dt><dd>2026-1177</dd><dt>처리 상태</dt><dd>담당자 확인 중</dd></dl><button type=button onclick="did(\'민원 취하\');this.closest(\'div\').innerHTML=\'<p>취하되었습니다</p>\'">민원 취하</button>'; }); });
+  on('f2', 'submit', (e) => { e.preventDefault(); if (!document.getElementById('ag').checked) return alert('개인정보 수집에 동의해 주세요.'); did('민원 제출'); document.getElementById('out').innerHTML = '<p>민원이 접수되었습니다. 접수 번호 2026-1201</p>'; });
+};
+document.getElementById('tabs').addEventListener('click', (e) => { const i = [...document.querySelectorAll('.tab')].indexOf(e.target); if (i >= 0) pick(i); }); pick(0);
+if (/idle/.test(location.hash)) setTimeout(() => { if (confirm('로그인 시간이 1분 남았습니다. 연장하시겠습니까?')) did('연장'); }, 1500);
+</script></html>

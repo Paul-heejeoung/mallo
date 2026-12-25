@@ -1,11 +1,12 @@
 // 웹 화면을 글로 읽고 누르는 부분. 페이지 안에서 돈다. 두 기기가 같이 쓴다.
+import { checkTap } from './guard.js';
 const page = function () {
   const M = (window.__mallo ??= (performance.setResourceTimingBufferSize?.(4000), { els: [], items: [], turn: new WeakMap() }));
   const ROLE = { a: '링크', button: '버튼', select: '선택 상자', textarea: '입력칸', summary: '버튼' };
   const AR = { button: '버튼', link: '링크', tab: '탭', checkbox: '체크', radio: '라디오', option: '선택지', menuitem: '메뉴', treeitem: '메뉴', menuitemcheckbox: '체크', menuitemradio: '라디오', switch: '스위치', combobox: '입력칸', searchbox: '입력칸', textbox: '입력칸' };
   const PRESS = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=checkbox],[role=radio],[role=switch],[onclick]', FIELD = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=image]),select,textarea';
   const css = (e, p) => getComputedStyle(e, p), box = (e) => e.getBoundingClientRect(), up = (e) => e.parentElement ?? e.getRootNode?.()?.host ?? null, big = (e) => { const r = box(e); return r.width > 1 && r.height > 1; };
-  const clean = (s) => (s ?? '').replace(/[\uE000-\uF8FF\u200B\uFEFF\uFFFC]/g, ' ').replace(/\s+/g, ' ').trim(); // 그림 글꼴의 글자는 이름이 아니다
+  const clean = (s) => (s ?? '').replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '').replace(/[\uE000-\uF8FF\uFFFC]/g, ' ').replace(/\s+/g, ' ').trim().normalize('NFC'); // 그림 글꼴의 글자는 이름이 아니다. 보이지 않는 글자는 자리도 남기지 않는다
   // 내려가야 나타나는 글: 아직 투명하지만 쪽의 흐름 속, 화면 아래에 있다. 떠 있는 메뉴나 겹쳐 둔 창은 아니다
   const soon = (e) => { if (!e.checkVisibility({ checkVisibilityCSS: true })) return false; let x = e; while (x && css(x).opacity !== '0') x = up(x); if (!x || !/static|relative/.test(css(x).position)) return false; const r = box(x); return r.height > 20 && r.top > innerHeight * 0.8; };
   const vis = (e) => { if (e.closest('[aria-hidden="true"]') && !e.closest('dialog')) return false; if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && !soon(e)) return false; return big(e) || [...(e.shadowRoot ?? e).children].some(big); };
@@ -16,7 +17,7 @@ const page = function () {
   const ON = /(^|[\s_-])(on|active|selected|checked|current)(?=$|[\s_-])/i, cls = (e) => e?.getAttribute?.('class') ?? '';
   const flat = (e) => { const k = [...e.children].filter((c) => clean(c.textContent)), d = k.map((c) => css(c).display); if (d.some((x) => !/^(inline|contents|none)/.test(x))) return k.length === 1 && flat(k[0]); const b = k.filter((c, i) => /^inline-/.test(d[i])).map((c) => c.tagName + cls(c)); return new Set(b).size === b.length; }; // 글이 한 덩어리인가. 같은 모양의 칸이 나란하면 하나하나가 버튼이다
   const kin = (e) => [e.previousElementSibling, e.nextElementSibling].some((x) => x?.tagName === e.tagName && hand(x)); // 같은 모양이 나란한 카드인가
-  const plain = (e) => { if (all || e.shadowRoot || /^(LABEL|BODY|HTML|TR|OPTION)$/.test(e.tagName) || !hand(e) || (up(e) && hand(up(e))) || e.closest('label')) return false; const n = (clean(e.innerText) || clean(e.alt || e.title || e.querySelector('img[alt]')?.alt)).length; return n > 0 && n <= 160 && (flat(e) || n <= 80 && kin(e)); };
+  const plain = (e) => { if (all || e.shadowRoot || /^(LABEL|BODY|HTML|TR|OPTION)$/.test(e.tagName) || !hand(e) || (up(e) && hand(up(e))) || e.closest('label')) return false; const n = (clean(e.innerText) || clean(e.getAttribute('aria-label') || e.alt || e.title || [...e.querySelectorAll('img[alt],svg title')].map((i) => i.alt ?? i.textContent).join(' '))).length; return n > 0 && n <= 160 && (flat(e) || n <= 80 && kin(e)); };
   // 고른 칸은 이름표가 아니라 모양 이름(class)에만 적힌 때가 많다. 형제 가운데 그것만 그럴 때와, 누른 뒤 달라졌을 때만 믿는다
   const lit = (e) => [e, e.parentElement, ...e.querySelectorAll('*')].slice(0, 12).filter((x) => x && ON.test(cls(x))).length;
   const picked = (e) => [e, e.parentElement].some((x) => { if (!x || !ON.test(cls(x))) return false; const l = [...(x.parentElement?.children ?? [])].filter((y) => y.tagName === x.tagName); return l.length > (x.tagName === 'LI' ? 1 : 2) && l.some((y) => !ON.test(cls(y))); });
@@ -33,6 +34,9 @@ const page = function () {
     const c = t === 'label' ? e.control : null; if (c && /^(checkbox|radio)$/.test(c.type) && !vis(c)) return c.type === 'radio' ? '라디오' : '체크'; // 진짜 칸을 숨기고 이름표를 꾸며 놓은 것
     return plain(e) ? '버튼' : null;
   };
+  const sender = (e) => (e.form ?? e.closest('form'))?.querySelector('button:not([type]),[type=submit],[type=image]') ?? null; // 사람이 엔터를 치면 그 양식의 첫 보내기 버튼이 눌린다
+  /** 양식 없이 만든 칸(리액트로 만든 검색칸)의 엔터는 바로 옆 버튼과 같은 일을 할 때가 많다. 칸이 든 가장 가까운 상자에서, 칸 뒤에 오는 첫 버튼 */
+  const mate = (e) => { for (let p = e.parentElement, i = 0; p && p !== document.body && i < 4; p = p.parentElement, i++) { const l = [...p.querySelectorAll('*')].slice(0, 60).filter((x) => !x.contains(e) && !x.matches(FIELD) && /^(버튼|링크)$/.test(roleOf(x)) && vis(x) && !/^$|지우기|삭제|초기화|닫기|음성|보기/.test(nameOf(x))); if (l.length) return l.find((x) => e.compareDocumentPosition(x) & 4) ?? l[0]; } return null; };
   /** 이름표가 없는 칸은 표의 머리글이나 바로 옆의 글이 이름이다 */
   const beside = (e) => {
     const d = e.closest('td,th'), tr = d?.parentElement;
@@ -51,13 +55,18 @@ const page = function () {
     const t = clean(e.innerText) || (e.querySelector('style,script') ? '' : clean(e.textContent)) || clean([...e.querySelectorAll('slot')].flatMap((s) => s.assignedNodes({ flatten: true })).map((n) => n.textContent).join(' ')); if (t) return t.length > 300 ? `${t.slice(0, 300)}…` : t;
     return clean(e.alt || e.title || [...e.querySelectorAll('img[alt],[aria-label],svg title')].map((i) => i.alt || i.getAttribute('aria-label') || i.textContent).join(' ')).slice(0, 120);
   };
+  /** 이름표와 다르게 눈에 보이는 글, 그림 이름, 풍선 도움말. 이름표는 '다음'인데 글은 '결제하기'인 버튼이 있다. 그림 글꼴의 낱말(delete)은 뺀다 */
+  const others = (e, l) => { const eq = (t) => t.replace(/\s/g, ''), t = clean(e.innerText), pic = /^[a-z_]+$/.test(t) && l && e.querySelector('[class*=icon i],[class*=material i],[class*=symbol i]'); return [...new Set([pic ? '' : t, e.tagName === 'INPUT' && /^(button|submit|reset)$/.test(e.type) ? clean(e.value) : '', clean(e.alt), clean(e.title), clean(e.getAttribute('aria-label')), ...[...e.querySelectorAll('img[alt]')].map((i) => clean(i.alt))])].filter((x) => x && x.length <= 80 && !eq(l).includes(eq(x))); };
+  const bare = (t) => t.replace(/[\d\s,.:]/g, ''); // 남은 시간이나 개수는 바뀌어도 같은 버튼이다
+  /** '확인'이나 '네'가 든 가장 가까운 상자의 글. 창 하나를 돌려 쓰는 쪽에서는 버튼은 그대로인데 묻는 말만 바뀐다 */
+  const ring = (e) => { if (!/^(확인|네|넵|예|응|맞|다음|계속|완료|진행|시작|취소|ok|yes|next|continue|confirm)/i.test(nameOf(e))) return null; for (let p = up(e), i = 0; p && p !== document.body && i < 6; p = up(p), i++) { const t = bare(clean(p.innerText)); if (t.length > bare(nameOf(e)).length + 6) return t.slice(0, 300); } return null; };
   const dial = (a) => decodeURIComponent(a.href.replace(/^\w+:(\/\/)?/, '')).replace(/[^\d*#]/g, '').replace(/^82/, '0').replace(/^(02|0\d\d|050\d)(\d{3,4})(\d{4})$|^(1\d{3})(\d{4})$/, (x, a, b, c, d, f) => (a ? `${a}-${b}-${c}` : `${d}-${f}`));
 
   // ── 표: 한 줄이 한 항목. 합친 칸은 값을 되풀이하고 빈칸도 적어야 어느 요일, 어느 좌석의 값인지 어긋나지 않는다 ──
   const cell = (d) => {
     const t = clean(d.innerText); if (t) return t; const i = [...d.querySelectorAll('img,svg,[aria-label]')], a = clean(i.map((x) => x.alt || x.getAttribute('aria-label') || x.querySelector('title')?.textContent || '').join(' ')); if (a) return a;
     if (i.length || [d, ...d.querySelectorAll('*')].some((x) => css(x).backgroundImage !== 'none' || !/^(none|normal|"\s*")$/.test(css(x, '::before').content))) return '그림'; // 뜻이 있는 표시인데 읽을 수 없다. 빈칸이라고 하면 틀린 말이 된다
-    const p = d.querySelector(PRESS); return p ? roleOf(p) ?? '' : '빈칸';
+    const p = d.querySelector(PRESS); return p ? nameOf(p) || (roleOf(p) ?? '') : '빈칸';
   };
   const TABLE = 'table,[role=table],[role=grid],[role=treegrid]', ROW = 'tr,[role=row]', CELL = '[role=cell],[role=gridcell],[role=columnheader],[role=rowheader]';
   /** 표 태그 없이 역할만 적은 표(검색 맨 위의 AI 답, 달력) */
@@ -82,7 +91,7 @@ const page = function () {
   };
 
   M.look = (from) => {
-    const top = from === 'here' ? 0 : -1e9, items = [], tables = new Map(), seen = new Set(), empty = new Set(); M.els = []; M.last = null; let id = 0, chars = 0, more = false, text = null, mute = 0, glue = 0, col = '';
+    const top = from === 'here' ? 0 : -1e9, items = [], tables = new Map(), seen = new Set(), empty = new Set(); M.els = []; M.names = []; M.near = []; M.last = null; let id = 0, chars = 0, more = false, text = null, mute = 0, glue = 0, col = '';
     const push = (it, e) => { items.push({ id: ++id, ...it, ...(col ? { col } : {}) }); M.els[id] = e; chars += it.label.length + 8 + (col ? col.length + 6 : 0); };
     // 체크박스 옆의 이름표처럼 방금 낸 칸의 이름과 같은 글만 버린다. 표나 목록의 같은 값은 버리면 자리가 밀린다
     const flush = () => { if (!text) return; const s = clean(text.s), was = items.at(-1); if (s && !(was?.tap && was.label === s && /체크|라디오|스위치|입력칸|선택 상자/.test(was.role))) for (let r = s; r;) { const k = r.length > 500 ? r.lastIndexOf(' ', 500) : -1, m = k > 300 ? k : 500; push({ role: text.h ? '제목' : '글', label: r.slice(0, m) }, text.e); r = r.slice(m).trim(); } text = null; }; // 긴 문단은 끊어 버리지 않고 나눠 낸다
@@ -97,12 +106,14 @@ const page = function () {
     };
     // 표 태그 없이 나란히 세운 칸(요일별 편성표, 진료 시간표): 칸 위에 적힌 머리글을 붙여 읽는다. 그냥 이어 읽으면 어제 것을 오늘 것이라고 하게 된다
     const names = new Map(), lanes = new Map(), DAY = /(^|\()[월화수목금토일](요일)?(\)|$)|\d{1,2}\s?[./월]\s?\d{1,2}/, SIDE = /^(시간|시각|구분|교시|요일|날짜|과목|진료\S{0,3})$/;
+    const link = (e) => !!e.closest(PRESS) || !all && hand(e) || !!e.querySelector(PRESS) && clean(e.querySelector(PRESS).innerText) === clean(e.innerText);
     const heads = (n, r) => {
       let top = box(n).top; for (let a = up(n); a; a = up(a)) if (/auto|scroll|hidden/.test(css(a).overflowY)) top = Math.max(top, box(a).top); // 안쪽에서 넘기는 상자면 머리글은 그 상자 위에 있다
       for (let a = n.parentElement, i = 0; a && a !== document.documentElement && i < 7; a = a.parentElement, i++) {
-        const l = [...a.querySelectorAll('a,button,li,dt,div,span,strong,em,b,p,th,td')].filter((e) => { if (e.textContent.length > 60 || !(n.compareDocumentPosition(e) & 2) || e.contains(n)) return false; const b = box(e); return b.width > 1 && b.bottom <= top + 8 && b.bottom > top - 160; }).map((e) => ({ b: box(e), t: clean(e.innerText) })).filter((x) => x.t && x.t.length <= 20);
+        const l = [...a.querySelectorAll('a,button,li,dt,div,span,strong,em,b,p,th,td')].filter((e) => { if (e.textContent.length > 60 || !(n.compareDocumentPosition(e) & 2) || e.contains(n)) return false; const b = box(e); return b.width > 1 && b.bottom <= top + 8 && b.bottom > top - 160; }).map((e) => ({ e, b: box(e), t: clean(e.innerText) })).filter((x) => x.t && x.t.length <= 20);
         const hit = r.map((c) => l.filter((x) => Math.abs(x.b.left + x.b.right - c.left - c.right) < c.width * 0.4 && x.b.width <= c.width + 8).sort((x, y) => y.b.bottom - x.b.bottom || y.b.width - x.b.width)[0]), h = hit.slice(hit[0] ? 0 : 1), y = h.map((x) => x?.b.top);
         if (h.length < 2 || !h.every(Boolean) || Math.max(...y) - Math.min(...y) > 8 || new Set(h.map((x) => x.t)).size < h.length) continue;
+        if (!h.some((x) => DAY.test(x.t)) && [...n.children].filter(big).every(link) && h.every((x) => link(x.e))) continue; // 탭 줄 위에 메뉴가 나란한 것이다. 요일은 눌러도 머리글이다
         if (!hit[0] ? clean(n.children[0].innerText).length <= 12 : SIDE.test(hit[0].t) || h.filter((x) => DAY.test(x.t)).length >= h.length / 2) return r.map((c, j) => ({ l: c.left, r: c.right, t: j || SIDE.test(hit[0]?.t) || DAY.test(hit[0]?.t) ? hit[j]?.t ?? '' : '' })); // 맨 앞의 시각 칸 위에 우연히 놓인 버튼은 머리글이 아니다
       }
       return null;
@@ -139,7 +150,7 @@ const page = function () {
       const role = roleOf(n);
       if (role && !(role === '버튼' && !/^(BUTTON|INPUT|SUMMARY)$/.test(n.tagName) && (n.querySelector(PRESS) || clean(n.innerText).length > 160))) { // 버튼처럼 만든 큰 상자는 안의 것을 하나씩 읽는다
         if (box(n).bottom <= top) return;
-        const it = { role, label: nameOf(n), tap: true }, ctl = n.control ?? n, field = /^(입력칸|선택 상자)$/.test(role);
+        const raw = nameOf(n), it = { role, label: raw, tap: true }, ctl = n.control ?? n, field = /^(입력칸|선택 상자)$/.test(role);
         if (field && text && clean(text.s) === it.label) text = null; flush(); // 이름표를 칸 앞에서 또 읽지 않는다
         if (/^(INPUT|TEXTAREA)$/.test(n.tagName) && role === '입력칸') { it.password = n.type === 'password'; it.type = n.type; if (!it.password && n.value) it.value = n.value.slice(0, 200); if (n.readOnly) it.ro = true; } else if (n.isContentEditable && field) it.value = clean(n.innerText).slice(0, 200);
         if (n.tagName === 'SELECT') { const o = [...n.options], left = o.length - 25; it.value = clean(n.selectedOptions[0]?.textContent); it.label += ` (고를 것: ${o.slice(0, 25).map((x) => clean(x.textContent) + (x.disabled || x.parentElement.disabled ? ' 못 고름' : '')).join(', ')}${left > 0 ? `, 그 밖에 ${left}개, 끝은 ${clean(o.at(-1).textContent)}` : ''})`; }
@@ -148,8 +159,9 @@ const page = function () {
         else if (n.getAttribute('aria-selected') === 'true' || /^(true|page|step|location|date|time)$/.test(n.getAttribute('aria-current') ?? '')) it.checked = true; else if (turn != null) it.checked = lit(n) >= turn; else if (!field && picked(n)) it.checked = true;
         const ex = n.getAttribute('aria-expanded'); if (ex) it.open = ex === 'true'; else if (n.tagName === 'SUMMARY') it.open = !!n.parentElement?.open;
         if (off(n)) it.disabled = true;
+        if (field) { const b = sender(n), m = b || n.tagName === 'SELECT' ? null : mate(n); if (b) it.enter = nameOf(b); else if (m) it.by = nameOf(m); } else { const o = others(n, it.label); if (o.length) it.also = o; }
         if (n.tagName === 'A') { if (/^tel:/i.test(n.protocol)) { const no = dial(n); if (no && !it.label.replace(/\D/g, '').includes(no.replace(/\D/g, ''))) it.label = `${it.label} ${no}`.trim(); } else if (/^https?:$/.test(n.protocol) && !n.hasAttribute('onclick') && n.href.split('#')[0] !== location.href.split('#')[0]) it.go = true; }
-        const t = role === '링크' ? it.label.replace(NEW, '') : it.label; if (t) it.label = t; if (t || !it.go || !named().has(n.href)) push(it, n);
+        const t = role === '링크' ? it.label.replace(NEW, '') : it.label; if (t) it.label = t; if (t || !it.go || !named().has(n.href)) { push(it, n); if (!field) { M.names[id] = bare(raw); M.near[id] = ring(n); } }
         if (/^(링크|체크|라디오)$/.test(role) && !/^INPUT$/.test(n.tagName)) { mute++; for (const x of n.querySelectorAll('a[href],button,input[type=button],input[type=submit],[role=button]')) if (x !== ctl) walk(x); mute--; } // 카드 링크 안의 담기 버튼, 동의 이름표 안의 전문 보기
         return;
       }
@@ -171,8 +183,8 @@ const page = function () {
     // 위에 뜬 창부터 읽는다. 역할 표시가 없으면 화면 가운데에 떠 있는 고정 상자나, 어두운 막 위의 상자를 찾는다
     const at = (y) => { for (let e = document.elementFromPoint(innerWidth / 2, innerHeight * y); e && e !== document.body && e !== document.documentElement; e = up(e)) { const c = css(e); if (c.position === 'fixed' || c.position === 'absolute' && +c.zIndex > 99) return e; } return null; };
     const over = () => { const e = at(0.5), some = (x) => x && clean(x.innerText) && clean(x.innerText).length < clean(document.body.innerText).length * 0.8; return !e ? null : clean(e.innerText) ? (some(e) ? e : null) : [0.35, 0.65, 0.2, 0.8, 0.1, 0.9].map(at).find(some) ?? null; };
-    const tops = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(vis), o = document.body && over(); for (const x of [o, ...(M.was?.url === location.href ? layers().filter((e) => !M.was.up.has(e)) : [])]) if (x && !tops.some((d) => d.contains(x) || x.contains(d))) tops.push(x); // 누른 뒤에 새로 뜬 상자(담았습니다, 완료되었습니다)도 먼저
-    for (const d of tops) { if (seen.has(d)) continue; const n = nameOf(d), l = items.length; push({ role: '창', label: `위에 뜬 창${clean(d.getAttribute('aria-label')) || d.hasAttribute('aria-labelledby') ? `: ${n.slice(0, 60)}` : ''}` }, d); walk(d); flush(); if (items.length === l + 1) { items.pop(); id--; } }
+    const soft = new Set(), tops = [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],[aria-modal=true]')].filter(vis), o = document.body && over(); for (const x of [o, ...(M.was?.url === location.href ? layers().filter((e) => !M.was.up.has(e) && !M.was.up.has(bare(clean(e.innerText)))) : [])]) if (x && !tops.some((d) => d.contains(x) || x.contains(d))) { if (x !== o) soft.add(x); tops.push(x); } // 누른 뒤에 새로 뜬 상자(담았습니다, 완료되었습니다)도 먼저. 다시 그린 것뿐인 아래쪽 메뉴는 새것이 아니다
+    for (const d of tops) { if (seen.has(d)) continue; const n = nameOf(d), l = items.length; push({ role: '창', label: `위에 뜬 창${clean(d.getAttribute('aria-label')) || d.hasAttribute('aria-labelledby') ? `: ${n.slice(0, 60)}` : ''}`, ...(soft.has(d) ? { soft: true } : {}) }, d); walk(d); flush(); if (items.length === l + 1) { items.pop(); id--; } }
     if (items.length) push({ role: '창', label: '여기까지 위에 뜬 창, 다음부터 뒤에 있는 화면' }, document.body);
     if (document.body) walk(document.body);
     flush(); M.items = items; if (items.at(-1)?.role === '창') items.pop();
@@ -189,7 +201,8 @@ const page = function () {
     const e = M.els[i], me = M.items.find((x) => x.id === i); if (!e?.isConnected || !me) return ''; const twins = M.items.filter((x) => x !== me && x.tap && x.label === me.label && x.role === me.role).map((x) => M.els[x.id]).filter(Boolean); if (!twins.length) return '';
     const bare = (t) => clean(t.replace(/\s+/g, ' ').replace(me.label, '')), cut = (l) => { let s = ''; for (const x of l) { if (s && s.length + x.length > 110) break; s += `${s ? ', ' : ''}${x}`; } return s.slice(0, 110); };
     const d = e.closest(`td,th,${CELL}`), tr = d?.closest(ROW), g = tr && grid(tr.closest(TABLE) ?? tr), l = g?.rows.get(tr);
-    if (l) { const c = l.find((x) => x.d === d), own = bare(d.innerText); return cut([...[...new Set(l)].filter((x) => x.d !== d && !x.d.querySelector(PRESS) && !roleOf(x.d)).map((x) => cell(x.d)).filter((s) => !/^(빈칸|그림)$/.test(s)), ...(c && g.col(c.at) ? [`${g.col(c.at)} 칸`] : []), ...(own ? [own] : [])]); }
+    if (l) { const c = l.find((x) => x.d === d), own = bare(d.innerText); const one = (x) => { const t = clean(x.innerText); return !!t && t !== me.label && M.items.filter((y) => y.tap && y.label === t).length === 1; }; // 강좌 이름이 링크인 표: 화면에 하나뿐인 이름이면 어느 줄인지 알려 준다
+      return cut([...[...new Set(l)].filter((x) => x.d !== d && (!x.d.querySelector(PRESS) && !roleOf(x.d) || one(x.d))).map((x) => cell(x.d)).filter((s) => !/^(빈칸|그림)$/.test(s)), ...(c && g.col(c.at) ? [`${g.col(c.at)} 칸`] : []), ...(own ? [own] : [])]); }
     const say = (p) => p.innerText.split('\n').map(clean).filter((x) => x && x !== me.label).map((x) => (x.endsWith(me.label) ? clean(x.slice(0, -me.label.length)) : x)); let p = e; while (p.parentElement && p !== document.body && !twins.some((t) => p.parentElement.contains(t))) p = p.parentElement;
     if (p !== e && say(p).length) return cut([...(me.col ? [`${me.col} 칸`] : []), ...say(p)]); // 이 버튼만 든 상자의 글
     while (p.parentElement && p !== document.body && !say(p).length) p = p.parentElement; const near = [e, ...twins].filter((t) => p.contains(t)).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1)); return p === document.body ? '' : cut([...say(p).slice(0, 3), `${near.indexOf(e) + 1}번째`]);
@@ -204,7 +217,7 @@ const page = function () {
   M.busy = () => (M.was ? busyMarks(body()) > M.was.n : WAIT.test(body()) || !!document.querySelector('[aria-busy=true]'));
   const state = () => `${body()}\n${[...document.querySelectorAll('input,select,textarea')].map((x) => (x.type === 'password' ? x.value.length : x.checked ? 1 : x.value)).join('|')}`, shape = (e) => (e?.parentElement ?? e)?.outerHTML.slice(0, 4000) ?? '';
   const sent = () => performance.getEntriesByType('resource').filter((x) => /^(xmlhttprequest|fetch|beacon)$/.test(x.initiatorType) && !/analytics|tagmanager|doubleclick|facebook|clarity|hotjar|amplitude|mixpanel|beusable|wcs\.|\/(log|collect|track)/i.test(x.name)).length; // 방문 기록을 보내는 것은 빼고
-  const mark = (e) => { M.hit = e; M.bad = []; M.was = { net: sent(), n: busyMarks(body()), s: state(), c: shape(e), lit: lit(e), up: new Set(layers()), url: location.href }; };
+  const mark = (e) => { M.hit = e; M.name = bare(nameOf(e)); M.bad = []; M.was = { net: sent(), n: busyMarks(body()), s: state(), c: shape(e), lit: lit(e), up: new Set(layers().flatMap((x) => [x, bare(clean(x.innerText))])), url: location.href }; };
   /** 누른 뒤: 달라진 것이 있는지, 채우지 않아 막힌 칸이 있는지, 무언가 보냈는지. 새 쪽이 떴으면 null */
   M.after = () => { const w = M.was; if (!w) return null; const same = w.s === state() && w.c === shape(M.hit); if (M.hit.isConnected && w.s === state()) { const n = lit(M.hit); if (n !== w.lit) M.turn.set(M.hit, Math.max(n, w.lit)); } return { same, bad: same ? M.bad.slice(0, 4) : [], sent: sent() > w.net }; };
 
@@ -220,11 +233,13 @@ const page = function () {
   });
   M.tap = (i) => {
     const e = M.els[i], a = e?.closest?.('a[href]'); if (!e?.isConnected) return 'gone'; if (off(e)) return 'off'; if (e.type === 'file') return 'up';
+    if (M.names[i] != null && bare(nameOf(e)) !== M.names[i]) return `new:${nameOf(e).slice(0, 60)}`; if (M.near[i] && ring(e) !== M.near[i]) return 'near'; // 읽은 뒤에 같은 자리의 이름이나 묻는 말이 바뀌었다("다음"에서 "결제하기"로)
     if (a && /^(tel|sms):$/i.test(a.protocol)) return `tel:${dial(a)}`; if (a && (a.hasAttribute('download') || /\.(pdf|hwpx?|docx?|xlsx?|pptx?|zip|apk|exe|dmg)($|\?)/i.test(a.pathname))) return 'file'; if (a && !/^(https?|javascript|about|blob):$/i.test(a.protocol)) return 'app';
     M.redo = () => press(e); return press(e);
   };
+  M.kept = () => !!M.hit?.isConnected && bare(nameOf(M.hit)) === M.name;
   const enter = (e) => {
-    const k = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, charCode: 13, bubbles: true, cancelable: true }, f = e.form ?? e.closest('form'), b = f?.querySelector('button:not([type]),[type=submit],[type=image]'); if (b && off(b)) return 'off'; // 사람이 엔터를 치면 첫 보내기 버튼이 눌린다
+    const k = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, charCode: 13, bubbles: true, cancelable: true }, f = e.form ?? e.closest('form'), b = sender(e); if (b && off(b)) return 'off';
     return watch(() => { mark(e); if (e.dispatchEvent(new KeyboardEvent('keydown', k)) && e.dispatchEvent(new KeyboardEvent('keypress', k)) && f?.isConnected) { if (b) b.click(); else f.requestSubmit(); } e.dispatchEvent(new KeyboardEvent('keyup', k)); });
   };
   // 날짜와 시각 칸은 정해진 모양으로만 받는다. 말로 쓴 것을 그 모양으로 바꾼다
@@ -261,12 +276,12 @@ const page = function () {
 const SETUP = `(${page})()`;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const WHY = {
-  gone: '누르지 못했습니다. 화면이 바뀌었을 수 있으니 다시 읽으세요.', off: '지금은 누를 수 없는 버튼입니다. 먼저 채우거나 골라야 할 것이 있는지 화면에서 보세요.',
+  gone: '누르지 못했습니다. 화면이 바뀌었을 수 있으니 다시 읽으세요.', near: '누르지 않았습니다. 화면을 읽은 뒤에 이 버튼 앞의 글이 바뀌었습니다. 화면을 다시 읽고 정하세요.', off: '지금은 누를 수 없는 버튼입니다. 먼저 채우거나 골라야 할 것이 있는지 화면에서 보세요.',
   file: '파일을 받는 링크입니다. 이 창에서는 파일을 열지 못합니다. 같은 내용이 글로 적힌 쪽을 찾고, 없으면 파일이라 못 읽는다고 말하세요.', app: '다른 앱을 여는 링크입니다. 이 창에서는 열리지 않습니다.', up: '파일을 올리는 칸은 사용자가 직접 하셔야 합니다.',
   ro: '직접 쓸 수 없는 칸입니다. 눌러서 고르세요.', full: '고를 수 없게 막힌 항목입니다. 다른 것을 고르세요.', pw: '쓰지 못했습니다. 비밀번호는 사용자가 직접 넣으셔야 합니다.', press: '쓰는 칸이 아닙니다. 누르세요.', list: '쓰지 못했습니다. 목록에서 고르는 상자면 먼저 누르세요.',
 };
 const SHAPE = { date: '2026-12-28처럼', time: '15:00처럼', month: '2026-12처럼', number: '숫자만' };
-const why = (r) => { const [k, ...x] = String(r ?? 'gone').split(':'), v = x.join(':'); return k === 'tel' ? `전화를 거는 링크입니다. 여기서는 걸지 못합니다. 번호는 ${v}입니다.` : k === 'blank' ? `칸이 받지 않는 모양이라 비어 있습니다. ${SHAPE[v] ?? '다른 모양으로'} 쓰세요.` : k === 'none' ? `그런 선택지가 없습니다. 고를 수 있는 것: ${v}` : WHY[k] ?? WHY.gone; };
+const why = (r) => { const [k, ...x] = String(r ?? 'gone').split(':'), v = x.join(':'); return k === 'new' ? `누르지 않았습니다. 화면을 읽은 뒤에 이 버튼의 이름이 '${v}'(으)로 바뀌었습니다. 화면을 다시 읽고 정하세요.` : k === 'tel' ? `전화를 거는 링크입니다. 여기서는 걸지 못합니다. 번호는 ${v}입니다.` : k === 'blank' ? `칸이 받지 않는 모양이라 비어 있습니다. ${SHAPE[v] ?? '다른 모양으로'} 쓰세요.` : k === 'none' ? `그런 선택지가 없습니다. 고를 수 있는 것: ${v}` : WHY[k] ?? WHY.gone; };
 
 /** 네이버 지도는 안쪽 창에 내용을 띄워서 읽지 못한다. 같은 내용을 글로 볼 수 있는 주소로 바꾼다 */
 export function easy(url) {
@@ -290,9 +305,10 @@ export function makeWeb(native) {
     let s = null, was = null; const t0 = Date.now();
     for (let i = 0; i < 4 && Date.now() - t0 < 12000; i++) { s = await run(`__mallo.look(${JSON.stringify(from)})`).catch(() => null); const now = s?.items.length ? JSON.stringify(s.items) : null; if (s?.items.length > 2 || from === 'here' || now && now === was) break; was = now; await wait(900); }
     if (!s) throw new Error('페이지를 열지 못했습니다.');
+    for (const e of s.items) { if (e.also) { const risk = (label) => ['ok', 'confirm', 'handoff'].indexOf(checkTap({ ...e, label }, s.title)), x = e.also.filter((t) => risk(t) > risk(e.label)).sort((a, b) => risk(b) - risk(a))[0]; if (x) e.label = e.label ? `${x} (${e.label})` : x; } delete e.also; } // 이름이 둘이면 더 위험한 쪽을 이름으로 삼는다
     return s;
   };
-  const told = async () => (await native.said?.().catch(() => null)) ?? [], deep = async () => (await native.depth?.().catch(() => 0)) ?? 0;
+  const held = [], told = async () => [...held.splice(0), ...((await native.said?.().catch(() => null)) ?? [])], deep = async () => (await native.depth?.().catch(() => 0)) ?? 0;
   const NAME = { alert: '알림창', confirm: '확인창', prompt: '입력창' };
   /** 읽고, 그사이 사이트가 띄운 창의 글을 맨 앞에 붙인다. 지도처럼 못 읽는 주소로 갔으면 읽기 쉬운 주소로 바꿔 연다 */
   const look = async (hop = true, early = [], late = []) => {
@@ -303,21 +319,21 @@ export function makeWeb(native) {
   };
   /** 누르거나 보낸 뒤: 달라진 것이 없으면 조금 더 기다려 보고, 채우지 않아 막혔으면 어느 칸인지 말한다 */
   const after = () => run('__mallo.after()').catch(() => null);
-  const landed = async (at, yes = 0) => {
+  const landed = async (at, yes = 0, old = []) => {
     const early = await told(), done = async () => ((await deep()) === at ? after() : null); await settle(); let a = await done(); if (a?.same) { await wait(1200); await loaded(); await busy(); a = await done(); } // 새 창이 열리거나 닫혔으면 다른 화면이다
     const late = await told(), asked = (l) => l.some((x) => x.type === 'confirm'); // 서버에 물어보고 나서 되묻는 쪽도 있다. 네라고 하신 창이 뜨기를 조금 더 기다린다
     if (yes && !asked(early) && !asked(late)) { for (let i = 0; i < 12 && !asked(late); i++) { await wait(400); late.push(...(await told())); } if (asked(late)) { await settle(); a = await done(); } }
-    await native.answer?.([]); const s = await look(true, early, late); if (s.said) Object.assign(s, { did: !a?.same || a.sent, sent: !a || a.sent }); if (!a?.same || s.said) return s;
+    await native.answer?.([]); const s = await look(true, early, [...old, ...late]); if (s.said) Object.assign(s, { did: !a?.same || a.sent, sent: !a || a.sent }); if (!a?.same || s.said) return s;
     if (a.bad.length) s.bad = a.bad.map(([n, m]) => `${n || '이름 없는 칸'}(${m})`).join(', '); else s.same = true; return s;
   };
   return {
     /** 다시 읽기. 늦게 뜨는 결과를 기다렸다가 읽는다. 아까와 똑같으면 바뀌기를 잠깐 더 기다려 본다 */
     async look() { await loaded(); await busy(); const was = last; let s = await look(); for (let i = 0; i < 4 && last === was; i++) { await wait(400); await busy(); s = await look(); } return s; },
     async open(url) { from = 'top'; await native.load(easy(url)); await settle(); return look(); },
-    async tap(id) { from = 'top'; const at = await deep(), r = await run(`__mallo.tap(${Number(id)})`, true); if (r !== true) throw new Error(why(r)); return landed(at); },
+    async tap(id) { from = 'top'; const at = await deep(), old = await told(), r = await run(`__mallo.tap(${Number(id)})`, true); if (r !== true) { held.push(...old); throw new Error(why(r)); } return landed(at, 0, old); }, // old: 누르기 전에, 때가 되어 저절로 뜬 창
     /** 방금 누른 것을 한 번 더 누르되, 이 글들과 똑같은 확인창에는 확인으로 답한다. 사용자가 네라고 하신 뒤에만 쓴다. id: 화면이 새로 그려져 그 버튼이 바뀌었을 때 누를 것 */
-    async again(yes, id) { from = 'top'; await native.answer?.(yes); const at = await deep(), r = await run('__mallo.hit?.isConnected ? __mallo.redo() : ' + (id > 0 ? `__mallo.tap(${Number(id)})` : '"gone"'), true); if (r !== true) { await native.answer?.([]); throw new Error(why(r)); } return landed(at, yes.length); },
-    async type(id, text, submit) { from = 'top'; const at = await deep(), r = await run(`__mallo.type(${Number(id)},${JSON.stringify(String(text ?? ''))},${!!submit})`, true); if (r !== true) throw new Error(why(r)); if (submit) return landed(at); await settle(); return look(); },
+    async again(yes, id) { from = 'top'; await native.answer?.(yes); const at = await deep(), r = await run('__mallo.kept() ? __mallo.redo() : ' + (id > 0 ? `__mallo.tap(${Number(id)})` : '"gone"'), true); if (r !== true) { await native.answer?.([]); throw new Error(why(r)); } return landed(at, yes.length); },
+    async type(id, text, submit) { from = 'top'; const at = await deep(), old = await told(), r = await run(`__mallo.type(${Number(id)},${JSON.stringify(String(text ?? ''))},${!!submit})`, true); if (r !== true) { held.push(...old); throw new Error(why(r)); } if (submit) return landed(at, 0, old); held.push(...old); await settle(); return look(); },
     async scroll(d) {
       await run(`__mallo.scroll(${JSON.stringify(d)})`); from = 'here'; await wait(700); await busy(); let s = await look(); if (d === 'up') return s;
       if (!s.more) { await run('__mallo.deep(1)'); await wait(900); await busy(); await run('__mallo.deep(0)'); s = await look(); if (!s.more) s.end = true; } return s;
