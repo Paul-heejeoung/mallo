@@ -14,6 +14,8 @@ export function wants(t) {
   if (/^(지금\s?)?(이\s?)?화면\s?(을|은|이)?\s?(좀\s?)?(모양|생김새|그림)?\s?(을\s?)?(좀\s?)?(설명|어떻게\s?생)/.test(t)) return 'screen';
   return null;
 }
+/** "뒷면도 읽어 줘", "다음 장". 방금 본 것의 다른 면이라 다시 찍어야 한다. seen: 방금 본 사진이나 종이 {at} */
+export const flip = (t, seen, now) => !!seen && now - seen.at < 600000 && /^((그럼|이제|그|이|저기|종이|봉투)\s?)*(뒷면|뒤쪽|뒷장|앞면|옆면|반대쪽|반대편|다른\s?(면|쪽)|다음\s?(장|쪽|페이지))\s?(도|은|을|를|에도|에는|에|엔)?\s?((뭐라고|뭐가|뭐)\s?)?((써|쓰여|적혀)\s?있(어|나|는지)|있(어|나)|((좀|마저|이어서|한번|또)\s?)*(읽어|봐|보여|찍어|알려|설명해)\s?(줘|주세요|줄래|볼래|봐|볼게)?)(요)?[.!?]*$/.test(t.trim());
 export const SECRET_APP = /은행|뱅크|뱅킹|증권|카드|페이(?!스북|지)|토스|보험|인증|패스|정부24|모바일\s?신분증|홈택스|bank|pay\b|wallet|지갑|^pass\b/i;
 
 const HOW = `너는 앞이 보이지 않는 사람에게 사진을 말로 풀어 주는 사람이다. 듣는 사람은 확인할 수 없으니, 보이는 것만 말한다.
@@ -28,6 +30,8 @@ export const messages = (jpeg, ask) => [
   { role: 'system', content: HOW },
   { role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpeg}` } }] },
 ];
+/** AI가 한 말만 */
+export const words = (m) => String((typeof m.content === 'string' ? m.content : m.content?.map?.((x) => x.text ?? '').join(' ')) ?? '');
 /** 긴 답을 결론과 나머지로 나눈다 */
 export function split(text) {
   const s = String(text ?? '').replace(/[*#_`]+/g, '').replace(/\s+/g, ' ').trim().match(/[^.!?。]+(?:[.!?。]+(?=\s|$)|$)|[^.!?。]+[.!?。]+/g)?.map((x) => x.trim()).filter(Boolean) ?? [];

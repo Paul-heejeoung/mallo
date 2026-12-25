@@ -64,6 +64,7 @@ export function toolsFor(platform, services) {
     fn('messages_read', '휴대폰 알림으로 온 카카오톡과 문자를 본다. 새것부터.'),
     fn('message_send', '카카오톡이나 문자로 답장하거나 보낸다. 사용자에게 자동으로 확인한다. 결과 문장을 돌려준다.', { who: S('받는 사람 이름. 카카오톡에 저장된 그대로'), text: S('보낼 말') }, ['who', 'text']),
   );
+  if (platform.shot) t.push(fn('photo_again', '방금 보여 주신 사진을 다시 들여다본다. 그 사진에 대해 물으셨는데 앞의 설명에 답이 없을 때 쓴다. 짐작해서 답하지 않는다.', { question: S('사진에서 알아볼 것 한 가지. 예: 전화번호가 적혀 있으면 그대로 읽어 줘') }, ['question']));
   if (platform.eyes) t.push(fn('camera_read', '사용자 앞의 종이, 약 봉투, 우편물의 글자를 카메라로 읽는다. 방금(10분 안) 읽은 것이 있으면 그것을 돌려준다.'));
   if (platform.alarms) t.push(fn('alarm_set', '정한 때에 알림이 오게 맞춘다. 사용자에게 자동으로 확인한다. 약 먹을 때, 깨워 달라는 말, 타이머에 쓴다. 때가 여럿이면 하나씩 여러 번 부른다. 결과를 받기 전에는 맞췄다고 말하지 않는다.', { time: S('처음 울릴 때. YYYY-MM-DD HH:mm'), every: { type: 'string', enum: ['once', 'day', 'weekday', 'weekend', '0', '1', '2', '3', '4', '5', '6'], description: '되풀이. 숫자는 요일, 0은 일요일' }, what: S('무엇을 하실 때인지. 예: 약 먹으라고, 세탁기 꺼내라고') }, ['time', 'what']));
   if (platform.calendar) t.push(
@@ -120,6 +121,11 @@ export class Agent {
   /** 멈추라고 하시면 AI의 답이나 화면을 기다리지 않고 바로 놓는다 */
   cancel() { this.cancelled = true; this.drop?.(new Cancelled()); }
   #or(p) { p.catch(() => { /* 놓은 뒤에 온 실패 */ }); return Promise.race([p, this.dropped]); }
+  /** 방금 사진을 보고 나눈 말. 모르고 답하면 앞에서 물으신 다른 약 이야기를 하게 된다 */
+  showed(talk) {
+    for (const x of talk) if (!(this.seen ??= new WeakSet()).has(x)) { this.seen.add(x); const two = [{ role: 'user', content: this.vault.redact(`(사진 한 장을 보여 드렸다) ${x.ask}`) }, { role: 'assistant', content: this.vault.redact(x.said) }]; this.history.push(...two); for (const m of two) this.own.told.add(m); }
+    this.history = this.history.slice(-12);
+  }
   addInstruction(t) { this.extra.push(this.vault.redact(t)); this.own.said(t); }
   /** 화면을 다루는 도구의 이름. 컴퓨터와 휴대폰은 하는 일이 같고 이름만 다르다 */
   get dev() { return this.platform.pc ? 'pc' : 'phone'; }
@@ -375,6 +381,7 @@ export class Agent {
         return `<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: ((l) => { const safe = this.vault.redactAll(l.map((x) => x.text ?? '')); return l.map((x, i) => ({ from: x.from, text: safe[i] })); })(t.items.slice(-6)) }))))}\n</메시지>`;
       }
       case 'camera_read': { const l = await this.ui.look(); if (!l) throw new Error('글자를 찾지 못했습니다.'); return `<종이의 글>\n${this.vault.redact(this.vault.redactAll(l).join('\n'))}\n</종이의 글>`; }
+      case 'photo_again': return `<사진을 다시 본 답>\n${this.vault.redact(await this.platform.shot(this.vault.restore(a.question ?? '무엇이 있어?')))}\n</사진을 다시 본 답>`;
       case 'message_send': return this.vault.redact(await this.ui.message(this.vault.restore(a.who), this.vault.restore(a.text)));
       case 'calendar_list': return this.vault.redact(JSON.stringify(await calendar.list(a.from, a.to)));
       case 'calendar_add': {

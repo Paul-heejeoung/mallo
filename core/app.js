@@ -274,11 +274,11 @@ export class Mallo {
     if (on && on.sure !== false && !on.into) { this.platform.signal('heard'); return this.#guard(() => this.#onScreen(on, text)); }
     if (this.platform.eyes && this.paper && this.now() - this.paper.at < 600000 && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsCheck(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeAgain()); }
     if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsMoney(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeMoney()); }
-    if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && (eyes.wants(text) || eyes.wantsDate(text) || !this.ai && eyes.wantsPill(text))) { this.platform.signal('heard'); return this.#guard(() => (eyes.wantsDate(text) ? this.#seeDate() : this.#see())); }
+    if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && (eyes.wants(text) || eyes.wantsDate(text) || photo.flip(text, this.paper, this.now()) || !this.ai && eyes.wantsPill(text))) { this.platform.signal('heard'); return this.#guard(() => (eyes.wantsDate(text) ? this.#seeDate() : this.#see())); }
     if (this.platform.full === false && !forced && !this.pending && !this.agent && !this.busy) { const r = parse(text); if (r && !r.soft) { this.platform.signal('heard'); return this.#guard(() => this.#lettersBasic(r)); } }
     if (!forced && !this.pending && !this.agent && !this.busy) {
       const up = update.wants(text), pic = up ? null : photo.wants(text);
-      const T = this.platform.trial ?? this.platform.lite, cam = this.platform.camera, paper = eyes.wants(text) || eyes.wantsDate(text), no = T && (up ? T.update : cam ? (pic === 'screen' ? T.screen : null) : pic || paper ? T.eyes : null);
+      const T = this.platform.trial ?? this.platform.lite, cam = this.platform.camera, paper = eyes.wants(text) || eyes.wantsDate(text) || cam && photo.flip(text, this.shot, this.now()), no = T && (up ? T.update : cam ? (pic === 'screen' ? T.screen : null) : pic || paper ? T.eyes : null);
       if (cam && !no && !up && (pic || paper)) { this.platform.signal('heard'); return this.#guard(() => this.#photo(pic ?? 'paper', text)); }
       if (no) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(no)); }
       if (up) { this.platform.signal('heard'); return this.#guard(() => this.#update(up)); }
@@ -566,7 +566,7 @@ export class Mallo {
       case 'press': if (pf.phone) return this.#onScreen({ do: 'press' }, text); break;
       case 'connect': case 'login_way': case 'have_key': return this.#connect();
       case 'free_way': case 'paid_way': return this.#tier(intent === 'free_way' ? 'free' : 'normal', text);
-      case 'disconnect': if (await this.confirm('AI 연결을 끊을까요?')) { await forgetAi(pf); this.ai = null; this.worker = null; this.emit({ type: 'ready', ai: false }); return say(pf.lite ? '연결을 끊었어요. 날씨와 시간은 계속 물어보실 수 있어요.' : `연결을 끊었어요. ${pf.messages ? '날씨나 카카오톡 읽기' : pf.eyes ? '날씨나 종이 읽기' : '날씨나 뉴스'} 같은 기본 기능은 계속 쓰실 수 있어요.`); } return say('네, 그대로 둘게요.');
+      case 'disconnect': if (await this.confirm('AI 연결을 끊을까요?')) { await forgetAi(pf); this.ai = null; this.worker = null; this.shot = null; this.emit({ type: 'ready', ai: false }); return say(pf.lite ? '연결을 끊었어요. 날씨와 시간은 계속 물어보실 수 있어요.' : `연결을 끊었어요. ${pf.messages ? '날씨나 카카오톡 읽기' : pf.eyes ? '날씨나 종이 읽기' : '날씨나 뉴스'} 같은 기본 기능은 계속 쓰실 수 있어요.`); } return say('네, 그대로 둘게요.');
       case 'connect_service': return this.#connectService(text);
       case 'vibration': return this.#learnSignals();
       case 'privacy_hours': return this.#hours(text);
@@ -772,7 +772,8 @@ export class Mallo {
   }
   async #describe(image, ask) {
     this.#state('working', '사진을 보고 있어요'); const stops = this.stops; this.platform.signal('work');
-    const tick = setInterval(() => this.platform.signal('work'), this.tickMs); let gone;
+    const told = this.speaker.say('네, 사진을 보고 있어요.', { remember: false, show: false }); let spoke = Date.now(); // 답까지 십몇 초가 걸린다. 말이 없으면 멈춘 줄 아신다
+    const tick = setInterval(() => { this.platform.signal('work'); if (Date.now() - spoke > this.quietMs) { spoke = Date.now(); this.speaker.say('아직 보고 있어요. 멈추시려면 그만이라고 말씀하세요.', { remember: false, show: false }); } }, this.tickMs); let gone;
     let m;
     try {
       m = await Promise.race([this.ai.chat(photo.messages(image, ask), null, { deny: true }), new Promise((_, no) => { gone = setInterval(() => { if (this.stops !== stops) no(new Cancelled()); }, 100); })]);
@@ -781,11 +782,11 @@ export class Mallo {
       if (e.code === 'other') { this.platform.log?.(String(e.detail)); return this.speaker.say('지금 연결된 AI는 사진을 볼 수 없는 것 같아요. 다른 AI를 연결하시면 돼요.'); }
       throw e;
     } finally { clearInterval(tick); clearInterval(gone); }
-    const r = photo.split(typeof m.content === 'string' ? m.content : m.content?.map?.((x) => x.text ?? '').join(' '));
+    const r = photo.split(photo.words(m)); await told;
     if (!r.summary) return this.speaker.say('AI가 사진을 설명하지 못했어요. 한 번 더 말씀해 주세요.');
-    this.shot = { at: this.now(), image }; this.platform.signal('done');
+    this.shot = { at: this.now(), image, by: this.ai.provider, talk: [...(this.shot?.image === image ? this.shot.talk : []), { ask: ask.split('부탁: ').at(-1), said: [r.summary, ...r.details].join(' ') }] }; this.platform.signal('done'); // talk: 이어서 "언제 먹으래?"라고 물으시면 AI가 알고 답하게
     if (await this.speaker.present({ ...r, private: !this.platform.camera }) === 'stopped') return undefined; // 웹에서는 방금 스스로 고르신 사진이다. 번호가 있으면 그래도 여쭌다
-    if (!this.toldShot) { this.toldShot = true; return this.speaker.say('AI가 잘못 볼 수도 있어요. 중요한 것은 다른 분께 확인해 주세요. 더 궁금하시면, 방금 사진에 글자 있어처럼 물어보세요.', { remember: false }); }
+    if (!this.toldShot) { this.toldShot = true; return this.speaker.say('AI가 잘못 볼 수도 있어요. 중요한 것은 다른 분께 확인해 주세요. 더 궁금하신 것은 이어서 물어보세요. 방금 사진에 글자 있어처럼요.', { remember: false }); }
     return undefined;
   }
   /** 브라우저: 버튼을 누르셔야 카메라나 앨범이 열린다 */
@@ -1130,6 +1131,7 @@ export class Mallo {
         look: async () => (this.paper && this.now() - this.paper.at < 600000 ? this.paper : await this.#look())?.lines ?? null },
     });
     this.worker.ai = this.ai; this.worker.platform = this.#agentPlatform();
+    if (this.shot && this.shot.by === this.ai.provider && this.now() - this.shot.at < 600000) { const { image } = this.shot; this.worker.showed(this.shot.talk); this.worker.platform.shot = async (q) => photo.words(await this.ai.chat(photo.messages(image, q), null, { deny: true })); } // 보내도 된다고 하신 그 AI에게만, 방금 보신 사진 이야기를 이어 준다
     this.lastSpoke = Date.now(); this.lastProgress = null;
     this.#state('working', '일하고 있어요');
     await this.speaker.say('네, 해 볼게요.', { remember: false, show: false });
@@ -1263,6 +1265,7 @@ export class Mallo {
   /** 하던 일은 버리지 않고 AI만 바꾼다. 연결이 끊겨 다시 하신 분이 이어서 하실 수 있게 */
   #join(ai) {
     if (this.worker && this.worker.ai?.provider !== ai.provider) this.worker = null; // 다른 회사로는 하던 일의 화면 글을 넘기지 않는다
+    if (this.shot?.by !== ai.provider) this.shot = null; // 사진도 보내도 된다고 하신 그 회사에만
     this.ai = ai; if (this.worker) { this.worker.ai = ai; this.worker.blind = false; } this.emit({ type: 'ready', ai: true });
   }
   /** last: 마지막 말이면 다 읽기를 기다리지 않고 끝내, 바로 다음 부탁을 하실 수 있게 한다 */

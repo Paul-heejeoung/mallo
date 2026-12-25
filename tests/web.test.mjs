@@ -1,5 +1,5 @@
 // 설치 없이 쓰는 웹 버전: 아이폰 받아쓰기 먹통, 사진 이어 묻기, 못 하는 부탁, 로그인하러 다녀오기
-import test from 'node:test'; import assert from 'node:assert/strict'; import { ear } from '../ui/ear.js'; import { fake, boot, until } from './fake.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { ear } from '../ui/ear.js'; import { flip } from '../core/photo.js'; import { fake, boot, until } from './fake.mjs';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── 받아쓰기(말하기 버튼)
@@ -45,4 +45,43 @@ test('여쭐 때 저절로 켠 마이크가 먹통이어도 고르시는 중에 
   const log = [], { p, m } = await mk({ stt: ear(rec(null, log), T) }), a = m.ask('무엇을 할까요?').catch(() => null); await until(() => log.includes('start')); await until(() => !m.hearing); await wait(200);
   assert.deepEqual(p.events.filter((e) => e.type === 'say').map((e) => e.text), ['무엇을 할까요?']); assert.ok(m.pending); await m.hear('산책'); assert.equal(await a, '산책');
   const n = log.length, b = m.ask('또 무엇을 할까요?').catch(() => null); await until(() => m.pending); await wait(500); assert.equal(log.length, n); await m.hear('낮잠'); await b;
+});
+// ── 사진을 보고 이어서 묻기
+const say = async (m, t) => { const was = m.pending; let end = false; m.hear(t).finally(() => { end = true; }).catch(() => {}); await until(() => m.pending && m.pending !== was || end && !m.busy); await wait(8); }, all = async (m, ...l) => { for (const t of l) await say(m, t); };
+const call = (name, a) => ({ tool_calls: [{ id: 'c1', function: { name, arguments: JSON.stringify(a) } }] }), done = (summary, o = {}) => call('finish', { summary, private: false, ...o });
+const texts = (p, type = 'say') => p.events.filter((e) => e.type === type).map((e) => e.text).join('\n'), heard = (p) => p.events.flatMap((e) => (e.type === 'answer' ? e.items.map((x) => x.full ?? x.text) : /^(say|announce|result)$/.test(e.type) ? [e.text] : [])).join('\n');
+/** 웹에서 사진을 고르고 AI에게 물을 수 있는 말로. sent에 AI가 받은 것이 쌓인다 */
+const web = async (o = {}, reader = true) => {
+  const x = { t: Date.now(), sent: [], picks: 0, photo: '흰 약 봉투예요. 행복약국에서 지은 약이에요. 하루 한 번, 자기 전에 한 봉지씩 드시라고 적혀 있어요. 전화번호는 0 2, 1 2 3 4, 5 6 7 8이에요.', task: () => done('자기 전에 한 봉지 드세요.') };
+  const p = fake({ kind: 'web', full: undefined, lite: { screen: '여기서는 다른 화면을 볼 수 없어요.' }, link: true, site: 'https://x/', openUrl: async () => {}, camera: { ask: async () => `사진${++x.picks}`, open() {}, drop() {} }, ...o }), m = await boot(p, { now: () => x.t }); m.autoListen = false; m.speaker.reader = reader;
+  x.link = (provider = 'openrouter') => ({ provider, p: { name: '시험' }, chat: async (msgs, tools, opt) => { x.sent.push({ by: provider, msgs: structuredClone(msgs), tools: tools?.map((q) => q.function.name) ?? null, opt }); return tools ? x.task(msgs, x.sent.length) : { content: typeof x.photo === 'function' ? await x.photo(msgs) : x.photo }; } }); m.ai = x.link();
+  return Object.assign(x, { p, m });
+};
+test('사진을 보고 나서 이어서 물으시면, AI가 방금 설명한 것을 알고 답한다', async () => {
+  for (const t of ['언제 먹으래?', '몇 봉지 먹어?', '하루에 몇 번이야', '유통기한은?', '전화번호도 있어?']) {
+    const x = await web(); await all(x.m, '약 봉투 읽어 줘', '네'); assert.match(heard(x.p), /자기 전에 한 봉지씩/); assert.equal(x.sent.length, 1); assert.deepEqual(x.sent[0].opt, { deny: true });
+    await say(x.m, t); const got = JSON.stringify(x.sent[1].msgs); assert.match(got, /행복약국에서 지은 약/, t); assert.match(got, /자기 전에 한 봉지씩/, t); assert.ok(got.indexOf('행복약국') < got.lastIndexOf(t), t); assert.doesNotMatch(got, /base64/, '사진을 또 보내지 않는다'); assert.ok(x.sent[1].tools.includes('photo_again'));
+    await say(x.m, '고마워. 그럼 물은 얼마나 마셔'); assert.equal(JSON.stringify(x.sent[2].msgs).split('행복약국').length, 2, '같은 이야기를 두 번 넣지 않는다');
+  }
+});
+test('설명에 없던 것을 물으시면 AI가 같은 사진을 다시 볼 수 있다. 번호는 가려서 오간다', async () => {
+  const x = await web(); await all(x.m, '이 사진 뭐야', '네'); x.photo = '유통기한은 2027년 3월 1일이에요. 문의는 010-1234-5678이에요.';
+  x.task = (msgs, n) => (n === 2 ? call('photo_again', { question: '유통기한이 언제까지인지 읽어 줘' }) : done('2027년 3월 1일까지예요.')); await say(x.m, '유통기한은?');
+  assert.equal(x.sent.length, 4); assert.equal(x.sent[2].tools, null); assert.match(JSON.stringify(x.sent[2].msgs), /base64,사진1/); assert.match(JSON.stringify(x.sent[2].msgs), /유통기한이 언제까지인지/); assert.deepEqual(x.sent[2].opt, { deny: true });
+  const back = x.sent[3].msgs.at(-1).content; assert.match(back, /2027년 3월 1일/); assert.doesNotMatch(back, /1234-5678/); assert.match(heard(x.p), /3월 1일까지예요/); assert.equal(x.picks, 1);
+});
+test('10분이 지났거나 다른 회사의 AI로 바꾸셨으면 사진 이야기를 넘기지 않는다', async () => {
+  const x = await web(); await all(x.m, '이 사진 뭐야', '네'); x.t += 11 * 60000; await say(x.m, '언제 먹으래?'); assert.doesNotMatch(JSON.stringify(x.sent[1].msgs), /행복약국/); assert.ok(!x.sent[1].tools.includes('photo_again'));
+  const y = await web(); await all(y.m, '이 사진 뭐야', '네'); y.m.worker = null; y.m.ai = y.link('gemini'); await say(y.m, '언제 먹으래?'); assert.doesNotMatch(JSON.stringify(y.sent[1].msgs), /행복약국/); assert.ok(!y.sent[1].tools.includes('photo_again'));
+  const z = await web(); await all(z.m, '이 사진 뭐야', '네', 'AI 연결 끊어 줘', '네'); assert.equal(z.m.ai, null); z.p.events.length = 0; await say(z.m, '방금 사진에 글자 있어'); assert.match(heard(z.p), /방금 본 사진이 없어요/); assert.equal(z.sent.length, 1);
+});
+test('뒷면도 읽어 달라고 하시면 사진 고르기를 다시 연다. 본 사진이 없으면 그렇게 듣지 않는다', async () => {
+  for (const t of ['뒷면도 읽어 줘', '뒷면은 뭐라고 써 있어?', '다음 장도 읽어 줘', '반대쪽도 봐 줘']) { const x = await web(); await all(x.m, '약 봉투 읽어 줘', '네', t); assert.equal(x.picks, 2, t); assert.match(x.m.pending?.question ?? '', /보낼까요/, t); await say(x.m, '네'); assert.match(JSON.stringify(x.sent[1].msgs), /base64,사진2/, t); }
+  const x = await web(); await say(x.m, '뒷면도 읽어 줘'); assert.equal(x.picks, 0);
+  const seen = { at: 0 }; for (const t of ['다음 장소 알려 줘', '반대쪽 출구 알려 줘', '뒷면이 뭐야 영어로', '앞면에 이름 쓰는 법', '다른 쪽지 읽어 줘']) assert.equal(flip(t, seen, 1), false, t);
+});
+test('사진을 보는 동안 조용하지 않다. 바로 보고 있다고 하고, 오래 걸리면 또 말한다', async () => {
+  const x = await web(); let go; x.photo = () => new Promise((r) => { go = () => r('바닷가 사진이에요.'); }); x.m.tickMs = 5; x.m.quietMs = 25; await say(x.m, '이 사진 뭐야'); x.p.events.length = 0; const h = x.m.hear('네'); await until(() => go);
+  await until(() => /아직 보고 있어요\. 멈추시려면 그만이라고 말씀하세요/.test(texts(x.p, 'announce'))); assert.match(texts(x.p, 'announce'), /^네, 사진을 보고 있어요\./); go(); await h; await until(() => !x.m.busy); assert.match(heard(x.p), /바닷가 사진이에요/);
+  const y = await web({}, false); y.photo = '산 사진이에요.'; await all(y.m, '이 사진 뭐야', '네'); const i = y.p.spoken.findIndex((t) => /사진을 보고 있어요/.test(t)); assert.ok(i > 0 && y.p.spoken.findIndex((t) => /산 사진이에요/.test(t)) > i, y.p.all());
 });
