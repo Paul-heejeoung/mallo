@@ -1,6 +1,6 @@
 // 맥의 손을 진짜 창에서 써 본다. 화면이 풀려 있고 손쉬운 사용이 허락된 맥에서만 된다(깃허브의 맥 컴퓨터).
 import { spawn, execFileSync } from 'node:child_process'; import os from 'node:os'; import path from 'node:path'; import readline from 'node:readline'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import http from 'node:http';
-const [hands, win] = [process.argv[2] ?? 'build/mallo-hands', process.argv[3] ?? 'build/hands-window'], wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const [hands, win] = [process.argv[2] ?? 'build/hands/mallo-hands', process.argv[3] ?? 'build/hands-window'], wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // 시험 맥에서는 프로그램을 처음 여는 데 몇 분이 걸리기도 한다. 어디서 멈췄는지 알 수 있게 무엇이든 시간을 정해 두고 한다
 const sh = (c, a, o = {}) => { const t = Date.now(); try { return execFileSync(c, a, { timeout: 60000, stdio: ['ignore', 'pipe', 'ignore'], ...o }); } finally { if (Date.now() - t > 3000) console.log(`   (${path.basename(c)} ${a.join(' ').slice(0, 60)} ${Date.now() - t}ms)`); } };
 const kids = []; const lines = (p, f) => readline.createInterface({ input: p.stdout }).on('line', f);
