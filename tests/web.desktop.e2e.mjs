@@ -16,7 +16,7 @@ try {
     s = await web('open', srv.url('confirm.html?hi')); assert.match(s.text, /^알림창 밤 11시부터/); s = await tap(s, '배송 메모'); assert.match(s.text, /^입력창 배송 메모를 적어 주세요/); assert.match(s.text, /글 메모 없음/);
   });
   await step('새 창으로 여는 안내와 신청서가 이 창에서 열리고, 보낸 내용도 그대로다', async () => {
-    for (const [l, re] of [['발급 안내 새 창', /방식 GET[\s\S]*a=1/], ['민원 안내 열기', /방식 GET[\s\S]*b=1/], ['발급 신청서 열기', /방식 POST[\s\S]*kind=등본/], ['본인 인증 창 열기', /방식 POST[\s\S]*enc=TOKEN123/], ['신청 창 열기', /방식 GET[\s\S]*c=1/]]) { let s = await web('open', srv.url('newwin.html')); s = await tap(s, l); assert.match(s.text, re, l); }
+    for (const [l, re] of [['발급 안내', /방식 GET[\s\S]*a=1/], ['민원 안내 열기', /방식 GET[\s\S]*b=1/], ['발급 신청서 열기', /방식 POST[\s\S]*kind=등본/], ['본인 인증 창 열기', /방식 POST[\s\S]*enc=TOKEN123/], ['신청 창 열기', /방식 GET[\s\S]*c=1/]]) { let s = await web('open', srv.url('newwin.html')); s = await tap(s, l); assert.match(s.text, re, l); }
   });
   await step('열리자마자 저절로 뜨는 창은 보던 쪽을 덮지 않고, 눌러서 늦게 뜨는 창은 열린다. 떠나지 말라는 쪽에서도 다음 쪽으로 간다', async () => {
     let s = await web('open', srv.url('onload.html')); assert.match(s.text, /예방 접종은 평일 오전 9시부터/); s = await tap(s, '접종 신청서 보기'); if (!/late=1/.test(s.text)) { await new Promise((r) => setTimeout(r, 1500)); s = await web('look'); } assert.match(s.text, /late=1/);
