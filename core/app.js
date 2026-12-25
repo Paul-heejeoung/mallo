@@ -13,7 +13,7 @@ import { josa } from './text.js';
 import * as eyes from './eyes.js';
 import * as update from './update.js';
 import * as photo from './photo.js';
-import { urgent, advice } from './urgent.js';
+import { urgent, advice, cross } from './urgent.js';
 import * as basic from './basic.js';
 import * as lite from './lite.js';
 import { detect, isHealth } from './privacy.js';
@@ -235,7 +235,7 @@ export class Mallo {
     if (me) { this.platform.signal('heard'); if (me === 'again') return this.speaker.repeat(); return this.#guard(() => (me === 'edition' ? this.#edition() : me === 'kakao' ? this.speaker.say(basic.KAKAO_SAY) : this.#help())); }
     const site = this.platform.site && !forced && !this.pending && !this.agent && !this.busy && (about(text) ?? lite.usage(text)); if (site) { this.platform.signal('heard'); return this.#guard(() => this.#toSite(site)); }
     if (!forced && !this.pending && !this.agent && !this.busy && this.sky && this.now() - this.sky.at < 300000) { const d = text.match(/^(그럼\s?|그러면\s?|그리고\s?)?(오늘|내일|모레|글피|주말|이번\s?주말|[월화수목금토일]요일)(은|는|에는|엔)?(요|\s?어때|\s?어때요|\s?날씨(는)?)?[.!?]*$/); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#route(`${this.sky.city} ${d[2]} 날씨`, 'weather', 1)); } }
-    const care = !forced && !this.pending && !this.agent && !this.busy && (trap(text) ?? undo(text));
+    const care = !forced && !this.pending && !this.agent && !this.busy && (trap(text) ?? undo(text) ?? cross(text));
     if (care) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(care)); }
     const both = !forced && !this.pending && !this.agent && !this.busy && this.platform.alarms && this.queue.length < 5 && alarms.split(text, at);
     if (both) { this.queue.push({ text: both[1], at }); text = both[0]; } // "7시에 깨워 주고 뉴스 틀어 줘"는 두 가지 부탁이다
@@ -255,7 +255,7 @@ export class Mallo {
     if (!ring && !forced && alarms.about(text) && (!this.platform.alarms || !this.ai)) ring = { do: 'tell', say: '언제 알려 드릴지 알아듣지 못했어요. 10분 뒤에 알려 줘, 또는 아침 8시에 약 먹으라고 알려 줘처럼 말씀해 주세요.' };
     if (ring?.do === 'tell' && (ring.asked || /^(그날\s)?몇 시에 알려/.test(ring.say)) && !this.pending && !this.agent && !this.busy) this.ringAsk = { text: ring.asked ?? text, at: this.now() };
     if (ring && !this.pending && !this.agent && !this.busy) { this.platform.signal('heard'); return this.#guard(() => this.#alarms(ring)); }
-    const mem = !forced && !this.pending && !this.agent && !this.busy && memory.wants(text);
+    const mem = !forced && !this.pending && !this.agent && !this.busy && memory.wants(text, this.about, !!this.ai);
     if (mem) { this.platform.signal('heard'); return this.#guard(() => this.#memory(mem)); }
     const by = !forced && !this.pending && !this.agent && !this.busy && text.match(/^(?:(화면\s?낭독기|톡백|보이스\s?오버|센스\s?리더|엔브이디에이|NVDA)|(말로|네|니)?\s?(?:목소리|음성))(?:으로|로)\s?(?:만\s?)?(?:읽어|말해|들려|들을래|듣기|답해|바꿔)\s?(?:줘|줘요|주세요|줄래)?[.!?]?$/i);
     if (by && (by[1] || by[2])) { this.platform.signal('heard'); return this.#guard(async () => { await this.setVoice(by[1] ? 'reader' : 'mallo'); return this.speaker.say(by[1] ? '네, 이제 답은 화면 낭독기가 읽어요. 되돌리시려면 말로 목소리로 읽어 줘라고 하세요.' : '네, 이제 제 목소리로 읽을게요.'); }); }
@@ -1092,8 +1092,9 @@ export class Mallo {
 
   // ── 기억하기 ──────────────────────────────
   async setAbout(t) { this.about = t; await this.platform.store.set('about', t); if (this.worker) this.worker.about = t; this.emit({ type: 'settings' }); }
-  async #memory({ do: what, text }) {
+  async #memory({ do: what, text, hit }) {
     const l = memory.lines(this.about);
+    if (hit) return this.speaker.present({ summary: hit.length > 1 ? `적어 두신 것이 ${hit.length}가지 있어요.` : `적어 두신 것은, ${hit[0]}.`, details: hit.length > 1 ? hit : [], private: hit.some(isHealth) }); // "뭐 사야 된다고 했지"
     const ways = this.recipes.list.length ? `해 보신 일을 빨리 하려고, 앱에서 누른 버튼 순서도 ${this.recipes.list.length}개 기억하고 있어요.` : '';
     if (what === 'list') return l.length ? this.speaker.present({ summary: `${l.length}가지를 기억하고 있어요.`, details: ways ? [...l, ways] : l, private: true }) : this.speaker.say(ways ? `말씀해 주신 것은 아직 없어요. ${ways}` : '아직 기억해 둔 것이 없어요. 기차는 늘 창가 자리로 기억해 줘처럼 말씀해 보세요.');
     if (what === 'clear') {

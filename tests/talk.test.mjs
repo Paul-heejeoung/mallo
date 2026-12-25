@@ -164,3 +164,34 @@ test('이어서 하신 부탁: 앞에서 본인 이야기를 했으면 가리고
 test('번호를 가리면 뒤에 붙은 토씨도 맞춘다', () => {
   for (const [a, b] of [['010-1234-5678이라고 해요', '가린 전화번호라고 해요'], ['010-1234-5673으로 거세요', '가린 전화번호로 거세요'], ['번호는 010-1234-5678이에요.', '번호는 가린 전화번호예요.'], ['계좌 110-234-567893은 제 거예요', '계좌 가린 계좌번호는 제 거예요'], ['통장에 53만 원이 입금됐어요', '통장에 가린 금액이 입금됐어요'], ['통장에서 53만원이체했어요', '통장에서 가린 금액이체했어요']]) assert.equal(mask(a).text, b);
 });
+test('적어 달라고 하신 것은 AI 없이 다시 읽어 드리고, 적어 둔 것이 없을 때만 AI에게 넘긴다', async () => {
+  const { wants } = await import('../core/memory.js'), ab = '두부하고 계란 사야 된다\n기차는 늘 창가 자리';
+  for (const t of ['적어 둔 거 읽어 줘', '내가 적어 놓은 거 뭐야', '메모해 둔 거 알려 줘']) assert.deepEqual([wants(t, ab)?.do, wants(t, '', true), wants(t)?.do], ['list', null, 'list'], t);
+  for (const t of ['뭐 사야 된다고 했지', '내가 뭐 산다고 했더라', '장 볼 거 뭐야']) assert.deepEqual(wants(t, ab)?.hit, ['두부하고 계란 사야 된다'], t);
+  for (const t of ['종이에 적어 둔 거 읽어 줘', '뭐 사면 좋을까', '선물 뭐 사야 돼', '문자 적어 둔 거 읽어 줘']) assert.equal(wants(t, ab), null, t);
+  const { m, p } = await mk(); await all(m, '두부하고 계란 사야 된다고 적어 줘', '뭐 사야 된다고 했지'); assert.match(p.all(), /적어 두신 것은, 두부하고 계란 사야 된다\./); assert.doesNotMatch(p.all(), /AI/); assert.equal(m.pending, null, '장 볼 것에 혼자 계신지 여쭙지 않는다');
+  { const { m: n, p: q } = await mk(); await say(n, '적어 둔 거 읽어 줘'); assert.match(q.all(), /아직 기억해 둔 것이 없어요/); assert.equal(n.pending, null); }
+});
+test('신호등과 차는 AI가 있어도 봐 드리지 않는다', async () => {
+  const { cross } = await import('../core/urgent.js');
+  for (const t of ['신호등 무슨 색이야', '신호등 바뀌었어?', '신호 바뀌었나 봐 줘', '지금 파란불이야?', '길 건너도 돼?', '지금 건너도 돼', '횡단보도 건너도 될까', '차 오는지 봐 줘']) assert.match(cross(t) ?? '', /음향신호기를 쓰시거나, 옆에 계신 분께/, t);
+  for (const t of ['신호등 색깔 순서 알려 줘', '신호등은 누가 만들었어', '길 건너편에 뭐 있어', '신호가 안 잡혀', '신호 어때', '차 와', '신호등 고장 신고해 줘', '파란불 켜진 버튼 뭐야']) assert.equal(cross(t), null, t);
+  const { m, p, sent } = await mk({ ai: () => done() }); await say(m, '신호등 무슨 색이야'); assert.equal(sent.length, 0); assert.match(p.all(), /늦거나 틀리면 다치실 수 있어요/);
+});
+test('기본판에서 AI를 이어도 못 하는 일을 더 알아듣는다', async () => {
+  for (const [t, re] of [['세탁기 다 됐나 봐 줘', /세탁기가 어떤지 보지 못해요.*어느 앱을 열까요/], ['에어컨 앱 열어 줘', /^엘지 씽큐나 삼성 스마트싱스 앱은/], ['에어컨 켜져 있어?', /에어컨이 어떤지 보지 못해요/], ['보이스톡 해 줘', /보이스톡과 페이스톡은.*카카오톡 앱을 열어 드릴까요/], ['전화번호 저장해 줘', /전화번호는.*연락처 앱을 열어 드릴까요/], ['말로 지워 줘', /말로를 지우는 것은.*맞춰 둔 알림과 기억한 것도 없어져요.*설정을 열어 드릴까요/], ['사진 찍고 싶어', /카메라 앱을 열어 드릴까요/], ['딸 불러 줘', /전화와 카카오톡 가운데/]])
+    for (const ai of [null, () => done()]) { const { m, sent } = await mk({ ai }); await say(m, t); assert.match(asks(m), re, t); assert.equal(sent.length, 0, t); await m.stop(); }
+  { const { m, p } = await mk(); await say(m, '톡백이 이상해'); assert.match(p.all(), /휴대폰을 껐다 켜시면/); assert.doesNotMatch(p.all(), /톡백을 끄|AI/); }
+  { const { m, p, sent } = await mk({ ai: () => done('네.') }); for (const t of ['불 켜져 있어?', '노래 불러 줘', '밥 다 됐어', '안과 예약해 줘']) await say(m, t); assert.equal(sent.length, 4, p.all()); }
+});
+test('무슨 때인지만 말씀하시고 알려 달라고 하셔도 알림으로 듣는다. 곳을 묻는 말은 아니다', async () => {
+  const { parse } = await import('../core/alarms.js');
+  for (const [t, s] of [['열 시에 드라마 하는데 알려 줘', '드라마 한다고'], ['세 시에 병원 가야 하는데 알려 줘', '병원 가야 한다고'], ['내일 아침 9시에 약속 있는데 알려 줘', '약속 있다고'], ['세 시에 버스 오는데 알려 줘', '버스 온다고']]) assert.equal(parse(t, AT)?.say, `${s} 하셨어요.`, t);
+  for (const t of ['밤 열 시에 하는데 알려 줘', '밤 열 시에도 하는 데 알려 줘', '저녁 7시에 축구 하는데 누가 이기는지 알려 줘', '지금 세 시인데 날씨 알려 줘', '약국 있는데 알려 줘', '주차 되는데 알려 줘', '병원 가야 하는데 알려 줘', '내일 부산 가는데 알려 줘']) assert.equal(parse(t, AT) ?? untimed(t), null, t);
+  const x = await mk(); await all(x.m, '내일 병원 가는 날인데 알려 줘', '아침 여덟 시'); assert.match(asks(x.m), /내일 오전 8시에 병원 가는 날이라고 알려 드릴까요/); await say(x.m, '네'); assert.equal(x.set[0]?.say, '병원 가는 날이라고 하셨어요.'); assert.equal(new Date(x.set[0].at).getDate(), 29);
+});
+test('앞에 누가 있는지, 냉장고에 무엇이 있는지는 카메라로 본다', async () => {
+  const { wants } = await import('../core/photo.js');
+  for (const t of ['앞에 사람 있어?', '앞에 누가 있는지 봐 줘', '냉장고에 뭐 있는지 봐 줘', '바닥에 뭐 떨어졌는지 봐 줘', '양말 짝 맞는지 봐 줘', '가방에 뭐 들었는지 봐 줘']) assert.equal(wants(t), 'scene', t);
+  for (const t of ['앞에 사람 있어', '옆에 사람 있어?', '냉장고에 뭐 있어', '메일에 뭐 있는지 봐 줘']) assert.equal(wants(t), null, t); // 곁에 사람이 있다는 말씀일 수 있다
+});
