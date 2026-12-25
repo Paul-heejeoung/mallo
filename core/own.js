@@ -2,7 +2,7 @@
 // 새는 쪽이 더 나쁘다. AI의 말만 믿지 않고, 하나라도 의심스러우면 본인 것으로 본다.
 import { detect, isHealth } from './privacy.js';
 
-const LOOK = /^(web_(search|open|tap|scroll|back|type)|ask_user)$/, OUT = /로그\s?아웃|log\s?-?out|sign\s?-?out/i;
+const LOOK = /^(web_(search|open|look|tap|scroll|back|type)|ask_user)$/, OUT = /로그\s?아웃|log\s?-?out|sign\s?-?out/i;
 /** 홈페이지의 이름. 로그인 화면과 그 안의 화면은 앞부분만 다르다: nid.naver.com, pay.naver.com */
 const site = (u) => { try { const h = new URL(u).hostname.split('.'); return h.slice(h.length > 2 && /^(co|or|go|ac|ne|re|pe|com|net|org)$/.test(h.at(-2)) ? -3 : -2).join('.'); } catch { return ''; } };
 const near = (t) => detect(t).length > 0 || isHealth(t);

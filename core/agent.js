@@ -325,7 +325,7 @@ export class Agent {
       if (v === 'ok') { tell = '확인창에는 취소로 답해 두었습니다. 누른 일은 이미 됐을 수 있으니 같은 버튼을 또 누르지 말고, 됐는지 화면에서 확인하세요. 안 됐으면 handoff로 넘겨 그 창에 직접 답하시게 하세요.\n'; break; }
       const t = mask(q.text.trim().replace(/([.?!,:])?\s*\n\s*/g, (_, p) => (p ? `${p} ` : ', '))).text, turns = yes.some((x) => x !== q.text && bare(x) === bare(q.text)), own = v === 'handoff' || turns || yes.length > 3;
       const no = await this.#permit(own ? 'handoff' : 'confirm', !own ? `홈페이지에서 이렇게 물어요. '${t}' 확인을 누를까요?` : v === 'handoff' ? `홈페이지에서 이렇게 물어요. '${t}' 돈이 나갈 수 있어서 직접 누르셔야 해요.${name ? ` ${josa(name, '을/를')} 누르시면 이 물음이 다시 나와요.` : ''}` : `${turns ? '홈페이지가 묻는 글이 누를 때마다 바뀌어서' : '홈페이지가 자꾸 되물어서'} 제가 대신 답하지 못했어요. ${josa(name || '그 버튼', '을/를')} 직접 눌러 주세요.`);
-      if (own) return `확인창은 사용자가 직접 답하도록 넘겼고, 사용자가 끝났다고 했습니다.\n${this.#screen(where, await this.platform.web.look())}`;
+      if (own) { const now = await this.platform.web.look(); this.own.handed(now); return `확인창은 사용자가 직접 답하도록 넘겼고, 사용자가 끝났다고 했습니다.\n${this.#screen(where, now)}`; }
       if (no) return `홈페이지의 확인창에 사용자가 아니요라고 했습니다. 취소로 답한 그대로이고, 그 일은 되지 않았습니다. 다른 방법을 묻거나 끝내세요.\n${this.#screen(where, out)}`;
       yes.push(q.text); this.mid = pressed(e.label, this.callId); out = await this.platform.web.again(yes, enter ? null : same(out.items, e)?.id); this.mid = null;
       if (!out.said?.some((x) => x.type === 'confirm')) { tell = '사용자가 네라고 했지만 그 확인창이 다시 뜨지 않아 확인으로 답하지 못했습니다. 됐는지 화면에서 확인하세요.\n'; break; }

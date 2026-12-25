@@ -20,7 +20,7 @@ import * as basic from './basic.js';
 import * as lite from './lite.js';
 import { detect, isHealth } from './privacy.js';
 import { denies, fits, more } from './fits.js';
-import { parse, told, trap, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
+import { parse, told, trap, scam, verdict, CALL, ASK1394, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
 const SURE = 0.5;
 const CONTROL = new Set(['stop', 'next', 'prev', 'repeat', 'all', 'restart', 'unmask', 'slower', 'faster', 'louder', 'quieter']);
@@ -243,8 +243,9 @@ export class Mallo {
     if (me) { this.platform.signal('heard'); if (me === 'again') return this.speaker.repeat(); return this.#guard(() => (me === 'edition' ? this.#edition() : me === 'kakao' ? this.speaker.say(basic.KAKAO_SAY) : this.#help())); }
     const site = this.platform.site && !forced && !this.pending && !this.agent && !this.busy && (about(text) ?? lite.usage(text)); if (site) { this.platform.signal('heard'); return this.#guard(() => this.#toSite(site)); }
     if (!forced && !this.pending && !this.agent && !this.busy && this.sky && this.now() - this.sky.at < 300000) { const d = text.match(/^(그럼\s?|그러면\s?|그리고\s?)?(오늘|내일|모레|글피|주말|이번\s?주말|[월화수목금토일]요일)(은|는|에는|엔)?(요|\s?어때|\s?어때요|\s?날씨(는)?)?[.!?]*$/); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#route(`${this.sky.city} ${d[2]} ${this.sky.of ?? '날씨'}`, 'weather', 1)); } }
-    const care = !forced && !this.pending && !this.agent && !this.busy && (trap(text) ?? undo(text) ?? cross(text));
+    const care = !forced && !this.pending && !this.agent && !this.busy && ((scam(text) ? null : trap(text)) ?? undo(text) ?? cross(text));
     if (care) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(care)); }
+    const bad = !forced && !this.pending && !this.agent && !this.busy && scam(text); if (bad) { this.platform.signal('heard'); return this.#guard(() => this.#scam(bad)); }
     const both = !forced && !this.pending && !this.agent && !this.busy && this.platform.alarms && this.queue.length < 5 && alarms.split(text, at);
     if (both) { this.queue.push({ text: both[1], at }); text = both[0]; } // "7시에 깨워 주고 뉴스 틀어 줘"는 두 가지 부탁이다
     let ring = forced ? null : alarms.wants(text) ?? alarms.parse(text, at) ?? alarms.untimed(text); if (pill && ring && !ring.do && ring.every == null) ring.daily = true;
@@ -1043,9 +1044,20 @@ export class Mallo {
     // 들려드린 것만 읽음으로 친다. "3분 전"은 들려드리는 순간의 때로 말한다
     const lines = list.map((t) => { const since = r.who && !t.fresh ? 0 : seen.get(t.id) ?? 0, at = t.items.at(-1).time; return { talk: t, text: () => tell(t, since, this.now()), done: () => seen.set(t.id, Math.max(at, seen.get(t.id) ?? 0)) }; });
     const p = this.speaker.present({ summary: lines[0], details: lines.slice(1), private: true, first: true });
-    this.read = { talks: list }; if (await p === 'stopped') return;
+    this.read = { talks: list, at: this.now() }; if (await p === 'stopped') return;
     if (this.gate.trust?.how === 'company' && !this.toldWho) { this.toldWho = true; await this.speaker.say('누가 보냈는지만 들으시려면, 누가 보냈어라고 물어보세요.', { remember: false }); }
     if (this.speaker.length !== 'short' && !this.toldReply && list[0].canReply && !this.pending) { this.toldReply = true; await this.speaker.say('답장하시려면 답장해 줘라고 말씀하세요.', { remember: false }); }
+  }
+  /** "이 문자 사기야?" 정해진 조언만 하지 않고, 그 문자를 보고 의심되는 점을 말한다. 보낸 분과 내용은 소리 내지 않는다 */
+  async #scam({ of }) {
+    const say = (t) => this.speaker.say(t), L = this.platform.messages, now = this.now(); if (of === 'call') return say(CALL);
+    const GEN = `잘 모르는 번호로 온 문자의 주소는 누르지 마세요. 택배, 벌금, 부고처럼 급해 보여도 사기일 때가 많아요. ${ASK1394}`;
+    if (!L || !(await L.ready())) return say(this.platform.full === false ? `말로 기본판이라 온 문자를 바로 보지 못해요. 그 글을 길게 눌러 공유하고 말로를 고르시면, 의심되는 점을 말씀드려요. ${GEN}` : GEN);
+    const last = (t) => t.items.filter((x) => x.from !== '나').at(-1), ok = (t) => (!of || t.kind === of) && !!last(t), read = this.read && now - (this.read.at ?? 0) < 600000 && this.read.talks.length === 1 ? this.read.talks[0] : null;
+    const l = (await L.list()).filter(ok).sort((a, b) => last(b).time - last(a).time), t = read && ok(read) ? l.find((x) => x.id === read.id) ?? read : l[0]; // 방금 들으신 것이 먼저다
+    const name = (k) => (k === 'sms' ? '문자' : k === 'kakao' ? '카카오톡' : '메시지'); if (!t) return say(`알림으로 온 ${josa(name(of), '이/가')} 없어서 보지 못했어요. ${GEN}`);
+    if (hidden(t)) return say(`온 ${name(t.kind)}의 내용이 알림에 나오지 않아서 보지 못했어요. ${GEN}`);
+    const end = last(t).time; return say(verdict(t.items.filter((x) => x.from !== '나' && end - x.time < 600000).slice(-4).map((x) => x.text).join('\n'), ago(end, now), name(t.kind)));
   }
   /** 받는 사람과 내용을 소리로 확인하고 나서만 보낸다 */
   async #send(r) {

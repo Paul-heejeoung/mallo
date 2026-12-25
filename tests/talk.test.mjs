@@ -143,6 +143,9 @@ test('웹에서 누구나 보는 안내를 찾아본 답은, 장애 정도나 �
   { const { m, p } = await seen(done('담당자는 010-1234-5678이고, 급여는 월 349,700원이에요.')); assert.match(asks(m), /전화번호/); assert.doesNotMatch(asks(m), /금액/); await say(m, '같이 있어요'); assert.match(p.all(), /담당자는 가린 전화번호이고, 급여는 월 349,700원/); } // 번호는 그대로 가린다
   { const { m, p } = await seen(done('행복치과 전화번호는 0507-1315-7177이에요.')); assert.equal(m.pending, null); assert.match(p.all(), /0 5 0 7, 1 3 1 5, 7 1 7 7이에요/); }
 });
+test('웹 화면을 다시 읽기만 한 공개 답은 본인 것으로 보지 않는다', async () => {
+  const { m, p } = await seen(done(PENSION), { first: [call('web_search', { query: '장애인연금' }), call('web_look', {})] }); assert.equal(m.pending, null); assert.match(p.all(), /349,700원/);
+});
 test('웹에서 본 답이라도 본인 것이 섞였을 수 있으면 지금처럼 여쭙고 가린다', async () => {
   const own = async (x, why) => { assert.match(asks(x.m), /개인|금액/, why); assert.doesNotMatch(x.p.all(), /349,700/, why); await x.m.stop(); };
   await own(await seen(done(PENSION, { private: true })), 'AI가 개인 이야기라고 했다');

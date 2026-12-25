@@ -246,7 +246,7 @@ const handlers = {
   readerOn: () => checkReader(),
   // 말로를 보고 계시지 않을 때 결과나 물음이 있다고 알린다. 내용은 개인정보일 수 있어 싣지 않는다
   notice: async (kind) => {
-    if (!testing && (win.isFocused() || web?.isFocused?.())) return false;
+    if (!testing && (win.isFocused() || webAll().some((w) => w.isFocused()))) return false;
     const how = call.key ? `${sound(call.key)} 키를 누르시면` : '말로를 여시면', body = kind === 'ask' ? `말로가 여쭤볼 것이 있어요. ${how} 들려 드려요.` : `말로에게 시키신 일이 끝났어요. ${how} 들려 드려요.`;
     if (await tell(body)) return true; // 윈도우 알림은 화면 낭독기가 못 읽고 지나갈 때가 많다
     if (testing) { trace.push(['notice', body]); return true; } if (!Notification.isSupported()) return false;
