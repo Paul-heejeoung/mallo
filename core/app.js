@@ -21,7 +21,7 @@ import * as basic from './basic.js';
 import * as lite from './lite.js';
 import { detect, isHealth } from './privacy.js';
 import { denies, fits, more } from './fits.js';
-import { parse, told, trap, scam, verdict, CALL, ASK1394, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
+import { parse, told, trap, leak, scam, verdict, CALL, ASK1394, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
 const SURE = 0.5;
 const CONTROL = new Set(['stop', 'next', 'prev', 'repeat', 'all', 'restart', 'unmask', 'slower', 'faster', 'louder', 'quieter']);
@@ -247,6 +247,8 @@ export class Mallo {
     if (!forced && !this.pending && !this.agent && !this.busy && this.sky && this.now() - this.sky.at < 300000) { const d = text.match(/^(그럼\s?|그러면\s?|그리고\s?)?(오늘|내일|모레|글피|주말|이번\s?주말|[월화수목금토일]요일)(은|는|에는|엔)?(요|\s?어때|\s?어때요|\s?날씨(는)?)?[.!?]*$/); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#route(`${this.sky.city} ${d[2]} ${this.sky.of ?? '날씨'}`, 'weather', 1)); } }
     const care = !forced && !this.pending && !this.agent && !this.busy && ((scam(text) ? null : trap(text)) ?? undo(text) ?? cross(text));
     if (care) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(care)); }
+    const out = !forced && !this.pending && !this.agent && !this.busy && !this.platform.lite && leak(text); // 웹은 보낼 말을 여쭐 때 함께 알린다
+    if (out) { this.platform.signal('heard'); let go = false; await this.#guard(async () => { go = await this.confirm(out); if (!go) await this.speaker.say('네, 보내지 않을게요.', { remember: false }); }); if (!go) return; }
     const bad = !forced && !this.pending && !this.agent && !this.busy && scam(text); if (bad) { this.platform.signal('heard'); return this.#guard(() => this.#scam(bad)); }
     const both = !forced && !this.pending && !this.agent && !this.busy && this.platform.alarms && this.queue.length < 5 && alarms.split(text, at);
     if (both) { this.queue.push({ text: both[1], at }); text = both[0]; } // "7시에 깨워 주고 뉴스 틀어 줘"는 두 가지 부탁이다
@@ -657,7 +659,7 @@ export class Mallo {
       r = await this.#slowly({
         read: async () => screen.describe(await dev.look(), opt), see: async () => screen.describe(await dev.see(), opt), press: () => skills.press(pf, w.text ?? text, ui),
         aim: async () => aim.run(dev, w, { ...opt, reader: this.speaker.reader, used: ((await pf.store.get('aimed')) ?? 0) > 2, stopped: () => n !== this.stops }), this: () => aim.what(dev), nameless: () => aim.nameless(dev),
-        spot: () => screen.spot(dev, opt), boxes: () => screen.boxes(dev, w, opt), focus: () => screen.focus(dev, w, opt), check: () => screen.check(dev, w, ui, opt), checks: () => screen.checks(dev, w, opt), extras: () => screen.extras(dev, w, ui, opt), dismiss: () => screen.dismiss(dev, w, opt), back: () => screen.back(dev, opt), copy: () => screen.copy(dev, w, ui, opt),
+        spot: () => screen.spot(dev, opt), boxes: () => screen.boxes(dev, w, opt), focus: () => screen.focus(dev, w, opt), check: () => screen.check(dev, w, ui, opt), checks: () => screen.checks(dev, w, opt), extras: () => screen.extras(dev, w, ui, opt), dismiss: () => screen.dismiss(dev, w, { ...opt, ui }), back: () => screen.back(dev, opt), copy: () => screen.copy(dev, w, ui, opt),
         desktop: async () => { if (!opt.mac) { await dev.key('win+d'); return { summary: '바탕 화면으로 왔어요.', moved: true }; } const o = await pf.openApp('바탕 화면'); return { summary: o ? '바탕 화면 폴더를 열었어요.' : '바탕 화면을 열지 못했어요.', moved: !!o }; },
         where: () => screen.where(dev, opt), taps: () => screen.taps(dev, false, opt), menu: () => screen.taps(dev, true, opt), scroll: () => screen.scroll(dev, w, opt), type: () => screen.type(dev, w, ui, opt),
         windows: () => screen.windows(dev), go: () => screen.go(dev, w, pf.names), key: () => screen.key(dev, w, ui, opt), close: () => screen.close(dev, w, opt, pf.names),

@@ -1,6 +1,8 @@
 // 지금 쓰시는 창(컴퓨터)이나 앱 화면(휴대폰)에 대한 짧은 부탁. AI 없이 기기 안에서 한다.
 import { josa } from './text.js';
 import { checkTap, checkType, checkKey, before } from './guard.js';
+import { hand } from './aim.js';
+import { MAYBE } from './names.js';
 
 // ── 알아듣기 ─────────────────────────────
 const LEAD = /^(?:(?:음|어|저기|자|그럼|그러면|이제|말로야|지금|방금|좀|혹시)\s+)+/;
@@ -34,6 +36,8 @@ const POPUP = [
   re(`(?:(?:이|저|그|지금|떠 ?있는|뜬|나온|광고|안내|방금) ?)*(?:팝업|광고|대화 ?상자|알림 ?창|안내 ?창|공지 ?창|메시지 ?창|오류 ?창|경고 ?창)(?: ?창)?(?:들)?(?:을|를)?${HOW} ?(?:닫아|꺼|없애|치워|지워)${GIVE}(?:[.,]? ?(${TODAY})(?: ?해)?${GIVE})?`),
   re(`(?:(?:이|저) ?(?:팝업|창|광고)(?:은|는)? ?)?(${TODAY}) ?(?:하고 ?)?(?:닫아|눌러|체크해|해)${GIVE}`),
 ];
+/** 휴대폰의 "이 창 닫아 줘". 앱을 끄라는 말이 아니라 떠 있는 것을 닫으라는 말이다 */
+const SHUTWIN = re(`(?:(?:이|저|그|지금|떠 ?있는|뜬) ?)*창(?:을|를)?${HOW} ?(?:닫아|없애|치워)${GIVE}`);
 const BOX = '(?:입력 ?(?:칸|란|창)|검색 ?(?:칸|란|창)|주소 ?(?:칸|란|창)|채팅 ?(?:칸|란|창)|대화 ?(?:칸|란|창)|(?:글 ?)?쓰는 ?(?:칸|곳|데)|칸)';
 const FOCUS = re(`(?:(?:초점|커서|포커스)(?:을|를)? ?)?(?:([^.?!]{1,16}?) ?)?(${BOX})(?:으로|로|에)(?: ?(?:초점|커서|포커스)(?:을|를)?)?${HOW} ?(?:이동해|이동|가|옮겨|데려다|데려가|보내|놔|놓아|둬)${GIVE}`);
 const BOXES = re(`(?:여기(?:에|에서)? ?|이 ?(?:창|화면|페이지)(?:에|에서)? ?)?(?:내가 ?)?(?:입력 ?(?:칸|란)|(빈 ?칸|비어 ?있는 ?칸|안 ?(?:쓴|채운|적은) ?(?:칸|것|거)|빠진 ?(?:칸|것|거|데)|빼먹은 ?(?:칸|것|거|데)|빠뜨린 ?(?:칸|것|거|데)))(?:들)?(?:이|은|을|를|에)?${HOW} ?(?:뭐가?|어디에?|몇 ?개나?)? ?(?:야|지|뭐야|있|없|알려|읽어|말해|찾아)${SAID}(?: ?(?:알려|봐)${GIVE})?${GIVE}`);
@@ -81,6 +85,7 @@ export function wants(text, pc = false) {
   if (!t || t.length > 80 || /어떻게|방법|하는 ?법|말고|지 ?마|않(?! ?기)/.test(t)) return null;
   let m;
   if (pc && LIST.some((r) => r.test(t))) return { do: 'windows' };
+  if (!pc && ((m = t.match(POPUP[0])) || SHUTWIN.test(t))) return { do: 'dismiss', today: !!m?.[1] };
   if (BACK.test(t)) return { do: 'back' };
   if ((m = t.match(END))) { const up = /위|처음|앞/.test(m[1]); return pc ? { do: 'key', keys: up ? 'ctrl+home' : 'ctrl+end', mac: up ? 'cmd+up' : 'cmd+down', name: '맨 끝으로 가기를', say: up ? '맨 위로 왔어요.' : '맨 아래로 왔어요.' } : { do: 'scroll', dir: up ? 'up' : 'down', all: true }; }
   if (pc) {
@@ -264,17 +269,24 @@ export async function extras(dev, w, ui, { pc = true } = {}) {
   const say = [out.length ? `${josa(out.join(', '), '을/를')} 뺐어요.` : '뺀 것은 없어요.', kept.length ? `${josa(kept.join(', '), '은/는')} 그대로 두었어요.` : '', sad.length ? `${josa(sad.join(', '), '은/는')} 뺐는지 확인하지 못했어요. 지금 창 읽어 줘라고 해 보세요.` : ''];
   return { summary: say.filter(Boolean).join(' '), ...(s.more ? { details: ['아래에 더 있을 수 있어요. 아래로 내려 달라고 하신 뒤에 한 번 더 말씀해 주세요.'] } : {}) };
 }
-const SHUT = [/^(닫기|닫음|창닫기|팝업닫기|레이어닫기|광고닫기|알림닫기|닫기버튼|팝업창닫기|close|x|×|✕|✖|dismiss)$/i, /^(나중에|나중에하기|다음에|다음에하기|건너뛰기|괜찮습니다|관심없음|notnow|skip)$/i, /^(취소|아니요|아니오|cancel|no)$/i];
+const SHUT = [/^(닫기|닫음|창닫기|팝업닫기|레이어닫기|광고닫기|광고건너뛰기|알림닫기|닫기버튼|팝업창닫기|close|x|×|✕|✖|dismiss)$/i, /^(나중에|나중에하기|다음에|다음에하기|건너뛰기|괜찮습니다|관심없음|notnow|skip)$/i, /^(취소|아니요|아니오|cancel|no)$/i];
 const TODAYS = /오늘.*(안보|보지않|그만보|열지않|안열|보이지않)|(하루|일주일|7일).*(안보|보지않|열지않)|다시보지않|다시열지않/;
 /** 팝업이나 대화 상자 닫기. 창 전체를 닫는 버튼은 누르지 않는다 */
-export async function dismiss(dev, w, { pc = true } = {}) {
+export async function dismiss(dev, w, { pc = true, ui = null } = {}) {
   let s = await dev.look(); if (s.none || s.locked || s.busy) return { summary: empty(s, pc) };
   const first = s, main = (x) => x.items.filter((e) => !e.bar && e.label && !e.password), hit = (r) => main(s).find((e) => e.tap && !e.disabled && r.test(flat(e.label)) && checkTap(e, s.title) === 'ok');
   const shut = (r) => r.none || r.wid !== first.wid || main(first).filter((e) => !main(r).some((y) => y.label === e.label)).length > 0;
   const end = (r) => ({ summary: r.busy ? '닫기를 눌렀는데, 프로그램이 아직 바빠서 닫혔는지 확인하지 못했어요.' : `닫았어요.${r.none || r.wid === first.wid ? '' : ` 지금은 ${josa(r.title, '이에요/예요')}.`}`, moved: !r.none && !r.busy });
   if (w.today) { const t = hit(TODAYS); if (t) { const r = await dev.tap(t.id); if (r.none || r.wid !== s.wid || !main(r).some((e) => e.label === t.label)) return end(r); s = r; } }
-  const small = main(s).length < 14 && !main(s).some((e) => e.role === '링크'), x = hit(SHUT[0]) ?? hit(SHUT[1]) ?? (small ? hit(SHUT[2]) : null), r = x ? await dev.tap(x.id) : await dev.key('esc');
+  const small = main(s).length < 14 && !main(s).some((e) => e.role === '링크'), x = hit(SHUT[0]) ?? hit(SHUT[1]) ?? (small ? hit(SHUT[2]) : null); if (!x && !pc) return maybe(dev, s, ui, end, shut);
+  const r = x ? await dev.tap(x.id) : await dev.key('esc');
   return shut(r) ? end(r) : { summary: '닫을 팝업을 찾지 못했어요. 버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요. 창 전체를 닫으시려면 이 창 닫아 줘라고 하세요.' };
+}
+/** 휴대폰: 이름이 닫기인 버튼이 없을 때. 이름표 없는 버튼과 뒤로 가기는 여쭙고 나서만 누른다. 팝업이 아니면 보시던 화면을 나가게 된다 */
+async function maybe(dev, s, ui, end, shut) {
+  const g = s.items.filter((e) => e.tap && !e.disabled && !e.password && (e.label ?? '') === `${MAYBE}닫기`), e = g.length === 1 ? g[0] : null, no = { summary: '네, 누르지 않았어요. 닫기 버튼 어디 있어라고 하시면, 누르지 않고 찾아만 드려요.' };
+  if (!(await ui.confirm(e ? '이름표가 없는 버튼인데, 아마 닫기예요. 누를까요?' : '닫기 버튼을 찾지 못했어요. 뒤로 가기를 누르면 닫힐 수 있어요. 팝업이 아니면 보시던 화면에서 나가게 돼요. 누를까요?'))) return no;
+  const r = e ? await dev.tap(e.id) : await dev.back(); return shut(r) ? end(r) : { summary: `${e ? '그 버튼을' : '뒤로 가기를'} 눌렀는데 화면이 그대로예요. 화면 읽어 줘라고 하시면 무엇이 있는지 읽어 드려요.` };
 }
 export async function back(dev, { pc = false, mac = false } = {}) {
   const s = await dev.look(); if (s.none) return { summary: empty(s, pc) };
@@ -311,7 +323,7 @@ export async function key(dev, w, ui, { pc = true, mac = false } = {}) {
   const s = await dev.look(); if (s.none) return { summary: empty(s, pc) };
   const keys = mac ? w.mac ?? w.keys.replace('ctrl', 'cmd') : w.keys, at = s.items.find((e) => e.focus), v = w.told ? 'ok' : checkKey(keys, at, s.title, before(s.items, at));
   if (/\+c$/.test(keys) && ui.clip) return copy(dev, w, ui, { mac, all: false });
-  if (v === 'handoff') return { summary: '돈이 나갈 수 있는 버튼이라 직접 눌러 주세요.' };
+  if (v === 'handoff') return at ? hand(s, at, { pc, reader: ui.reader }) : { summary: '돈이 나갈 수 있는 버튼이라 직접 눌러 주세요.' };
   if (v === 'confirm' && !(await ui.confirm(`${s.title} 창에서 ${w.name}${/[을를]$/.test(w.name) ? '' : ' 키를'} 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
   const r = await dev.key(keys); if (w.say && r?.wid === s.wid && !r.busy && !fresh(s, r).length) return { summary: w.say };
   return told(w.say ?? (/[을를]$/.test(w.name) ? `${w.name} 눌렀어요.` : `${w.name} 키를 눌렀어요.`), s, r, { pc });

@@ -17,7 +17,7 @@ final class Apps {
     private record One(String name, String pkg, String cls) { }
     /** 사람들이 부르는 이름 → 앱 묶음 이름의 일부 */
     private static final Map<String, String> ALIAS = Map.ofEntries(
-            Map.entry("카톡", "com.kakao.talk"), Map.entry("카카오톡", "com.kakao.talk"), Map.entry("코레일", "com.korail.talk"), Map.entry("코레일톡", "com.korail.talk"),
+            Map.entry("카톡", "com.kakao.talk"), Map.entry("카카오톡", "com.kakao.talk"), Map.entry("코레일", "com.korail.talk"), Map.entry("코레일톡", "com.korail.talk"), Map.entry("기차", "com.korail.talk"), Map.entry("기차표", "com.korail.talk"), Map.entry("콩", "kr.co.kbs.kong"),
             Map.entry("씽큐", "com.lgeha.nuts"), Map.entry("엘지씽큐", "com.lgeha.nuts"), Map.entry("유튜브", "com.google.android.youtube"), Map.entry("쿠팡", "com.coupang.mobile"),
             Map.entry("배민", "com.sampleapp"), Map.entry("배달의민족", "com.sampleapp"), Map.entry("네이버", "com.nhn.android.search"), Map.entry("티맵", "com.skt.tmap.ku"),
             Map.entry("당근", "com.towneers.www"), Map.entry("지메일", "com.google.android.gm"), Map.entry("메일", "com.google.android.gm"), Map.entry("크롬", "com.android.chrome"),

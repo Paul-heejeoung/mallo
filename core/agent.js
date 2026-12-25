@@ -487,7 +487,7 @@ function amounts(s) {
   });
   const l = [...new Set(all)]; if (!l.length) return '';
   const top = Math.max(0, ...sums.map((x) => x.w)), sum = [...new Set(sums.filter((x) => x.w === top).map((x) => x.v))];
-  if (sum.length === 1) return ` 총액은 ${sum[0]}이에요.`;
+  if (sum.length === 1) return ` 총액은 ${sum[0]}이라고 적혀 있어요.`;
   if (l.length === 1) return ` 화면에 보이는 금액은 ${l[0]}이에요.`;
   return ` 화면에 금액이 ${l.length}개 있어요. ${l.slice(0, 5).join(', ')}${l.length > 5 ? `, 그 밖에 ${l.length - 5}개` : ''}. 어느 것이 총액인지는 알아보지 못했어요.`;
 }
