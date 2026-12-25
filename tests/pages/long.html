@@ -1,0 +1,9 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>긴 표와 긴 문단</title>
+<h1>노선별 첫차와 막차</h1>
+<p id="p"></p>
+<table border="1"><thead><tr><th>노선</th><th>첫차</th><th>막차</th><th>타는 곳과 알림</th></tr></thead><tbody id="b"></tbody></table>
+<p>표가 끝났습니다. 문의는 교통과입니다.</p>
+<script>
+p.textContent = Array.from({ length: 60 }, (_, i) => `${i + 1}째 알림은 정류장 위치가 바뀌었다는 것입니다.`).join(' ');
+b.innerHTML = Array.from({ length: 160 }, (_, i) => `<tr><td>${i + 1}번 버스</td><td>05:${String(i % 60).padStart(2, '0')}</td><td>23:${String(i % 60).padStart(2, '0')}</td><td>시청 앞 ${i % 7 + 1}번 정류장에서 타고, 낮에는 이십 분마다 한 대씩 옵니다. 저상 버스는 하루 여섯 번입니다</td></tr>`).join('');
+</script>

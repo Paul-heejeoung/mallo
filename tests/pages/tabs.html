@@ -1,0 +1,8 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>진료 안내</title><style>.panel{max-height:0;overflow:hidden}.open+.panel{max-height:500px}.on{font-weight:bold}</style><h1>진료 안내</h1>
+<div role=tablist><button role=tab aria-selected=true aria-controls=p1 id=t1>평일</button><button role=tab aria-selected=false aria-controls=p2 id=t2>토요일</button></div>
+<div role=tabpanel id=p1>평일 오전 9시부터 오후 6시</div><div role=tabpanel id=p2 hidden>토요일 오전 9시부터 오후 1시</div>
+<ul class=tab2><li class=on><a href="#a" onclick="sw(this,1);return false">내과</a></li><li><a href="#b" onclick="sw(this,2);return false">안과</a></li></ul><p id=doc>내과 의사는 김민수입니다</p>
+<h3 class=acc id=q1 tabindex=0 role=button aria-expanded=false>주차가 되나요</h3><div class=panel>지하 주차장이 있습니다</div>
+<details><summary>검진 준비물</summary><p>신분증을 가져오세요</p></details>
+<script>t1.onclick=()=>{t1.ariaSelected='true';t2.ariaSelected='false';p1.hidden=false;p2.hidden=true};t2.onclick=()=>{t2.ariaSelected='true';t1.ariaSelected='false';p2.hidden=false;p1.hidden=true};
+function sw(a,n){document.querySelectorAll('.tab2 li').forEach(x=>x.className='');a.parentNode.className='on';doc.textContent=n==1?'내과 의사는 김민수입니다':'안과 의사는 이영희입니다'}q1.onclick=()=>{q1.classList.toggle('open');q1.setAttribute('aria-expanded',q1.classList.contains('open'))}</script></html>

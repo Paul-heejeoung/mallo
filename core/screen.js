@@ -1,6 +1,6 @@
 // 지금 쓰시는 창(컴퓨터)이나 앱 화면(휴대폰)에 대한 짧은 부탁. AI 없이 기기 안에서 한다.
 import { josa } from './text.js';
-import { checkTap, checkType, checkKey } from './guard.js';
+import { checkTap, checkType, checkKey, before } from './guard.js';
 
 // ── 알아듣기 ─────────────────────────────
 const LEAD = /^(?:(?:음|어|저기|자|그럼|그러면|이제|말로야|지금|방금|좀|혹시)\s+)+/;
@@ -308,7 +308,7 @@ export async function type(dev, w, ui, { pc = false } = {}) {
 /** 키 누르기. 보내기나 닫기처럼 되돌리기 어려운 것은 여쭌다 */
 export async function key(dev, w, ui, { pc = true, mac = false } = {}) {
   const s = await dev.look(); if (s.none) return { summary: empty(s, pc) };
-  const keys = mac ? w.mac ?? w.keys.replace('ctrl', 'cmd') : w.keys, v = w.told ? 'ok' : checkKey(keys, s.items.find((e) => e.focus), s.title);
+  const keys = mac ? w.mac ?? w.keys.replace('ctrl', 'cmd') : w.keys, at = s.items.find((e) => e.focus), v = w.told ? 'ok' : checkKey(keys, at, s.title, before(s.items, at));
   if (/\+c$/.test(keys) && ui.clip) return copy(dev, w, ui, { mac, all: false });
   if (v === 'handoff') return { summary: '돈이 나갈 수 있는 버튼이라 직접 눌러 주세요.' };
   if (v === 'confirm' && !(await ui.confirm(`${s.title} 창에서 ${w.name}${/[을를]$/.test(w.name) ? '' : ' 키를'} 누를까요?`))) return { summary: '네, 누르지 않았어요.' };

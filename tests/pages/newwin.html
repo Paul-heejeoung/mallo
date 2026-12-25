@@ -1,0 +1,7 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>증명서 발급</title><h1>증명서 발급</h1><p>주민등록등본</p>
+<a href="/got?a=1" target=_blank>발급 안내 새 창</a>
+<button onclick="window.open('/got?b=1')">민원 안내 열기</button>
+<form action="/got" method=post target=_blank><input type=hidden name=kind value=등본><button>발급 신청서 열기</button></form>
+<form id=nice method=post><input type=hidden name=enc value=TOKEN123></form>
+<button onclick="const w=window.open('','chk','width=500,height=550');nice.action='/got';nice.target='chk';nice.submit();">본인 인증 창 열기</button>
+<button onclick="window.open('/got?c=1','p','width=400,height=300')||alert('팝업 차단을 해제해 주세요.')">신청 창 열기</button><p id=o></p></html>

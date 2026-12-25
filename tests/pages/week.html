@@ -1,0 +1,18 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>한빛방송 편성표</title>
+<style>body{margin:0;font:16px sans-serif}ul{list-style:none;margin:0;padding:0}.head{overflow:hidden;padding-left:50px;position:relative}.head li{float:left;width:100px;text-align:center}.head .prev{position:absolute;left:52px}.body{height:220px;overflow-y:auto;width:360px}.item{display:table;width:350px;table-layout:fixed}.item>div{display:table-cell}.hour{width:50px}.off{display:none!important}
+.cards{display:flex;flex-wrap:wrap;width:360px}.cards>div{width:115px;height:90px}.bar span{display:inline-block;width:115px;text-align:center}</style>
+<h1>한빛방송 편성정보</h1><p><a href="?w=1">주간</a> <a href="?d=1">일간</a></p>
+<ul class=head><li><a href="?d=24">12.24.(목)</a><li><a href="?d=25">12.25.(금)오늘</a><li><a href="?d=26">12.26.(토)</a><li class=off><a href="?d=27">12.27.(일)</a></ul>
+<div class=body><ul id=rows></ul></div>
+<h2>진료 시간</h2><div style="width:350px"><div style="display:flex"><b style="width:80px">구분</b><b style="width:90px">월요일</b><b style="width:90px">화요일</b><b style="width:90px">수요일</b></div><div style="display:flex"><span style="width:80px">내과</span><span style="width:90px">오전</span><span style="width:90px">쉼</span><span style="width:90px">오후</span></div><div style="display:flex"><span style="width:80px">안과</span><span style="width:90px">오후</span><span style="width:90px">오전</span><span style="width:90px">쉼</span></div></div>
+<h2>AI 답</h2><div role=table aria-label="주요 시간표"><div role=rowgroup><div role=row><div role=columnheader>출발</div><div role=columnheader>도착</div><div role=columnheader><span>열차 </span><span>종류</span></div><div role=columnheader>요금</div></div></div><div role=rowgroup><div role=row><div role=cell>05:03</div><div role=cell>06:02</div><div role=cell>KTX-산천</div><div role=cell>21,600원</div></div><div role=row><div role=cell>05:13</div><div role=cell>06:12</div><div role=cell>KTX</div><div role=cell></div></div></div></div>
+<h2>12월</h2><div role=grid><div role=row><div role=columnheader>금</div><div role=columnheader>토</div><div role=columnheader>일</div></div><div role=row><div><div role=gridcell><button onclick="picked.textContent='25일 고름'">25</button></div></div><div><div role=gridcell><button onclick="picked.textContent='26일 고름'">26</button></div></div><div><div role=gridcell><button disabled>27</button></div></div></div></div><p id=picked></p>
+<h2>상품</h2><div class=bar><span>낮은 가격순</span><span>인기순</span><span>후기순</span></div><div class=cards id=cards></div>
+<table id=long><tr><th>시각<th>목요일<th>금요일</tr></table>
+<script>
+const P={5:[['00 아침 뉴스'],['00 첫차 음악'],['10 농부의 하루']],18:[['05 오늘의 밥상'],['50 마당극'],['30 노래 마당']],19:[['05 복권 추첨','40 저녁 뉴스'],['05 가족 이야기','40 저녁 뉴스'],['55 저녁 뉴스']],21:[['00 사건 파일'],['50 우리 동네 1회'],['50 우리 동네 2회']],23:[[],['10 혼자 사는 집'],['10 쉬는 시간']]};
+rows.innerHTML=Array.from({length:24},(_,h)=>`<li class=item><div class=hour><span>${h}시</span></div>${[0,1,2,3].map(d=>`<div class="col${d}${d===3?' off':''}">${(P[h]?.[d]??[]).map(x=>`<div><div>${x.slice(0,2)}<span>분</span></div><a href="?p=${h}">${x.slice(3)}</a></div>`).join('')}</div>`).join('')}</li>`).join('');
+document.querySelector('.body').scrollTop=rows.children[17].offsetTop-rows.offsetTop;
+cards.innerHTML=Array.from({length:6},(_,i)=>`<div><a href="?c=${i}">두부 ${i+1}호</a><p>${i+1},000원</p></div>`).join('');
+const t=(s)=>s+' '+'재미있는 이야기를 길게 들려드립니다. '.repeat(14);long.insertAdjacentHTML('beforeend',`<tr><th>저녁 7시<td>${t('사건 파일')}<td>${t('가족 이야기')}</tr><tr><th>저녁 9시<td>${t('복권 추첨')}<td>${t('우리 동네')}</tr>`);
+</script></html>

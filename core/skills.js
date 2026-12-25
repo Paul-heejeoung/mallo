@@ -1,6 +1,7 @@
 // AI 없이도 되는 일. 평생 무료.
 import { josa, clock } from './text.js';
-import { checkTap } from './guard.js';
+import { checkTap, before, vague } from './guard.js';
+import { mask } from './privacy.js';
 import { describe, find, told } from './screen.js';
 import { hand, seek, below } from './aim.js';
 
@@ -105,9 +106,9 @@ export async function press(platform, text, ui) {
   if (here && !e) return { summary: '지금 어느 버튼에 계신지 알 수 없어요. 버튼 이름을 말씀해 주세요. 버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요.' };
   if (!e) return { summary: `지금 화면에는 ${josa(want || '그런', '이라는/라는')} 버튼이 없어요.${pc ? ' 버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요.' : ''}` };
   if (e.disabled) return { summary: `${josa(e.label, '은/는')} 지금은 누를 수 없는 버튼이에요.` };
-  const v = checkTap(e, s.title);
+  const near = before(s.items, e), v = checkTap(e, s.title, near);
   if (v === 'handoff') return dev.aim ? hand(s, e, { pc, reader: ui.reader }) : { summary: `${josa(e.label, '은/는')} 돈이 나갈 수 있는 버튼이라 직접 눌러 주세요.` };
-  if (v === 'confirm' && !(await ui.confirm(`'${e.label || '이름 없는'}' 버튼을 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
+  if (v === 'confirm' && !(await ui.confirm(`${vague(e) ? `화면에 '${mask(near.slice(-120)).text}'라고 적혀 있어요. ` : ''}'${e.label || '이름 없는'}' 버튼을 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
   // 눌러서 무엇이 바뀌었는지 말한다. 켜짐, 꺼짐처럼 눈으로만 알 수 있던 것이다
   return told(`${josa(e.label || '버튼', '을/를')} 눌렀어요.`, s, await dev.tap(e.id), { pc });
 }

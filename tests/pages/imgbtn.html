@@ -1,0 +1,12 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>주문서 작성</title>
+<style>.ic{display:inline-block;width:40px;height:40px;background:#ccc}img{width:90px;height:36px;display:inline-block;background:#ddd}</style>
+<h1>주문서 작성</h1><p>두부 2모, 총 5,960원</p>
+<form action="/pay" id=f1><input type=image name=btn_order src="/x.gif" alt="결제하기" width=90 height=36></form>
+<a href="/pay?a"><img src="/img/btn_pay.gif"></a>
+<a href="/pay?b"><span class=ic></span></a>
+<a href="/pay?c"><img src="/img/btn_order.gif" alt="주문하기"></a>
+<a href="/pay?d" title="결제하기"><span class=ic></span></a>
+<button onclick="location='/pay?e'"><span class=ic></span></button>
+<div onclick="location='/pay?f'" class=ic></div>
+<button onclick="location='/pay?g'"><svg width=20 height=20><title>결제하기</title><rect width=20 height=20 /></svg></button>
+</html>

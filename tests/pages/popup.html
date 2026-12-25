@@ -1,0 +1,10 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>구민체육센터</title>
+<style>.layer{position:fixed;z-index:9999;top:80px;left:20px;right:20px;background:#fff;border:2px solid;padding:20px}.dim{position:fixed;inset:0;background:#0008;z-index:9998}</style>
+<nav id=n></nav><h1>자유 수영 신청</h1><p>12월 26일 토요일 오전 9시</p><button onclick="apply()">신청하기</button>
+<div id=rows></div><footer>주소와 전화번호</footer>
+<div id=layer></div>
+<script>
+for(let i=1;i<=+(new URLSearchParams(location.search).get('n')||120);i++)n.insertAdjacentHTML('beforeend','<a href="/ok.html">메뉴 '+i+'</a> ');
+for(let i=1;i<=+(new URLSearchParams(location.search).get('r')||150);i++)rows.insertAdjacentHTML('beforeend','<p>이용 안내 '+i+'번 항목입니다</p>');
+function apply(){layer.innerHTML='<div class=dim></div><div class=layer><strong>안내</strong><p>정원이 차서 대기 7번으로 접수됩니다. 대기로 신청하시겠습니까?</p><button onclick="layer.innerHTML=\'\'">취소</button> <button onclick="layer.innerHTML=\'<div class=layer><p>대기 신청이 완료되었습니다</p></div>\'">확인</button></div>'}
+</script></html>
