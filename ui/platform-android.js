@@ -57,7 +57,7 @@ export function android() {
     eyes: { open: () => call('see.open'), frame: (t) => call('see.frame', t), snap: () => call('see.snap'), light: (on) => call('see.light', on), close: () => call('see.close'), test: (f) => call('see.test', f) },
     share: (pkg, text) => call('share', pkg, text),
     peek,
-    ...(full ? { phone, messages: { ready: () => call('msg.ready'), openSettings: () => call('msg.openSettings'), list: () => call('msg.list'), reply: (id, t) => call('msg.reply', id, t) } } : {}),
+    ...(full ? { phone, messages: { ready: () => call('msg.ready'), openSettings: () => call('msg.openSettings'), list: async () => (await call('msg.list')).filter((t) => !t.veiled), veiled: async () => (await call('msg.list')).filter((t) => t.veiled), open: (id) => call('msg.open', id), reply: (id, t) => call('msg.reply', id, t) } } : {}),
     calendar: { list: (a, b) => call('calendar.list', a, b), add: (e) => call('calendar.add', e) },
     web: makeWeb({ load: (u) => call('web.load', u), run: (js, act) => call('web.run', js, !!act), said: () => call('web.said'), answer: (l) => call('web.answer', l), loading: () => call('web.loading'), back: () => call('web.back'), show: () => call('web.show'), hide: () => call('web.hide') }),
     log: (t) => call('log', t), ready: () => { window.mallo.on((e) => { if (e.type === 'state') call('state', e.state); }); return call('ready'); },

@@ -89,7 +89,7 @@ export class Mallo {
     this.autoListen = true; this.follow = platform.kind === 'android'; this.voice = 'auto';
     // 다른 화면으로 넘어가기 전에, 화면 낭독기가 안내를 다 읽게 둔다
     // away: 그 화면에서 이어서 하실 일이 있다. 돌아오실 때까지 마이크를 다시 켜지 않는다. 119(sos)는 기다리지 않으므로 여기에 넣지 않는다
-    for (const [o, k, away] of [[platform, 'openUrl', 1], [platform, 'oauth'], [platform, 'share', 1], [platform.phone, 'openSettings'], [platform.messages, 'openSettings'], [platform.outside, 'dial', 1], [platform.outside, 'sms', 1], [platform.outside, 'showAlarms', 1], [platform.outside, 'pick']]) { const f = o?.[k]; if (f) o[k] = async (...a) => { const n = this.stops; await this.speaker.settled(); if (this.stops !== n) throw new Cancelled(); if (away) this.out = true; return f.apply(o, a); }; }
+    for (const [o, k, away] of [[platform, 'openUrl', 1], [platform, 'oauth'], [platform, 'share', 1], [platform.phone, 'openSettings'], [platform.messages, 'openSettings'], [platform.messages, 'open', 1], [platform.outside, 'dial', 1], [platform.outside, 'sms', 1], [platform.outside, 'showAlarms', 1], [platform.outside, 'pick']]) { const f = o?.[k]; if (f) o[k] = async (...a) => { const n = this.stops; await this.speaker.settled(); if (this.stops !== n) throw new Cancelled(); if (away) this.out = true; return f.apply(o, a); }; }
     platform.reader?.onChange?.(() => this.setVoice(this.voice, false));
     platform.onRoute?.((r) => this.speaker.routeChanged(r));
   }
@@ -1061,14 +1061,17 @@ export class Mallo {
     if (!(await this.#needLetters())) return;
     if (r.do !== 'read') return this.#send(r);
     const seen = (this.seen ??= new Map()), all = (await L.list()).filter((t) => !r.app || t.kind === r.app), name = r.app === 'sms' ? '문자' : r.app === 'kakao' ? '카카오톡' : '메시지';
+    const end = (t) => t.items.at(-1).time, veil = ((await L.veiled?.()) ?? []).filter((t) => t.fresh && (!r.app || t.kind === r.app) && end(t) > (seen.get(t.id) ?? 0)).sort((a, b) => end(b) - end(a)); // 왔는데 휴대폰이 가린 것. 없다고 말하면 안 된다
     if (r.find === 'code') {
       const hit = all.flatMap((t) => t.items.filter((x) => x.from !== '나' && /인증|코드|OTP/i.test(x.text) && /\d{4,8}/.test(x.text)).map((x) => ({ t, x }))).sort((a, b) => b.x.time - a.x.time)[0];
+      if (veil.length && end(veil[0]) > (hit?.x.time ?? 0)) return this.#veiled(veil); // 더 새것이 가려져 있으면, 읽을 수 있는 예전 인증번호를 새것처럼 읽지 않는다
       if (!hit) return this.speaker.say('인증번호가 든 문자를 찾지 못했어요. 요즘 휴대폰은 인증번호를 다른 앱에 보여 주지 않기도 해요. 그럴 때는 문자 앱에서 톡백으로 들어 주세요.');
       return this.speaker.present({ summary: { text: () => `${ago(hit.x.time, this.now())} 온 문자예요. ${hit.x.text}` }, details: ['인증번호는 누구에게도 알려 주지 마세요.'], private: true });
     }
     if (r.maybe && !match(all, r.who).length) r = { ...r, who: null };
     let list = r.who ? match(all, r.who) : all.filter((t) => t.items.some((x) => x.from !== '나') && t.fresh && t.items.filter((x) => x.from !== '나').at(-1).time > (seen.get(t.id) ?? 0));
-    if (r.who && !list.length) { if (r.soft) return this.#route(text, 'unsure', 0.5); return this.speaker.say(`${josa(r.who, '이/가')} 보낸 ${josa(name, '을/를')} 찾지 못했어요. 저는 알림으로 온 것만 읽을 수 있어요.`); }
+    if (r.who && !list.length) { if (r.soft) return this.#route(text, 'unsure', 0.5); if (veil.length) return this.#veiled(veil, `${josa(r.who, '이/가')} 보낸 ${josa(name, '은/는')} 찾지 못했어요. 그런데 `); return this.speaker.say(`${josa(r.who, '이/가')} 보낸 ${josa(name, '을/를')} 찾지 못했어요. 저는 알림으로 온 것만 읽을 수 있어요.`); }
+    if (!list.length && veil.length) return this.#veiled(veil);
     if (!list.length) {
       list = all.filter((t) => t.items.some((x) => x.from !== '나')).slice(0, 1);
       if (!list.length) return this.speaker.say(`새로 온 ${josa(name, '은/는')} 없어요. 저는 알림으로 온 것만 읽을 수 있어요.`);
@@ -1084,8 +1087,19 @@ export class Mallo {
     const lines = list.map((t) => { const since = r.who && !t.fresh ? 0 : seen.get(t.id) ?? 0, at = t.items.at(-1).time; return { talk: t, text: () => tell(t, since, this.now()), done: () => seen.set(t.id, Math.max(at, seen.get(t.id) ?? 0)) }; });
     const p = this.speaker.present({ summary: lines[0], details: lines.slice(1), private: true, first: true });
     this.read = { talks: list, at: this.now() }; if (await p === 'stopped') return;
+    const more = r.who ? [] : veil.filter((t) => end(t) > ((this.veils ??= new Map()).get(t.id) ?? 0)); if (more.length && !this.pending) return this.#veiled(more, '그리고 ');
     if (this.gate.trust?.how === 'company' && !this.toldWho) { this.toldWho = true; await this.speaker.say('누가 보냈는지만 들으시려면, 누가 보냈어라고 물어보세요.', { remember: false }); }
     if (this.speaker.length !== 'short' && !this.toldReply && list[0].canReply && !this.pending) { this.toldReply = true; await this.speaker.say('답장하시려면 답장해 줘라고 말씀하세요.', { remember: false }); }
+  }
+  /** 안드로이드 15부터는 휴대폰이 인증번호나 대표번호로 온 문자를 가려서 다른 앱에 보여 주지 않기도 한다. 온 것을 알리고, 그 대화를 열어 드린다. 가린 것을 몰래 읽지는 않는다 */
+  async #veiled(l, lead = '') {
+    const pf = this.platform, t = l[0], n = l.length, k = { sms: '문자', kakao: '카카오톡' }[t.kind] ?? '메시지', end = (x) => x.items.at(-1).time, say = (x, o) => this.speaker.say(x, o), rd = this.speaker.reader;
+    this.veils ??= new Map(); for (const x of l) this.veils.set(x.id, end(x));
+    if (!(await this.confirm(`${lead}${ago(end(t), this.now())} 온 ${josa(n > 1 ? `${k} ${n}개` : k, '은/는')} 휴대폰이 중요한 내용일 수 있다고 보고 가려 두어서, 저는 읽지 못해요. ${rd ? '열면 톡백이 소리 내어 읽어요. ' : ''}${n > 1 ? '가장 새로 온' : '그'} ${josa(k, '을/를')} 열까요?`))) return say('네.');
+    this.seen.set(t.id, end(t));
+    await say(rd ? '네, 열게요. 맨 아래에 있는 것이 새로 온 글이에요.' : `네, 열게요.${pf.phone && await pf.phone.ready() ? ' 열린 뒤에 저를 불러 지금 화면 읽어 줘라고 하시면 읽어 드려요.' : ''}`, { remember: false });
+    if (await pf.messages.open(t.id)) return;
+    const r = await pf.openApp?.(k).catch(() => null); return say(r ? `그 대화로 바로 가지는 못해서 ${r} 앱을 열었어요.` : `열지 못했어요. ${k === '메시지' ? '그' : k} 앱에서 직접 들어 주세요.`);
   }
   /** "이 문자 사기야?" 정해진 조언만 하지 않고, 그 문자를 보고 의심되는 점을 말한다. 보낸 분과 내용은 소리 내지 않는다 */
   async #scam({ of }) {
@@ -1095,7 +1109,9 @@ export class Mallo {
     if (!L || !(await L.ready())) return say(this.platform.full === false ? `말로 기본판이라 온 문자를 바로 보지 못해요. 그 글을 길게 눌러 공유하고 말로를 고르시면, 의심되는 점을 말씀드려요. ${GEN}` : GEN);
     const last = (t) => t.items.filter((x) => x.from !== '나').at(-1), ok = (t) => (!of || t.kind === of) && !!last(t), read = this.read && now - (this.read.at ?? 0) < 600000 && this.read.talks.length === 1 ? this.read.talks[0] : null;
     const l = (await L.list()).filter(ok).sort((a, b) => last(b).time - last(a).time), t = read && ok(read) ? l.find((x) => x.id === read.id) ?? read : l[0]; // 방금 들으신 것이 먼저다
-    const name = (k) => (k === 'sms' ? '문자' : k === 'kakao' ? '카카오톡' : '메시지'); if (!t) return say(`알림으로 온 ${josa(name(of), '이/가')} 없어서 보지 못했어요. ${GEN}`);
+    const name = (k) => (k === 'sms' ? '문자' : k === 'kakao' ? '카카오톡' : '메시지'), v = read ? null : ((await L.veiled?.()) ?? []).filter((x) => x.fresh && (!of || x.kind === of)).sort((a, b) => b.items.at(-1).time - a.items.at(-1).time)[0];
+    if (v && v.items.at(-1).time > (t ? last(t).time : 0)) return say(`${ago(v.items.at(-1).time, now)} 온 ${josa(name(v.kind), '은/는')} 휴대폰이 내용을 가려 두어서 보지 못했어요. ${GEN}`);
+    if (!t) return say(`알림으로 온 ${josa(name(of), '이/가')} 없어서 보지 못했어요. ${GEN}`);
     if (hidden(t)) return say(`온 ${name(t.kind)}의 내용이 알림에 나오지 않아서 보지 못했어요. ${GEN}`);
     const end = last(t).time; return say(verdict(t.items.filter((x) => x.from !== '나' && end - x.time < 600000).slice(-4).map((x) => x.text).join('\n'), ago(end, now), name(t.kind)));
   }

@@ -44,6 +44,7 @@ final class Panel {
         if (Build.VERSION.SDK_INT >= 28) box.setAccessibilityPaneTitle(null);
         msg = new TextView(c); msg.setTextColor(Color.WHITE); msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19); msg.setMaxLines(6); msg.setEllipsize(TextUtils.TruncateAt.END); msg.setLineSpacing(0, 1.15f); msg.setPadding(dp(4), 0, dp(4), dp(8));
         msg.setFocusable(true); msg.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        if (Build.VERSION.SDK_INT >= 33) { msg.setTextLocale(java.util.Locale.KOREAN); msg.setLineBreakWordStyle(android.graphics.text.LineBreakConfig.LINE_BREAK_WORD_STYLE_PHRASE); } // 낱말 가운데에서 줄이 바뀌지 않게
         picks = new LinearLayout(c); picks.setOrientation(LinearLayout.VERTICAL);
         tools = new LinearLayout(c); tools.setOrientation(LinearLayout.HORIZONTAL);
         more = new LinearLayout(c); more.setOrientation(LinearLayout.HORIZONTAL);

@@ -48,7 +48,7 @@ try {
   });
   await step('손전등: 불빛이 정말 켜지고 꺼진다. 카메라 권한은 묻지 않는다', async () => {
     sh('pm revoke app.mallo android.permission.CAMERA'); sh('am start -W -n app.mallo/.MainActivity'); await attach(); await home(); sh('logcat -c');
-    await answer('손전등 켜 줘'); const s = (await said()).at(-1); assert.match(s, /손전등을 켰어요|쓸 불이 없어요/); console.log(`   (${s})`); if (/켰어요/.test(s)) { await until(() => /torch|Torch/.test(sh('dumpsys media.camera')), '불빛'); await answer('손전등 꺼 줘'); await heard(/손전등을 껐어요/); }
+    await answer('손전등 켜 줘'); const s = (await said()).at(-1); assert.match(s, /손전등을 켰어요|쓸 불이 없어요/); console.log(`   (${s})`); if (/켰어요/.test(s)) { const torch = () => sh('dumpsys media.camera').match(/Torch for camera id \S+ turned (on|off)/)?.[1]; await until(() => torch() === 'on', '불빛이 정말 켜짐'); await answer('손전등 꺼 줘'); await heard(/손전등을 껐어요/); await until(() => torch() === 'off', '불빛이 정말 꺼짐'); }
     assert.notEqual(front(), 'com.google.android.permissioncontroller'); sh('pm grant app.mallo android.permission.CAMERA');
   });
   const listen = (on) => sh(`cmd notification ${on ? 'allow' : 'disallow'}_listener app.mallo/app.mallo.Letters`), ways = ED === 'full' ? ['그 앱에 바로 말해서', '이어폰 버튼을 누른 것처럼'] : ['이어폰 버튼을 누른 것처럼'];

@@ -22,6 +22,10 @@ public class Main extends Activity {
         String show = getIntent().getStringExtra("show"); if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(getIntent().getBooleanExtra("over", false)); // 걸려 온 전화나 알람처럼 잠금 화면 위에 뜬다
         if ("home".equals(show) || "pass".equals(show)) { setTitle(show.equals("home") ? "우리집" : "본인확인"); setContentView(new Drawn(this, show.equals("pass"))); return; }
         if ("web".equals(show)) { android.webkit.WebView w = new android.webkit.WebView(this); w.loadDataWithBaseURL("https://shop.example/", SHOP, "text/html", "utf-8", null); setContentView(w); return; }
+        if ("page".equals(show)) { // 꾸민 화면을 받아 띄운다. 지어낸 가게 화면에서 말로가 정말 하는 것을 찍을 때 쓴다: --es html "$(base64 < 화면.html)"
+            android.webkit.WebView w = new android.webkit.WebView(this); w.getSettings().setJavaScriptEnabled(true); w.setVerticalScrollBarEnabled(false); w.setHorizontalScrollBarEnabled(false); w.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null); // 가상 휴대폰에서 찍을 때 화면이 조각나지 않게
+            w.loadDataWithBaseURL("https://shop.example/", new String(android.util.Base64.decode(getIntent().getStringExtra("html"), 0), java.nio.charset.StandardCharsets.UTF_8), "text/html", "utf-8", null); setContentView(w); return;
+        }
         if ("mart".equals(show)) { mart(r); return; }
         if ("ask".equals(show)) { // 글 위에 뜬 대화 상자
             TextView n = new TextView(this); n.setText("뒤에 있는 글"); r.addView(n); Button z = new Button(this); z.setText("뒤에 있는 버튼"); r.addView(z);

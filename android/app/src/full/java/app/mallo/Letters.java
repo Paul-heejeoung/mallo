@@ -28,7 +28,7 @@ import java.util.Map;
 public class Letters extends NotificationListenerService {
     static volatile Letters self;
     private record Line(String from, String text, long time) { }
-    private static final class Talk { String id, app, kind, who, key; boolean group, fresh; Notification.Action reply; final List<Line> lines = new ArrayList<>(); }
+    private static final class Talk { String id, app, kind, who, key; boolean group, fresh, veiled; Notification.Action reply; PendingIntent open; final List<Line> lines = new ArrayList<>(); }
     private static final Map<String, Talk> talks = new LinkedHashMap<>();
 
     @Override public void onListenerConnected() {
@@ -60,6 +60,14 @@ public class Letters extends NotificationListenerService {
     }
     private static String s(CharSequence c) { return c == null ? "" : c.toString().replaceAll("[\\s\\u200b\\ufffc]+", " ").trim(); }
 
+    /** 안드로이드 15부터는 인증번호 같은 것이 들었다고 보이면, 휴대폰이 보낸 분과 내용을 지우고 이 한마디만 넘겨준다. 대표번호(1588…)로 온 문자도 번호가 인증번호처럼 보여서 자주 지워진다 */
+    private static String veil() { try { android.content.res.Resources r = android.content.res.Resources.getSystem(); int id = r.getIdentifier("redacted_notification_message", "string", "android"); return id == 0 ? "" : s(r.getString(id)); } catch (Exception e) { return ""; } }
+    private static boolean veiled(Parcelable[] ms, String title, String text) {
+        if (Build.VERSION.SDK_INT < 35) return false; String v = veil(); if (!v.isEmpty() && v.equals(text)) return true;
+        if (ms == null || ms.length != 1 || !(ms[0] instanceof Bundle b)) return false;
+        return !v.isEmpty() && v.equals(s(b.getCharSequence("text"))) || title.isEmpty() && s(b.getCharSequence("sender")).isEmpty();
+    }
+
     private void take(StatusBarNotification sbn) {
         String kind = kind(sbn.getPackageName()); if (kind == null) return;
         Notification n = sbn.getNotification(); Bundle x = n.extras; if (x == null) return;
@@ -72,6 +80,10 @@ public class Letters extends NotificationListenerService {
         boolean summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
         // 여러 알림을 묶은 "안 읽은 메시지 3개"는 내용이 아니다
         if (ms == null && (summary || reply == null && !Notification.CATEGORY_MESSAGE.equals(n.category))) return;
+        if (veiled(ms, title, text)) {
+            String id = sbn.getPackageName() + "|" + (sbn.getTag() == null ? "" : sbn.getTag()) + "|"; Talk t = new Talk(); t.id = id; t.kind = kind; t.app = kind.equals("kakao") ? "카카오톡" : "문자"; t.who = ""; t.key = sbn.getKey(); t.fresh = t.veiled = true; t.open = n.contentIntent; t.lines.add(new Line("", "", sbn.getPostTime()));
+            synchronized (talks) { talks.remove(id); talks.put(id, t); } return;
+        }
         List<Line> got = new ArrayList<>(); String one = null; boolean many = false;
         if (ms != null) for (Parcelable p : ms) if (p instanceof Bundle b) {
             String from = s(b.getCharSequence("sender"));
@@ -88,7 +100,7 @@ public class Letters extends NotificationListenerService {
         String id = sbn.getPackageName() + "|" + (sbn.getTag() == null ? "" : sbn.getTag()) + "|" + who;
         synchronized (talks) {
             Talk t = talks.remove(id); if (t == null) t = new Talk();
-            t.id = id; t.kind = kind; t.who = who; t.group = group; t.key = sbn.getKey(); t.fresh = true; if (reply != null) t.reply = reply;
+            t.id = id; t.kind = kind; t.who = who; t.group = group; t.key = sbn.getKey(); t.fresh = true; t.open = n.contentIntent; if (reply != null) t.reply = reply;
             t.app = kind.equals("kakao") ? "카카오톡" : "문자";
             for (Line l : got) { boolean had = false; for (Line o : t.lines) if (o.text.equals(l.text) && (ms == null ? l.time == o.time : Math.abs(o.time - l.time) < 1500)) { had = true; break; } if (!had) t.lines.add(l); }
             t.lines.sort((a, b) -> Long.compare(a.time, b.time)); while (t.lines.size() > 30) t.lines.remove(0);
@@ -111,7 +123,7 @@ public class Letters extends NotificationListenerService {
             l = new ArrayList<>(talks.values()); l.removeIf(t -> t.lines.isEmpty()); l.sort((a, b) -> Long.compare(b.lines.get(b.lines.size() - 1).time, a.lines.get(a.lines.size() - 1).time));
             for (Talk t : l) {
                 JSONArray it = new JSONArray(); for (Line x : t.lines) it.put(new JSONObject().put("from", x.from).put("text", x.text).put("time", x.time));
-                out.put(new JSONObject().put("id", t.id).put("app", t.app).put("kind", t.kind).put("who", t.who).put("group", t.group).put("fresh", t.fresh).put("canReply", t.reply != null).put("items", it));
+                out.put(new JSONObject().put("id", t.id).put("app", t.app).put("kind", t.kind).put("who", t.who).put("group", t.group).put("fresh", t.fresh).put("canReply", t.reply != null).put("veiled", t.veiled).put("items", it));
             }
         }
         return out;
@@ -128,6 +140,15 @@ public class Letters extends NotificationListenerService {
             App.core().main.postDelayed(() -> re.ok(true), 4000);
             synchronized (talks) { Talk t = talks.get(id); if (t != null) t.lines.add(new Line("나", text, System.currentTimeMillis())); }
         } catch (PendingIntent.CanceledException e) { synchronized (talks) { Talk t = talks.get(id); if (t != null) t.reply = null; } re.fail("답장할 수 없는 대화"); }
+    }
+    /** 알림을 누른 것처럼 그 대화를 연다. 못 열었으면 거짓 */
+    static void open(Core core, String id, Core.Reply re) {
+        PendingIntent p; synchronized (talks) { Talk t = talks.get(id); p = t == null ? null : t.open; }
+        if (p == null) { re.ok(false); return; }
+        try {
+            Bundle o = Build.VERSION.SDK_INT < 34 ? null : android.app.ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
+            p.send(core.app, 0, null, null, null, null, o); re.ok(true);
+        } catch (PendingIntent.CanceledException e) { re.ok(false); }
     }
     static void openSettings(Core core) {
         ComponentName me = new ComponentName(core.app, Letters.class);
