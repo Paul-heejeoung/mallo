@@ -3,7 +3,7 @@ using System; using System.Collections.Generic; using System.Diagnostics; using 
 using UIA; using Windows.Graphics.Imaging; using Windows.Media.Ocr;
 static class Probe {
     [STAThread] static void Main(string[] a) {
-        SetProcessDpiAwarenessContext(new IntPtr(-4)); Console.OutputEncoding = new UTF8Encoding(false);
+        SetProcessDpiAwarenessContext(new IntPtr(-4)); Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
         switch (a[0]) { case "win": Win(); break; case "wpf": Wpf(); break; case "read": Console.WriteLine(Read(New(), new IntPtr(long.Parse(a[1])))); break; case "block": Block(); break; case "front": Front(); break; case "ocr": Ocr(); break; case "desk": Desk(); break; }
     }
     static void P(string s) { Console.WriteLine(s); Console.Out.Flush(); }
