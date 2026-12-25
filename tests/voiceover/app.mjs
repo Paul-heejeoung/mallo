@@ -108,7 +108,7 @@ try {
     await tabKey('말로에 다시', '너는 누구야'); await tabKey('다시 텍스트 편집기로'); await call('너는 누구야', NOTE); if (!(await esc())) await tabKey('텍스트 편집기로'); await call('지금 몇 시야'); await esc();
   }, 90);
   await part('long', '텍스트 편집기에서 불러 여러 줄 답 듣기 (날씨)', async () => {
-    await page.eval(`mallo.platform.store.set('city', { name: '수원', lat: 37.26, lon: 127.03 })`); await call('오늘 날씨', KEEP, { least: 6500 }); await esc(); await call('오늘 날씨', AFTER, { least: 6500 }); await right(3); await esc(); await call('오늘 날씨', NOTE, { least: 6500 }); await esc();
+    await page.eval(`mallo.platform.store.set('city', '수원')`); await call('오늘 날씨', KEEP, { least: 6500 }); await esc(); await call('오늘 날씨', AFTER, { least: 6500 }); await right(3); await esc(); await call('오늘 날씨', NOTE, { least: 6500 }); await esc();
   }, 80);
   await part('question', '텍스트 편집기에서 부른 뒤 여쭙는 말과 고르기', async () => {
     await call('말로 끝내 줘'); book.say(`    (아니요까지 탭 ${await tabTo(/^아니요/)}번)`); await calm(); await step('아니요에서 스페이스', () => hands.key('space'), { least: 3000 }); await see(); await esc();

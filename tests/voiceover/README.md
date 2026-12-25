@@ -64,7 +64,7 @@ gh workflow run voiceover-app.yml -R Paul-heejeoung/mallo --ref vo-lab -f run="c
 
 ## 알아 둘 것
 
-- macOS 26(`macos-26`)에서는 소리가 녹음되지 않아 글로만 봅니다. `(글로만)`이라고 적힙니다. macOS 27(`xcode-27`)에서는 소리까지 봅니다.
+- 드물게 소리가 녹음되지 않는 맥이 배정됩니다. 그때는 글로만 보고 `(글로만)`이라고 적습니다.
 - 보이스오버를 글로 물어보려면 보이스오버 유틸리티의 "AppleScript로 제어하도록 허용"이 켜져 있어야 합니다. 맥 15부터 그 설정은 `~/Library/Group Containers/group.com.apple.VoiceOver/Library/Preferences/com.apple.VoiceOver4/default`에 있습니다(`ready.sh`).
 - 한글은 다 만든 글자를 바로 넣습니다. 입력기를 거치지 않으므로 한글을 치는 동안 들리는 말은 실제와 다릅니다.
 - 깃허브의 맥은 알림 센터를 꺼 둡니다. 알림을 시험할 때만 켭니다.
