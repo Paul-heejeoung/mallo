@@ -3,8 +3,8 @@ import { spawn, execFileSync } from 'node:child_process'; import fs from 'node:f
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const flat = (s) => s.replace(/\s+/g, ' ').trim();
-/** 파워셸로 한 가지를 하고 나온 글을 돌려준다 */
-export const ps = (c) => execFileSync('pwsh', ['-NoProfile', '-Command', `[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ${c}; exit 0`], { encoding: 'utf8' }).trim();
+/** 파워셸로 한 가지를 하고 나온 글을 돌려준다. 깃허브의 ARM 윈도우에서는 파워셸이 켜지다가 죽을 때가 있어 한 번 더 해 본다 */
+export const ps = (c, again = true) => { try { return execFileSync('pwsh', ['-NoProfile', '-Command', `[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ${c}; exit 0`], { encoding: 'utf8' }).trim(); } catch (e) { if (!again) throw e; return ps(c, false); } };
 
 /** 손: 진짜 키 입력, 앞에 있는 창, 화면 찍기 */
 export class Hands {
@@ -20,6 +20,9 @@ export class Hands {
   /** 그 프로그램의 글 쓰는 칸에 지금 적혀 있는 글과 커서 자리 {text, from, to} */
   written(app = 'notepad') { return this.do('written', { app }).catch((e) => ({ error: e.message })); }
   front() { return this.do('front'); }
+  /** 앞 창이 바뀌는 순간을 적기 시작한다. {k: 알림(윈도우가 바뀌었다고 알림) 또는 바뀜(정말 바뀜), win, front(그때 정말 앞에 있었는지)} */
+  async watch(file) { await this.do('watch', { file }); this.file = file; }
+  fronts(from) { try { return fs.readFileSync(this.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.t >= from); } catch { return []; } }
   close() { this.p.stdin.end(); }
 }
 
@@ -110,6 +113,8 @@ export class Book {
     if (!out.some((h) => h.text)) this.say('    (아무 말도 들리지 않음)');
     for (const h of out) this.say(`    +${(h.at / 1000).toFixed(1)}초 ${h.sound ? `(효과음 ${h.sound})` : h.came ? `(앞에 온 창 ${h.came})` : `${h.text}${h.cut != null ? `  ✂ 끊김. 들린 데까지: "${h.cut}"` : ''}`}`);
     if (lost.length) this.say(`    읽으려다 못 한 말: ${lost.join(' / ')}`);
+    const moved = this.hands.fronts(t0), late = (e) => `+${((e.t - t0) / 1000).toFixed(2)}초`; if (moved.some((e) => e.k === '알림' && !e.front)) this.say(`    앞 창이 바뀌었다는 알림이 정말 바뀌기 전에 나갔음: ${moved.map((e) => `${late(e)} ${e.k === '바뀜' ? '정말 바뀜' : e.front ? '알림' : '알림(아직 아님)'} ${e.win}`).join(' → ')}`);
+    const keys = this.ear.since(t0).filter((e) => e.k === '키'); if (keys.length && keys.length < 5) this.say(`    NVDA가 받은 글쇠: ${keys.map((e) => `${e.name} → ${e.script ?? '그대로 넘김'}`).join(', ')}`);
     this.say(`    앞 창: ${front.title || '(제목 없음)'} [${front.app}] · NVDA 초점: ${flat(f?.name ?? '') || '(이름 없음)'} [${f?.role}, ${f?.app}${f?.browse == null ? '' : f.browse ? ', 브라우즈 모드' : ', 포커스 모드'}]`);
     const r = { name, heard: out.filter((x) => x.text), lost, focus: f, front, t0 }; this.data.push(r); fs.writeFileSync(path.join(this.out, 'nvda-app.json'), JSON.stringify(this.data, null, 1)); if (err && !o.soft) throw err; return r;
   }

@@ -1,6 +1,8 @@
 # 시험용 손. 한 줄에 하나씩 받은 일(JSON)을 윈도우에 진짜 키 입력으로 넣고, 결과를 한 줄(JSON)로 돌려준다.
 # {"do":"key","key":"ctrl+shift+space"} {"do":"text","text":"안녕"} {"do":"front"} {"do":"windows"} {"do":"shot","file":"a.png"} {"do":"env"} {"do":"lock","ms":200000} {"do":"raise","app":"notepad"}
 # {"do":"written","app":"notepad"} 그 창의 글 쓰는 칸에 지금 적혀 있는 글과 커서 자리 {text, from, to}
+# {"do":"small","app":"notepad"} 창을 내려 두기. {"do":"watch","file":"fronts.jsonl"} 앞 창이 바뀌었다는 알림과 정말 바뀐 때를 적기. {"do":"echo"} 지금 앞 창을 낭독기에게 한 번 더 알리기
+# {"do":"release"} 윈도우 키를 떼었다고 다시 알리기. 보통 권한으로 켠 낭독기는 관리자 권한 창(실행 창)이 뜬 뒤의 글쇠를 못 보아, 윈도우 키가 내내 눌린 줄 안다
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false); [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -43,10 +45,17 @@ public static class Hands {
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
-  /// 시험을 차릴 때만 쓴다. 알트 키를 누른 채로 부르면 윈도우가 막지 않는다. 알트만 눌렀다 떼면 메뉴가 열리므로 아무 일도 없는 F24를 끼운다
+  public static void Small(IntPtr h) { ShowWindow(h, 6); }
+  public static void Up(ushort k) { Vk(k, true); }
+  /// 시험을 차릴 때만 쓴다. 제자리 마우스 신호로 자격을 얻고 부른다. 그래도 막히면 알트 키를 누른 채로 부른다. 알트만 눌렀다 떼면 메뉴가 열리므로 아무 일도 없는 F24를 끼운다
   public static bool Raise(IntPtr h) {
-    if (GetForegroundWindow() == h) return true; if (IsIconic(h)) ShowWindow(h, 9);
-    Vk(0xA4, false); Vk(0x87, false); Vk(0x87, true); Thread.Sleep(30); var ok = SetForegroundWindow(h); Thread.Sleep(30); Vk(0xA4, true); return ok;
+    if (GetForegroundWindow() == h) return true;
+    for (int way = 0; way < 2 && GetForegroundWindow() != h; way++) {
+      if (way == 0) SendInput(1, new[] { new INPUT { type = 0 } }, Marshal.SizeOf(typeof(INPUT))); else { Vk(0xA4, false); Vk(0x87, false); Vk(0x87, true); Thread.Sleep(30); }
+      if (IsIconic(h)) ShowWindow(h, 9); SetForegroundWindow(h); Thread.Sleep(30); if (way == 1) Vk(0xA4, true);
+      for (int i = 0; i < 15 && GetForegroundWindow() != h; i++) Thread.Sleep(20);
+    }
+    return GetForegroundWindow() == h;
   }
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
   [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)] static extern IntPtr Read(IntPtr h, uint m, IntPtr w, StringBuilder s, uint f, uint ms, out IntPtr r);
@@ -62,10 +71,45 @@ public static class Hands {
   public static bool Lock(uint ms) { return SystemParametersInfo(0x2001, 0, new IntPtr(ms), 2); }
 }
 '@
+# 까닭을 찾는 눈: 앞 창이 바뀌었다는 윈도우의 알림(화면 낭독기가 받는 것)과, 앞 창이 정말 바뀐 때를 함께 적는다. 되지 않아도 시험은 그대로 한다
+try { Add-Type -TypeDefinition @'
+using System; using System.IO; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+public static class Watch {
+  delegate void Happened(IntPtr hook, uint what, IntPtr h, int thing, int child, uint tid, uint time);
+  [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr h; public uint m; public IntPtr w, l; public uint t; public int x, y; public uint p; }
+  [StructLayout(LayoutKind.Sequential)] struct GUI { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public int a, b, c, d; }
+  [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint from, uint to, IntPtr mod, Happened f, uint pid, uint tid, uint flags);
+  [DllImport("user32.dll")] static extern int GetMessageW(out MSG m, IntPtr h, uint a, uint b);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint tid, ref GUI g);
+  [DllImport("user32.dll")] static extern void NotifyWinEvent(uint what, IntPtr h, int thing, int child);
+  static Happened keep; static StreamWriter file; static readonly object one = new object();
+  static string Name(IntPtr h) {
+    var t = new StringBuilder(200); GetWindowTextW(h, t, 200); var c = new StringBuilder(100); GetClassNameW(h, c, 100); var o = new StringBuilder();
+    foreach (var x in t.ToString() + " [" + c.ToString() + "]") o.Append(x < ' ' || x == '"' || x == '\\' ? ' ' : x); return o.ToString();
+  }
+  static void Put(string k, IntPtr h, bool front) {
+    try { long t = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); var s = "{\"t\":" + t + ",\"k\":\"" + k + "\",\"win\":\"" + Name(h) + "\",\"front\":" + (front ? "true" : "false") + "}"; lock (one) file.WriteLine(s); } catch (Exception) { }
+  }
+  public static void Start(string path) {
+    file = new StreamWriter(path, true, new UTF8Encoding(false)) { AutoFlush = true }; keep = (hook, what, h, thing, child, tid, time) => Put("알림", h, GetForegroundWindow() == h);
+    new Thread(() => { SetWinEventHook(3, 3, IntPtr.Zero, keep, 0, 0, 0); MSG m; while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0) { } }) { IsBackground = true }.Start();
+    new Thread(() => { var was = GetForegroundWindow(); for (;;) { var f = GetForegroundWindow(); if (f != was && f != IntPtr.Zero) { was = f; Put("바뀜", f, true); } Thread.Sleep(4); } }) { IsBackground = true }.Start();
+  }
+  public static void Echo() {
+    var h = GetForegroundWindow(); NotifyWinEvent(3, h, 0, 0); var g = new GUI { size = Marshal.SizeOf(typeof(GUI)) };
+    if (GetGUIThreadInfo(GetWindowThreadProcessId(h, IntPtr.Zero), ref g) && g.focus != IntPtr.Zero) NotifyWinEvent(0x8005, g.focus, -4, 0);
+  }
+}
+'@ } catch { [Console]::Error.WriteLine("앞 창을 지켜보는 눈을 만들지 못함: $_") }
 $vk = @{ ctrl = 0xA2; shift = 0xA0; alt = 0xA4; win = 0x5B; space = 0x20; enter = 0x0D; esc = 0x1B; tab = 0x09; back = 0x08; up = 0x26; down = 0x28; left = 0x25; right = 0x27; home = 0x24; end = 0x23; pgup = 0x21; pgdn = 0x22; insert = 0x2D; delete = 0x2E; hangul = 0x15 }
 1..12 | ForEach-Object { $vk["f$_"] = 0x6F + $_ }
 function code($k) { if ($vk.ContainsKey($k)) { return [uint16]$vk[$k] }; if ($k -match '^[a-z0-9]$') { return [uint16][char]$k.ToUpper() }; throw "모르는 키: $k" }
 function about($i) { $p = Get-Process -Id $i[3] -ErrorAction SilentlyContinue; [ordered]@{ hwnd = $i[0]; title = $i[1]; class = $i[2]; pid = $i[3]; app = $p.ProcessName; top = $i[4] } }
+function window($c) { $w = [Hands]::All() | Where-Object { $_[1] -and (about $_).app -match $c.app -and $_[1] -match $(if ($c.title) { $c.title } else { '.' }) } | Select-Object -First 1; if (-not $w) { throw "창이 없음: $($c.app)" }; [IntPtr]$w[0] }
 [Console]::Out.WriteLine('{"ready":true}')
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   if (-not $line.Trim()) { continue }
@@ -76,7 +120,11 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'text' { [Hands]::Type($c.text, $(if ($c.gap) { $c.gap } else { 60 })); $true }
       'front' { about ([Hands]::Info([Hands]::GetForegroundWindow())) }
       'windows' { , @([Hands]::All() | ForEach-Object { about $_ } | Where-Object { $_.title }) }
-      'raise' { $w = [Hands]::All() | Where-Object { $_[1] -and (about $_).app -match $c.app -and $_[1] -match $(if ($c.title) { $c.title } else { '.' }) } | Select-Object -First 1; if (-not $w) { throw "창이 없음: $($c.app)" }; [Hands]::Raise([IntPtr]$w[0]) }
+      'raise' { [Hands]::Raise((window $c)) }
+      'small' { [Hands]::Small((window $c)); $true }
+      'release' { [Hands]::Up(0x5B); $true }
+      'watch' { ([type]'Watch')::Start($c.file); $true }
+      'echo' { ([type]'Watch')::Echo(); $true }
       'written' {
         $w = [Hands]::All() | Where-Object { $_[1] -and (about $_).app -match $c.app } | Select-Object -First 1; if (-not $w) { throw "창이 없음: $($c.app)" }
         $t = [Hands]::Written([IntPtr]$w[0]); [ordered]@{ text = $t[0]; from = $t[1]; to = $t[2] }

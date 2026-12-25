@@ -20,27 +20,63 @@ jobs:
       - run: ./tools/build-hands.ps1 -Test # 보통 권한으로 켜 주는 hands-app.exe도 함께
       - uses: actions/upload-artifact@v4
         with: { name: mallo-hands, path: 'build/hands', if-no-files-found: error }
+      - name: 덧대어 볼 고침(tests/nvda/fix.patch)을 붙인 손
+        id: fix
+        continue-on-error: true
+        run: git apply tests/nvda/fix.patch; if ($LASTEXITCODE) { throw '고침이 붙지 않음' }; Remove-Item build/hands -Recurse -Force; ./tools/build-hands.ps1 -Test
+      - uses: actions/upload-artifact@v4
+        if: steps.fix.outcome == 'success'
+        with: { name: mallo-hands-fix, path: 'build/hands', if-no-files-found: error }
+  check: # 고침을 붙여도 원래 있던 시험이 그대로 되는지
+    needs: hands
+    name: 고침을 붙이고 원래 시험
+    runs-on: windows-2022
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci; if ($LASTEXITCODE) { throw '부품을 받지 못함' }; npx install-electron; npm run bundle; if ($LASTEXITCODE) { throw '묶지 못함' }
+      - { name: 듣기 시험 (붙이기 전), continue-on-error: true, run: node tests/desk-hear.e2e.mjs }
+      - { name: 컴퓨터판 시험 (붙이기 전), continue-on-error: true, timeout-minutes: 8, run: node tests/desktop.e2e.mjs }
+      - run: git apply tests/nvda/fix.patch; if ($LASTEXITCODE) { throw '고침이 붙지 않음' }; npm run bundle
+      - { name: 듣기 시험 (붙인 뒤), continue-on-error: true, run: node tests/desk-hear.e2e.mjs }
+      - { name: 컴퓨터판 시험 (붙인 뒤), continue-on-error: true, timeout-minutes: 8, run: node tests/desktop.e2e.mjs }
+      - uses: actions/download-artifact@v4
+        with: { name: mallo-hands-fix, path: build/hands }
+      - name: 손 시험할 자리 차리기
+        run: ./tests/nvda/ready.ps1; New-Item old -ItemType Directory | Out-Null; Push-Location old; ../tests/nvda/ready.ps1 -Version 2025.3.3; Pop-Location
+      - { name: 손 시험 (바탕 화면과 설정), if: '!cancelled()', shell: bash, run: chcp.com 65001 > /dev/null; node tests/hands-win.e2e.mjs --shell }
+      - { name: 손 시험 (나머지. 보통 권한), if: '!cancelled()', shell: bash, run: chcp.com 65001 > /dev/null; build/hands/hands-app.exe medium node tests/hands-win.e2e.mjs }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: hands-out, path: hands-out, if-no-files-found: ignore }
   use:
     needs: hands
-    name: "${{ matrix.os }} NVDA ${{ matrix.nvda }}${{ matrix.plain && ' 보통 권한' || '' }} ${{ matrix.only }}"
+    name: "${{ matrix.fix && '고침 ' || '' }}${{ matrix.os }} NVDA ${{ matrix.nvda }}${{ matrix.plain && ' 보통 권한' || '' }} ${{ matrix.only }}"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-2022, nvda: 2026.3.3 }
-          - { os: windows-2025, nvda: 2026.3.3 }
-          - { os: windows-11-arm, nvda: 2026.3.3 }
-          - { os: windows-2022, nvda: 2025.3.3, only: 'short,long,ask,wait,edge' }
-          - { os: windows-11-arm, nvda: 2025.3.3, only: 'short,long,ask,wait,edge' }
-          - { os: windows-2022, nvda: 2026.3.3, plain: true, only: 'short,long,ask,wait,notepad,edge' } # 시험하는 곳은 무엇이든 관리자 권한으로 켜서, 보통 쓰실 때처럼 낮춰서도 본다
-          - { os: windows-11-arm, nvda: 2026.3.3, plain: true, only: 'short,long,ask,wait,notepad,edge' }
-          - { os: windows-2022, nvda: 2026.3.3, only: 'mic,ime' } # 한국말 목소리로 진짜 말해 보기
+          # 그대로인 0.7: 깨끗한 상태에서 다시 볼 것
+          - { os: windows-2022, nvda: 2026.3.3, only: 'notepad,edge,openers,live' }
+          - { os: windows-11-arm, nvda: 2026.3.3, only: 'notepad,edge,openers,live' }
+          - { os: windows-2022, nvda: 2026.3.3, plain: true, only: 'start,notepad,edge' } # 시험하는 곳은 무엇이든 관리자 권한으로 켜서, 보통 쓰실 때처럼 낮춰서도 본다
+          # 고침을 붙인 0.7
+          - { fix: true, os: windows-2022, nvda: 2026.3.3, only: 'again,short,long,ask,notepad,edge,openers,wait,write,quiet,connect' }
+          - { fix: true, os: windows-2025, nvda: 2026.3.3, only: 'again,short,long,ask,notepad,edge,openers,wait,write,quiet,connect' }
+          - { fix: true, os: windows-11-arm, nvda: 2026.3.3, only: 'again,short,long,ask,notepad,edge,openers,wait,write,quiet,connect' }
+          - { fix: true, os: windows-2022, nvda: 2025.3.3, only: 'short,long,ask,edge,wait' }
+          - { fix: true, os: windows-11-arm, nvda: 2025.3.3, only: 'short,long,ask,edge,wait' }
+          - { fix: true, os: windows-2022, nvda: 2026.3.3, plain: true, only: 'start,short,long,ask,notepad,edge,wait' }
+          - { fix: true, os: windows-11-arm, nvda: 2026.3.3, plain: true, only: 'start,short,long,ask,notepad,edge,wait' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, architecture: x64 }
+      - { name: 고침 붙이기, if: matrix.fix, run: "git apply tests/nvda/fix.patch; if ($LASTEXITCODE) { throw '고침이 붙지 않음' }; git diff --stat" }
       - { name: 자리 차리기, run: './tests/nvda/ready.ps1 -Version ${{ matrix.nvda }}' }
       - name: 공개된 판 받기
         run: gh release download $env:TAG -R ${{ github.repository }} -p '*win-x64.exe' -D dl
@@ -55,7 +91,7 @@ jobs:
           } catch { "::warning::모델을 꺼내지 못해, 모델 없이 써 본다: $_" }
           $global:LASTEXITCODE = 0
       - uses: actions/download-artifact@v4
-        with: { name: mallo-hands, path: build/hands }
+        with: { name: "mallo-hands${{ matrix.fix && '-fix' || '' }}", path: build/hands }
       - { name: 한국말 목소리와 한글 입력기, if: "contains(matrix.only, 'mic')", run: ./tests/nvda/korean.ps1 }
       - name: 써 보기
         timeout-minutes: 55
@@ -66,4 +102,4 @@ jobs:
           node tests/nvda/app.mjs --nvda nvda --out nvda-out @a
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "nvda-${{ matrix.os }}-${{ matrix.nvda }}${{ matrix.plain && '-plain' || matrix.only && (contains(matrix.only, 'mic') && '-mic' || '-part') || '' }}", path: nvda-out }
+        with: { name: "nvda-${{ matrix.os }}-${{ matrix.nvda }}${{ matrix.plain && '-plain' || '' }}${{ matrix.fix && '-fix' || '' }}", path: nvda-out }

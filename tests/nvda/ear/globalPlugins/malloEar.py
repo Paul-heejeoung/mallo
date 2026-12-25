@@ -5,6 +5,7 @@ import traceback
 
 import api
 import globalPluginHandler
+import inputCore
 import nvwave
 from speech import extensions
 from synthDrivers.malloEar import put
@@ -32,6 +33,8 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		extensions.pre_speechQueued.register(self._queued)
 		extensions.pre_speechCanceled.register(self._cutting)
 		nvwave.decide_playWaveFile.register(self._wave)
+		if hasattr(inputCore, "decide_executeGesture"):
+			inputCore.decide_executeGesture.register(self._key)
 		put("켜짐")
 
 	def _queued(self, speechSequence, priority=None):
@@ -40,6 +43,15 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def _cutting(self):
 		names = [f.name for f in traceback.extract_stack()[:-1] if "extensionPoints" not in f.filename]
 		put("그침", by=" < ".join(reversed(names[-7:-1])))
+
+	def _key(self, gesture=None, **_):
+		# 누른 키를 NVDA가 스스로 쓰는지(웹에서 줄을 옮기는 화살표처럼), 프로그램에 그대로 넘기는지
+		try:
+			if not gesture.isModifier:
+				put("키", name=gesture.identifiers[-1], script=getattr(gesture.script, "__name__", None))
+		except Exception:  # noqa: BLE001
+			pass
+		return True
 
 	def _wave(self, fileName=None, **_):
 		put("효과음", name=os.path.basename(str(fileName)))
