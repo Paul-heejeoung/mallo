@@ -5,15 +5,35 @@ on:
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
-  probe:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: exe 만들기
+        shell: pwsh
+        run: ./tools/build-hands.ps1 -Test
+      - uses: actions/upload-artifact@v4
+        with: { name: mallo-hands, path: build/hands/*.exe, if-no-files-found: error }
+  test:
+    needs: build
+    # 윈도우 10과 같은 뿌리의 서버 2022, 윈도우 11과 같은 뿌리의 서버 2025, 그리고 진짜 윈도우 11
     strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025, windows-11-arm] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: 이 윈도우의 사정
+      - uses: actions/download-artifact@v4
+        with: { name: mallo-hands, path: build/hands }
+      - name: 한국어 글자 읽기 넣기
         shell: powershell
-        run: ./tools/probe.ps1
+        run: $ProgressPreference = 'SilentlyContinue'; Add-WindowsCapability -Online -Name 'Language.OCR~~~ko-KR~0.0.1.0' | Out-Null
+      - name: 처음 켤 때 묻는 화면 치우기
+        shell: powershell
+        run: Get-Process WWAHost, CloudExperienceHost*, UserOOBEBroker -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0
+      - name: 시험 (실제와 같게 보통 권한으로)
+        shell: bash
+        run: build/hands/hands-app.exe medium node tests/hands-win.e2e.mjs
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'probe-${{ matrix.os }}', path: probe-out }
+        with: { name: 'hands-out-${{ matrix.os }}', path: hands-out }
