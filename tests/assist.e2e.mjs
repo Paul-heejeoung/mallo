@@ -20,7 +20,7 @@ async function attach() {
   await page(() => { if (window.said) return; window.said = []; window.shown = []; const p = window.mallo.platform; p.tts.speak = async (x) => { window.said.push(x); }; let r = null; window.ears = 0; p.stt.listen = () => new Promise((f) => { window.ears++; r?.({ error: 'cancelled' }); r = f; }); p.stt.stop = async () => { r?.({ error: 'cancelled' }); r = null; }; window.heard = (text) => { const f = r; r = null; f?.({ text }); return !!f; }; window.mallo.follow = false;
     window.mallo.on((e) => { if (e.type === 'answer') window.shown.push(...e.items.map((x) => x.full ?? x.text)); if (e.type === 'say') window.shown.push(e.text); }); });
 }
-const spoken = () => page('[...(window.shown ?? []), ...(window.said ?? [])]'), mark = () => page('window.shown.length=0,window.said.length=0,1');
+const spoken = async () => page('[...(window.shown ?? []), ...(window.said ?? [])]'), mark = () => page('window.shown.length=0,window.said.length=0,1');
 const said = (re, ms) => until(async () => (await spoken()).join('\n').match(re)?.[0], re, ms), up = () => page('window.mallo.platform.peek.up()');
 const idle = () => until(() => page('!window.mallo.busy&&!window.mallo.agent&&!window.mallo.pending'), '일이 끝남');
 /** 부탁 하나를 하고 답을 다 받는다. on 이면 하던 일이 이어지고 있다 */
@@ -32,7 +32,7 @@ const call = async () => { sh('input keyevent 219'); if (!page) await attach(); 
 const close = async () => { await page('window.mallo.stop().then(()=>window.mallo.platform.peek.hide()).then(()=>1)'); await until(async () => !(await up()), '닫힘'); await wait(400); };
 const over = async (k, extra) => { if (page && await up()) await close(); await fake(k, extra); await call(); }, log = () => adb('logcat', '-d', '-v', 'raw', '-s', 'mallo:D', 'fakechat:I').split('\n');
 const only = process.env.ONLY && new RegExp(process.env.ONLY); let done = 0;
-const step = async (n, f) => { if (only && !only.test(n)) return; if (only && !page) { await attach(); await close().catch(() => {}); } const t = Date.now(); await f(); done++; console.log(`✔ ${n} (${Date.now() - t}ms)`); };
+const step = async (n, f) => { if (only && !only.test(n)) return; if (only && !page) { sh('am start -W -n app.mallo/.MainActivity'); await attach(); await close().catch(() => {}); } const t = Date.now(); await f(); done++; console.log(`✔ ${n} (${Date.now() - t}ms)`); };
 const talkback = (y) => sh(`settings put secure enabled_accessibility_services "${y ? TB : ''}"; settings put secure accessibility_enabled ${y ? 1 : 0}; settings put secure touch_exploration_enabled ${y ? 1 : 0}`);
 const was = { role: sh(`cmd role get-role-holders ${ROLE}`), ears: sh('settings get secure voice_recognition_service'), turn: sh('settings get system accelerometer_rotation') };
 
@@ -96,6 +96,10 @@ try {
     sh('am start -W -n app.mallo/.MainActivity'); await wait(1500); sh(`cmd role remove-role-holder --user 0 ${ROLE} app.mallo`); await wait(500); sh('am force-stop app.mallo'); await wait(800); page = null; sh('am start -W -n app.mallo/.MainActivity'); await attach();
     await until(() => page("/켜 두셨던 어디서든 부르기 권한이 꺼져 있어요/.test(document.body.innerText)"), '꺼졌다고 알림', 12000); await ask('화면 읽어 줘', /말로를 디지털 어시스턴트로 골라야 해요/); await ask('아니요', /그대로 둘게요/);
   });
+  await step('휴대폰이 정해 둔 받아쓰기가 말로 것으로 바뀌어 있어도, 다른 앱의 받아쓰기는 진짜 받아쓰기로 이어진다', async () => { // 가상 폰에는 마이크가 없어 듣기가 시작되는 것까지만 본다
+    if (page && await up()) await close(); sh('am force-stop com.kakao.talk; pm grant com.kakao.talk android.permission.RECORD_AUDIO; settings put secure voice_recognition_service app.mallo/app.mallo.Relay'); adb('logcat', '-c'); await fake('dictate'); await until(() => log().includes('HEAR READY'), '받아쓰기 시작', 12000);
+    assert.match(sh('dumpsys activity services app.mallo'), /app\.mallo\/\.Relay/); assert.ok(!log().some((l) => l.startsWith('HEAR ERROR 5')), '받아쓰기가 되돌아왔다'); sh(`am force-stop com.kakao.talk; settings put secure voice_recognition_service ${was.ears}`);
+  });
   if (process.env.TALKBACK) await step('톡백: 답이 오면 그 글로 초점이 가고, 톡백이 있던 버튼이 무엇인지 안다', async () => {
     sh(`cmd role add-role-holder --user 0 ${ROLE} app.mallo`); talkback(true); await wait(2500); sh('am start -W -n app.mallo/.MainActivity'); await until(() => page('window.mallo.speaker.reader'), '톡백을 알아본다'); await page('window.mallo.stop().then(()=>1)');
     const land = async (re) => until(() => log().some((l) => /^focus peek \| /.test(l) && re.test(l)), `톡백 초점 ${re}`, 8000);
@@ -109,6 +113,6 @@ try {
   });
   assert.deepEqual(errors, []); console.log(`전부 통과: ${done}단계`);
 } catch (e) { console.error('✖', e.message); shot('z-fail'); process.exitCode = 1; } finally {
-  ws?.close(); sh(`settings put system user_rotation 0; settings put system accelerometer_rotation ${was.turn}`); if (process.env.TALKBACK) talkback(false);
+  ws?.close(); sh(`settings put system user_rotation 0; settings put system accelerometer_rotation ${was.turn}`); if (process.env.TALKBACK) talkback(false); if (sh('settings get secure voice_recognition_service') !== was.ears) sh(`settings put secure voice_recognition_service ${was.ears}`);
   if (!only && was.role && was.role !== 'app.mallo') { sh(`cmd role add-role-holder --user 0 ${ROLE} ${was.role}`); assert.equal(sh('settings get secure voice_recognition_service'), was.ears); }
 }

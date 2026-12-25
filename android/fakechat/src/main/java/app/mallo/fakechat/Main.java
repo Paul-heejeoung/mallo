@@ -29,6 +29,7 @@ public class Main extends Activity {
         }
         if ("shop".equals(show)) { Shop.open(this); return; }
         if ("ad".equals(show)) { Shop.ad(this); return; }
+        if ("dictate".equals(show)) { Dictate.open(this); return; }
         if (show != null) { // 사진이 온 대화방
             TextView n = new TextView(this); n.setText("딸"); r.addView(n);
             android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888); pic.eraseColor(0xff2060c0); new android.graphics.Canvas(pic).drawCircle(300, 200, 120, new android.graphics.Paint() {{ setColor(0xffffcc00); }});
