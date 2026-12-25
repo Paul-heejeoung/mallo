@@ -2,7 +2,8 @@
 # {"do":"key","key":"ctrl+shift+space"} {"do":"text","text":"안녕"} {"do":"front"} {"do":"windows"} {"do":"shot","file":"a.png"} {"do":"env"} {"do":"lock","ms":200000} {"do":"raise","app":"notepad"}
 # {"do":"written","app":"notepad"} 그 창의 글 쓰는 칸에 지금 적혀 있는 글과 커서 자리 {text, from, to}
 # {"do":"small","app":"notepad"} 창을 내려 두기. {"do":"watch","file":"fronts.jsonl"} 앞 창이 바뀌었다는 알림과 정말 바뀐 때를 적기. {"do":"echo"} 지금 앞 창을 낭독기에게 한 번 더 알리기
-# {"do":"release"} 윈도우 키를 떼었다고 다시 알리기. 보통 권한으로 켠 낭독기는 관리자 권한 창(실행 창)이 뜬 뒤의 글쇠를 못 보아, 윈도우 키가 내내 눌린 줄 안다
+# {"do":"eye","file":"events.jsonl"} 브라우저 창의 글이 바뀌었다는 알림을 적기 {t, what(번호), id, win}. what: 11E 글이 들어옴, 11F 빠짐, 120 바뀜, 8002 나타남, 8003 사라짐, 800C 이름이 바뀜, 8019 알림 칸이 바뀜
+# {"do":"release"} 윈도우 키와 알트 키를 떼었다고 다시 알리기. 보통 권한으로 켠 낭독기는 관리자 권한 창(실행 창, 알트와 탭의 창 목록)이 뜬 뒤의 글쇠를 못 보아, 그 키가 내내 눌린 줄 안다
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false); [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -99,6 +100,16 @@ public static class Watch {
     new Thread(() => { SetWinEventHook(3, 3, IntPtr.Zero, keep, 0, 0, 0); MSG m; while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0) { } }) { IsBackground = true }.Start();
     new Thread(() => { var was = GetForegroundWindow(); for (;;) { var f = GetForegroundWindow(); if (f != was && f != IntPtr.Zero) { was = f; Put("바뀜", f, true); } Thread.Sleep(4); } }) { IsBackground = true }.Start();
   }
+  static Happened keep2; static StreamWriter file2;
+  /// 화면 낭독기가 받는 것과 같은 알림. 번호(id)가 같으면 같은 자리다
+  public static void Look(string path) {
+    file2 = new StreamWriter(path, true, new UTF8Encoding(false)) { AutoFlush = true };
+    keep2 = (hook, what, h, thing, child, tid, time) => {
+      var c = new StringBuilder(100); GetClassNameW(h, c, 100); if (thing != -4 || !c.ToString().StartsWith("Chrome_")) return;
+      try { long t = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); lock (file2) file2.WriteLine("{\"t\":" + t + ",\"what\":\"" + what.ToString("X") + "\",\"id\":" + child + ",\"win\":\"" + c + "\"}"); } catch (Exception) { }
+    };
+    new Thread(() => { foreach (var r in new uint[][] { new uint[] { 0x11E, 0x120 }, new uint[] { 0x8002, 0x8003 }, new uint[] { 0x800C, 0x800C }, new uint[] { 0x8019, 0x8019 } }) SetWinEventHook(r[0], r[1], IntPtr.Zero, keep2, 0, 0, 0); MSG m; while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0) { } }) { IsBackground = true }.Start();
+  }
   public static void Echo() {
     var h = GetForegroundWindow(); NotifyWinEvent(3, h, 0, 0); var g = new GUI { size = Marshal.SizeOf(typeof(GUI)) };
     if (GetGUIThreadInfo(GetWindowThreadProcessId(h, IntPtr.Zero), ref g) && g.focus != IntPtr.Zero) NotifyWinEvent(0x8005, g.focus, -4, 0);
@@ -122,9 +133,10 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'windows' { , @([Hands]::All() | ForEach-Object { about $_ } | Where-Object { $_.title }) }
       'raise' { [Hands]::Raise((window $c)) }
       'small' { [Hands]::Small((window $c)); $true }
-      'release' { [Hands]::Up(0x5B); $true }
+      'release' { [Hands]::Up(0x5B); [Hands]::Up(0x12); $true }
       'watch' { ([type]'Watch')::Start($c.file); $true }
       'echo' { ([type]'Watch')::Echo(); $true }
+      'eye' { ([type]'Watch')::Look($c.file); $true }
       'written' {
         $w = [Hands]::All() | Where-Object { $_[1] -and (about $_).app -match $c.app } | Select-Object -First 1; if (-not $w) { throw "창이 없음: $($c.app)" }
         $t = [Hands]::Written([IntPtr]$w[0]); [ordered]@{ text = $t[0]; from = $t[1]; to = $t[2] }

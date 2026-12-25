@@ -22,6 +22,8 @@ export class Hands {
   front() { return this.do('front'); }
   /** 앞 창이 바뀌는 순간을 적기 시작한다. {k: 알림(윈도우가 바뀌었다고 알림) 또는 바뀜(정말 바뀜), win, front(그때 정말 앞에 있었는지)} */
   async watch(file) { await this.do('watch', { file }); this.file = file; }
+  /** 말로 화면의 글이 바뀌었다고 윈도우에 알리는 것(글이 들어옴, 나타남, 이름이 바뀜, 알림 칸이 바뀜)을 적는다. 까닭을 찾을 때만 */
+  eye(file) { return this.do('eye', { file }); }
   fronts(from) { try { return fs.readFileSync(this.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.t >= from); } catch { return []; } }
   close() { this.p.stdin.end(); }
 }
@@ -107,7 +109,7 @@ export class Book {
   head(t) { this.say(`\n## ${t}`); }
   /** act를 하고, 조용해질 때까지 들은 것을 적는다 */
   async step(name, act, o = {}) {
-    const t0 = Date.now(); let err; try { await act?.(); } catch (e) { err = e; }
+    const t0 = Date.now(); await wait(20); let err; try { await act?.(); } catch (e) { err = e; }
     const calm = await this.ear.settle(t0, o); const { out, lost } = this.ear.heard(t0, { typed: this.hands.typed }), f = this.ear.focus(), front = await this.hands.front().catch(() => ({}));
     this.say(`\n[${++this.n}] ${name}${err ? ` (오류: ${err.message})` : ''}${calm ? '' : ' (끝까지 조용해지지 않음)'}`);
     if (!out.some((h) => h.text)) this.say('    (아무 말도 들리지 않음)');

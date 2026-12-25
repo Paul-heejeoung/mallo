@@ -37,13 +37,16 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci; if ($LASTEXITCODE) { throw '부품을 받지 못함' }; npx install-electron; npm run bundle; if ($LASTEXITCODE) { throw '묶지 못함' }
+      - uses: actions/download-artifact@v4 # 손이 없으면 말로가 다른 프로그램을 못 읽는 컴퓨터로 여겨, 시험이 중간에 멈춘다
+        with: { name: mallo-hands, path: build/hands }
       - { name: 듣기 시험 (붙이기 전), continue-on-error: true, run: node tests/desk-hear.e2e.mjs }
-      - { name: 컴퓨터판 시험 (붙이기 전), continue-on-error: true, timeout-minutes: 8, run: node tests/desktop.e2e.mjs }
-      - run: git apply tests/nvda/fix.patch; if ($LASTEXITCODE) { throw '고침이 붙지 않음' }; npm run bundle
-      - { name: 듣기 시험 (붙인 뒤), continue-on-error: true, run: node tests/desk-hear.e2e.mjs }
-      - { name: 컴퓨터판 시험 (붙인 뒤), continue-on-error: true, timeout-minutes: 8, run: node tests/desktop.e2e.mjs }
+      - { name: 컴퓨터판 시험 (붙이기 전), continue-on-error: true, timeout-minutes: 12, run: node tests/desktop.e2e.mjs }
+      - run: git apply tests/nvda/fix.patch; if ($LASTEXITCODE) { throw '고침이 붙지 않음' }; npm run bundle; Remove-Item build/hands -Recurse -Force
       - uses: actions/download-artifact@v4
         with: { name: mallo-hands-fix, path: build/hands }
+      - { name: 듣기 시험 (붙인 뒤), continue-on-error: true, run: node tests/desk-hear.e2e.mjs }
+      - { name: 컴퓨터판 시험 (붙인 뒤), continue-on-error: true, timeout-minutes: 12, run: node tests/desktop.e2e.mjs }
+      - { name: 단위 시험 (붙인 뒤), continue-on-error: true, timeout-minutes: 5, run: node --test tests/*.test.mjs }
       - name: 손 시험할 자리 차리기
         run: ./tests/nvda/ready.ps1; New-Item old -ItemType Directory | Out-Null; Push-Location old; ../tests/nvda/ready.ps1 -Version 2025.3.3; Pop-Location
       - { name: 손 시험 (바탕 화면과 설정), if: '!cancelled()', shell: bash, run: chcp.com 65001 > /dev/null; node tests/hands-win.e2e.mjs --shell }
@@ -60,18 +63,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 그대로인 0.7: 깨끗한 상태에서 다시 볼 것
-          - { os: windows-2022, nvda: 2026.3.3, only: 'notepad,edge,openers,live' }
-          - { os: windows-11-arm, nvda: 2026.3.3, only: 'notepad,edge,openers,live' }
-          - { os: windows-2022, nvda: 2026.3.3, plain: true, only: 'start,notepad,edge' } # 시험하는 곳은 무엇이든 관리자 권한으로 켜서, 보통 쓰실 때처럼 낮춰서도 본다
-          # 고침을 붙인 0.7
-          - { fix: true, os: windows-2022, nvda: 2026.3.3, only: 'again,short,long,ask,notepad,edge,openers,wait,write,quiet,connect' }
-          - { fix: true, os: windows-2025, nvda: 2026.3.3, only: 'again,short,long,ask,notepad,edge,openers,wait,write,quiet,connect' }
-          - { fix: true, os: windows-11-arm, nvda: 2026.3.3, only: 'again,short,long,ask,notepad,edge,openers,wait,write,quiet,connect' }
-          - { fix: true, os: windows-2022, nvda: 2025.3.3, only: 'short,long,ask,edge,wait' }
-          - { fix: true, os: windows-11-arm, nvda: 2025.3.3, only: 'short,long,ask,edge,wait' }
-          - { fix: true, os: windows-2022, nvda: 2026.3.3, plain: true, only: 'start,short,long,ask,notepad,edge,wait' }
-          - { fix: true, os: windows-11-arm, nvda: 2026.3.3, plain: true, only: 'start,short,long,ask,notepad,edge,wait' }
+          # 그대로인 0.7: 까닭 찾기와 견주기. 시험하는 곳은 무엇이든 관리자 권한으로 켜서, 보통 쓰실 때처럼 낮춰서도(plain) 본다
+          - { os: windows-2022, nvda: 2026.3.3, only: 'why' }
+          - { os: windows-2022, nvda: 2026.3.3, plain: true, only: 'start' }
+          - { os: windows-11-arm, nvda: 2026.3.3, plain: true, only: 'start' }
+          # 고침을 붙인 0.7: 새로 붙인 것과, 지난번에 시험 도구가 막혀 끝까지 못 본 것
+          - { fix: true, os: windows-2022, nvda: 2026.3.3, plain: true, only: 'start,openers,wait,write' }
+          - { fix: true, os: windows-11-arm, nvda: 2026.3.3, plain: true, only: 'start,openers,wait,write' }
+          - { fix: true, os: windows-2025, nvda: 2026.3.3, only: 'first,openers,write,things,settings' }
+          - { fix: true, os: windows-11-arm, nvda: 2026.3.3, only: 'notepad,edge,openers,wait,write' }
+          - { fix: true, os: windows-2022, nvda: 2025.3.3, only: 'first,again,notepad,openers,write,quiet' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

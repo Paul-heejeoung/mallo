@@ -9,7 +9,7 @@
 import fs from 'node:fs'; import http from 'node:http'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 import { Hands, Book, startNvda, inside, run, notepad, link, ps, wait } from './win.mjs';
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : process.argv[i + 1]; }, here = path.dirname(fileURLToPath(import.meta.url));
-const out = path.resolve(arg('out') ?? 'nvda-out'); fs.mkdirSync(out, { recursive: true }); const only = arg('only')?.split(','), ASKED = ['web', 'mic', 'ime'], want = (k) => (only ? only.includes(k) : !ASKED.includes(k)); // 이 셋은 시킬 때만
+const out = path.resolve(arg('out') ?? 'nvda-out'); fs.mkdirSync(out, { recursive: true }); const only = arg('only')?.split(','), ASKED = ['web', 'mic', 'ime', 'why', 'live'], want = (k) => (only ? only.includes(k) : !ASKED.includes(k)); // 이것들은 시킬 때만
 const hands = new Hands(); hands.plain = arg('plain') && path.resolve(arg('plain')); await hands.ready;
 const env = await hands.do('env'); await hands.do('lock', { ms: 200000 }); // 보통 윈도우의 값. 시험하는 곳은 이 값이 다르다
 await hands.watch(path.join(out, 'fronts.jsonl')).catch((e) => console.log('앞 창을 지켜보지 못함', e.message));
@@ -27,8 +27,9 @@ const see = async () => { if (!page) return; const a = await page.eval(`({ reade
 async function front(app, title) {
   const re = new RegExp(app, 'i'), there = async () => re.test((await hands.front()).app), knows = () => re.test(ear.focus()?.app ?? '');
   for (let i = 0; i < 6; i++) {
+    if (i || hands.plain) await hands.key('ctrl'); // 보통 권한으로 켠 NVDA는 관리자 권한인 실행 창의 말이 줄에 남아 있으면 새 창을 알아채지 못한다. 말을 끊으면 풀린다
     await hands.do('raise', { app, title }); await wait(900); if (await there() && !knows()) { await hands.do('echo').catch(() => {}); await wait(900); }
-    if (await there() && knows()) { await hands.do('release'); return calm(); } if (i) { await hands.do('raise', { app: 'explorer', title: 'Program Manager' }).catch(() => {}); await wait(500); }
+    if (await there() && knows()) { if (hands.plain) await hands.do('release'); return calm(); } if (i && !hands.plain) { await hands.do('raise', { app: 'explorer', title: 'Program Manager' }).catch(() => {}); await wait(500); }
   }
   throw new Error(`${app}을 앞으로 가져오지 못함. 앞 창 ${(await hands.front()).app}, NVDA 초점 ${ear.focus()?.app}`);
 }
@@ -39,7 +40,7 @@ const mouth = () => page.eval(`(() => { const s = mallo.platform.stt; s.availabl
 /** 지금 앞에 있는 창에서 단축키로 부르고 말한다. text가 여럿이면 되물을 때 차례로 대답한다 */
 async function call(text, { then, more = '', ...o } = {}) {
   const l = [].concat(text), at = (await hands.front()).title; if (page) await page.eval(`window.__say?.splice(0, 99, ...${JSON.stringify(l)}), 1`);
-  const r = await step(`[${at}] 단축키로 부르고 "${l[0]}"${l.slice(1).map((x) => `, 되물으면 "${x}"`).join('')}${more}`, async () => { await CALL(); await then?.(); }, { least: 8000, quiet: 3500, ...o }); await see(); return r;
+  const r = await step(`[${at}] 단축키로 부르고 "${l[0]}"${l.slice(1).map((x) => `, 되물으면 "${x}"`).join('')}${more}`, async () => { await CALL(); await then?.(); }, { least: 8000, quiet: l.length > 1 ? 6500 : 3500, ...o }); await see(); return r;
 }
 /** AI 자리에 시험용 대답을 넣는다. [이름, 넣을 것]을 하나씩, ms만큼 걸려서 돌려준다. 비우면 AI가 없는 것으로 */
 const brain = (ms, ...l) => page.eval(l.length ? `(() => { const l = ${JSON.stringify(l)}; let i = 0; mallo.ai = { chat: () => new Promise((r) => setTimeout(() => { const [name, a] = l[Math.min(i++, l.length - 1)]; r({ tool_calls: [{ id: String(i), function: { name, arguments: JSON.stringify(a) } }] }); }, ${ms})) }; return 1; })()` : 'mallo.ai = null, 1');
@@ -126,12 +127,12 @@ try {
     const f = path.join(out, 'sample.txt'); fs.writeFileSync(f, `\ufeff${Array.from({ length: 80 }, (_, i) => `${i + 1}번째 줄. ${['수원', '부산', '대전', '광주'][i % 4]} 모임은 ${i % 12 + 1}월에 있어요.`).join('\r\n')}`); await run(hands, `notepad ${f}`); await wait(4000); await front('notepad', 'sample');
     await call('지금 창 읽어 줘', { least: 9000 }); await book.shot('notepad-read'); await walk('down', 2); await call('아래로 내려 줘', { least: 9000 }); await back();
     await call('아래로 내려 줘', { least: 9000 }); await back();
-    const save = async () => { await step('다른 이름으로 저장 창 열기 (컨트롤, 시프트, S)', key('ctrl+shift+s'), { least: 4000 }); await hands.type('mallotest'); await calm(); }; // 파일 이름 칸에 커서가 있다
+    const save = async () => { await step('다른 이름으로 저장 창 열기 (컨트롤, 시프트, S)', async () => { await hands.key('ctrl+shift+s'); for (let i = 0; i < 60 && (await hands.front()).class !== '#32770'; i++) await wait(300); }, { least: 4000 }); await hands.type('mallotest'); await calm(); }; // 파일 이름 칸에 커서가 있다. 메모장이 바쁘면 창이 늦게 뜬다
     await save(); await call('저장 버튼 어디 있어'); await book.shot('notepad-aim'); await step('스페이스', key('space'), { least: 3000 }); book.say(`    저장된 파일: ${fs.existsSync(path.join(out, 'mallotest.txt')) ? '있음' : '없음'}`); await book.shot('notepad-saved');
     if (!/^#32770$/.test((await hands.front()).class)) await save(); await call('취소 버튼 눌러 줘'); await book.shot('notepad-cancel'); await shut();
   });
   await part('edge', '엣지를 읽고 누르기', async () => {
-    const more = '--no-first-run --no-default-browser-check --disable-sync --new-window';
+    await shut(); const more = '--no-first-run --no-default-browser-check --disable-sync --new-window';
     await step('엣지에서 시험용 쪽 열기 (다 읽기 전에 컨트롤로 멈춤)', async () => { await run(hands, `${hands.plain ? 'cmd /c start msedge' : 'msedge'} --user-data-dir=${path.resolve(out, '..', 'edge')} ${more} http://127.0.0.1:${site.address().port}/`); await wait(12000); await hands.key('ctrl'); }, { least: 13000 }); await front('msedge', '시험 신청서'); await book.shot('edge'); logs.length = 0;
     await call('지금 창 읽어 줘', { least: 9000 }); await walk('down', 2); await call('취소 버튼 어디 있어', { more: ' (말로 창이 앞에 있을 때)', least: 9000 }); await step('스페이스', key('space'), { least: 1500 }); await told();
     await call('저장 버튼 어디 있어'); await book.shot('edge-aim'); await step('스페이스', key('space'), { least: 1500 }); await told();
@@ -142,11 +143,12 @@ try {
     for (let i = 0; i < 2; i++) await hands.do('small', { app: 'notepad' }); await front('msedge', '시험 신청서'); await call('메모장으로 가 줘', { more: ' (메모장은 내려 둔 채)' }); await goOn();
   });
   await part('openers', '메모장에서 설정 화면과 폴더를 열어 달라고 하기', async () => {
+    await shut();
     for (const [i, t] of ['소리 설정 열어 줘', '다운로드 폴더 열어 줘'].entries()) { await front('notepad'); await call(t, { least: 12000 }); await book.shot(`open-${i}`); if (/^(CabinetWClass|ApplicationFrameWindow)$/.test((await hands.front()).class)) { await hands.key('alt+f4'); await calm({ least: 1500 }); } }
   });
   await part('wait', '답을 기다리는 동안 (AI 자리에 12초 걸리는 시험용 대답을 넣음)', async () => {
     const typing = async () => { await wait(4000); await hands.type('the quick brown fox jumps over the lazy dog', 260); }, away = async () => { await wait(5000); await hands.do('raise', { app: 'explorer', title: '^Public' }); }, again = async () => { await step(`[${(await hands.front()).title}] 다시 단축키로 부르기`, CALL, { least: 7000, quiet: 3000 }); await see(); };
-    await run(hands, 'C:\\Users\\Public', { as: null }); await wait(4000); // 다녀올 다른 창. 보통 권한으로 켰을 때는 이 창만 관리자 권한이다
+    await shut(); await run(hands, 'C:\\Users\\Public', { as: null }); await wait(4000); // 다녀올 다른 창. 보통 권한으로 켰을 때는 이 창만 관리자 권한이다
     await front('notepad'); await brain(12000, SHORT); await call(JOB, { more: ', 가만히 기다리기', least: 20000 }); await goOn();
     await brain(12000, SHORT); await call(JOB, { more: ', 기다리는 동안 계속 쓰기', then: typing, least: 23000 }); await book.shot('typing'); await step('쓰기를 멈추고 6초 있기', null, { least: 6000 }); await again(); await goOn();
     await brain(12000, SHORT); await call(JOB, { more: ', 기다리는 동안 다른 창으로 가기', then: away, least: 22000 }); await again();
@@ -167,6 +169,20 @@ try {
       if (a) await page.eval(`(() => { const x = document.createElement('div'); x.id = 'announce'; x.className = 'sr'; for (const [k, v] of Object.entries(${JSON.stringify(a)})) x.setAttribute(k, v); document.getElementById('announce').replaceWith(x); return 1; })()`); await wait(1500);
       await step(`알림 칸: ${name}`, () => page.eval(`mallo.emit({ type: 'announce', text: '${++n}번째 알림이에요.' }), 1`), { least: 5500 });
     }
+  });
+  await part('why', '말로 창 안에서 시키신 일을 시작할 때 알리는 말이 들리는지 (한 가지씩 바꿔 보기)', async () => {
+    const SAY = `mallo.emit({ type: 'announce', text: '따로 알리는 말이에요.' }), 1`, box = (o) => `(() => { const x = document.createElement('div'); x.id = 'announce'; x.className = 'sr'; for (const [k, v] of Object.entries(${JSON.stringify(o)})) x.setAttribute(k, v); document.getElementById('announce').replaceWith(x); return 1; })()`;
+    const look = () => page.eval(`(() => { const a = document.getElementById('announce'), t0 = performance.now(); window.__eye?.disconnect(); window.__seen = []; window.__eye = new MutationObserver(() => { const r = a.getBoundingClientRect(); __seen.push([\`+\${(performance.now() - t0) / 1000}\`.slice(0, 5), a.textContent || '(비움)', \`위에서 \${Math.round(r.top)}/\${innerHeight}\`, \`초점 \${document.activeElement?.id || document.activeElement?.tagName}\`].join(' ')); }); __eye.observe(a, { childList: true, characterData: true, subtree: true }); return 1; })()`);
+    const told = async () => book.say(`    알림 칸: ${JSON.stringify(await page.eval('__seen'))}`);
+    const once = async (name, { js, undo, then } = {}) => { await input(); if (js) await page.eval(js); await wait(1500); await look(); await brain(9000, SHORT); await write(JOB, { more: ` (${name})`, then, least: 12000 }); await told(); if (undo) await page.eval(undo); };
+    await hands.eye(path.join(out, 'events.jsonl')).catch((e) => book.say(`    (글이 바뀌는 알림을 적지 못함: ${e.message})`)); await front(MALLO);
+    await once('그대로'); await once('1.5초 뒤에 알림을 하나 더', { then: async () => { await wait(1500); await page.eval(SAY); } });
+    await input(); await look(); await step('입력란에 초점을 둔 채 알림만', () => page.eval(SAY), { least: 5000 }); await told();
+    await once('알림 칸을 0.6.1 모양으로, aria-live만', { js: box({ 'aria-live': 'polite' }), undo: box({ role: 'status', 'aria-live': 'polite' }) });
+    await once('도우미에게 먼저 묻지 않고 바로 알림 칸에', { js: '(() => { const r = mallo.platform.reader; window.__tell = r.tell; r.tell = null; return 1; })()', undo: 'mallo.platform.reader.tell = __tell, 1' });
+    await once('엔터 뒤에 초점을 입력란에 그대로 두기', { then: () => page.eval(`document.getElementById('text').value = ' ', 1`), undo: `document.getElementById('text').value = '', 1` });
+    await once('알림 칸을 화면 맨 위에 붙이기', { js: `document.getElementById('announce').style.cssText = 'position:fixed;top:0;left:0', 1`, undo: `document.getElementById('announce').style.cssText = '', 1` });
+    await input(); await look(); await brain(9000, SHORT); await step('엔터 없이 바로 시키기 (입력란에 초점)', () => page.eval(`mallo.hear('${JOB}'), 1`), { least: 12000 }); await told(); await brain();
   });
   await part('things', '할 수 있는 일', async () => {
     const enter = async () => { await tabTo(/^할 수 있는 일 버튼/, 'shift+tab'); await calm(); await step('할 수 있는 일에서 엔터', key('enter'), { least: 1500 }); };

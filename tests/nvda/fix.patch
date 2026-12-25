@@ -12,7 +12,7 @@ index 299b29d..14f16c4 100644
    constructor(file, args = [], log = () => {}) { Object.assign(this, { file, args, log }); this.n = 0; this.wait = new Map(); }
    available() { return fs.existsSync(this.file); }
 diff --git a/desktop/hands/win/Hands.cs b/desktop/hands/win/Hands.cs
-index ba034e4..73742e9 100644
+index ba034e4..2bac097 100644
 --- a/desktop/hands/win/Hands.cs
 +++ b/desktop/hands/win/Hands.cs
 @@ -116,6 +116,8 @@ static class Hands {
@@ -24,12 +24,13 @@ index ba034e4..73742e9 100644
              default: throw new Say("모르는 부탁입니다.");
          }
      }
-@@ -695,17 +697,21 @@ static class Hands {
+@@ -695,17 +697,22 @@ static class Hands {
      /** 앞으로 가져오기. 윈도우는 뒤에 있는 프로그램이 앞으로 나서는 것을 막으므로, 길을 하나씩 써 보고 정말 앞에 왔는지 확인한다.
          관리자 권한 창이 앞에 있으면 여기서는 어느 길도 통하지 않는다. 그때는 부르는 단축키를 받은 앱만 스스로 나설 수 있다(세 윈도우에서 재 보았다) */
      static bool Front(IntPtr h) {
 -        if (!IsWindow(h)) return false; if (IsIconic(h)) { ShowWindowAsync(h, 9); for (int i = 0; i < 20 && IsIconic(h); i++) Thread.Sleep(25); }
-+        if (!IsWindow(h)) return false; if (IsIconic(h)) { Check(false); Claim(); AllowSetForegroundWindow(Pid(h)); ShowWindowAsync(h, 9); for (int i = 0; i < 20 && IsIconic(h); i++) Thread.Sleep(25); } // 내려 둔 창은 펴지면서 스스로 앞에 나선다. 그 프로그램에도 자격을 준다
++        if (!IsWindow(h)) return false; if (Ahead(h)) return true; var f = GetForegroundWindow(); if (f != IntPtr.Zero && Above(f)) return false; // 관리자 권한 창이 앞에 있다. 안 될 일을 시키면 앞 창이 바뀌었다는 헛알림만 나가서, 앱이 스스로 나설 때 화면 낭독기가 알아채지 못한다
++        if (IsIconic(h)) { Check(false); Claim(); AllowSetForegroundWindow(Pid(h)); ShowWindowAsync(h, 9); for (int i = 0; i < 20 && IsIconic(h); i++) Thread.Sleep(25); } // 내려 둔 창은 펴지면서 스스로 앞에 나선다. 그 프로그램에도 자격을 준다
          if (!IsWindowEnabled(h)) { var p = GetWindow(h, 6); if (p != IntPtr.Zero && IsWindowVisible(p)) h = p; }
          for (int way = 0; way < 4; way++) {
 -            if (Ahead(h)) return true; Check(false);
@@ -50,7 +51,7 @@ index ba034e4..73742e9 100644
      }
      static bool Ahead(IntPtr h) { var f = GetForegroundWindow(); return f == h || f != IntPtr.Zero && Under(f, h); }
  
-@@ -846,6 +852,8 @@ static class Hands {
+@@ -846,6 +853,8 @@ static class Hands {
      [DllImport("user32")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
      [DllImport("user32")] static extern IntPtr GetForegroundWindow();
      [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
@@ -59,7 +60,7 @@ index ba034e4..73742e9 100644
      [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint how);
      [DllImport("user32")] static extern IntPtr HungWindowFromGhostWindow(IntPtr h);
      [DllImport("user32", CharSet = CharSet.Unicode)] static extern uint RealGetWindowClassW(IntPtr h, StringBuilder s, uint n);
-@@ -897,6 +905,7 @@ static class Hands {
+@@ -897,6 +906,7 @@ static class Hands {
      [DllImport("wtsapi32")] static extern void WTSFreeMemory(IntPtr p);
      [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryW(string path);
      [DllImport("nvdaControllerClient")] static extern int nvdaController_testIfRunning();
@@ -68,10 +69,10 @@ index ba034e4..73742e9 100644
      [DllImport("nvdaControllerClient", CharSet = CharSet.Unicode)] static extern int nvdaController_speakSsml(string s, int symbols, int priority, [MarshalAs(UnmanagedType.I1)] bool later); // 2024.1부터
      [DllImport("nvdaControllerClient")] static extern int nvdaController_setOnSsmlMarkReachedCallback(Reached f);
 diff --git a/desktop/main.cjs b/desktop/main.cjs
-index 0fe9c0a..99a93c7 100644
+index 0fe9c0a..7c6266d 100644
 --- a/desktop/main.cjs
 +++ b/desktop/main.cjs
-@@ -65,33 +65,49 @@ const hand = (what, o, ms) => (testing && global.testHands ? Promise.resolve(glo
+@@ -65,33 +65,59 @@ const hand = (what, o, ms) => (testing && global.testHands ? Promise.resolve(glo
  // from: 돌아갈 창. seen: 부르셨을 때나 말로가 만졌을 때 앞에 있던 창. 답이 나왔을 때 앞에 있는 것이 seen이 아니거나
  // 글쇠를 치고 계시면, 그사이에 다른 일을 하고 계신 것이다. 쓰시던 글이 끊기지 않게 끼어들지 않고 알림만 보낸다
  // rose: 말로가 스스로 앞으로 나왔는지. 맥에서 손쉬운 사용 권한이 없으면 from을 알 수 없어, 이것으로 돌아갈지를 정한다
@@ -86,14 +87,17 @@ index 0fe9c0a..99a93c7 100644
  const front = () => hand('front').then((f) => (f?.wid != null && !f.none ? f.wid : null), () => null);
  const SAYS = new Set(['nvda', 'jaws', 'sense']); // 프로그램이 할 말을 대신 말해 주는 화면 낭독기
 -const tell = async (text) => !!text && !isUp() && SAYS.has(reader) && hand('say', { text: String(text).slice(0, 2000) }).then((r) => !!r?.by, () => false);
-+const tell = async (text) => !!text && SAYS.has(reader) && !(await ahead()) && hand('say', { text: String(text).slice(0, 2000) }).then((r) => !!r?.by, () => false);
++/** here: 말로 창이 앞에 있을 때도. 엔브이디에이는 말로 창 안의 짧은 알림("네, 해 볼게요.")을 놓칠 때가 있어, 거기서도 바로 말하게 한다 */
++const tell = async (text, here) => !!text && SAYS.has(reader) && (here && reader === 'nvda' || !(await ahead())) && hand('say', { text: String(text).slice(0, 2000) }).then((r) => !!r?.by, () => false);
  /** kind: call 단축키로 다시 부르심, ask 여쭙는 말, done 답, away 새 창이 떠서 그 창에 계셔야 함. short: 창을 옮기지 않고 말해도 되는 짧은 답. all: 답 전체 */
  async function comeUp(kind = 'done', short = '', all = '') {
 -  if (isUp()) return true;
 -  const at = await front(), busy = Date.now() - calledAt > 4000 && idle() < 2; if (kind !== 'call' && (at != null ? seen !== at || busy : mac && busy)) { if (kind !== 'away') await handlers.notice(kind); return false; }
+-  if (short && await tell(short)) return true; if (kind === 'away') return false;
 +  if (await ahead()) return true;
-+  const at = await front(), busy = Date.now() - calledAt > 4000 && idle() < 2 && Date.now() - poked > 2500; if (kind !== 'call' && (at != null ? seen !== at || busy : mac && busy)) { if (kind !== 'away') handlers.notice(kind).catch(() => {}); return false; } // 손을 쉬실 때까지 기다렸다 알리기도 해서, 끝나기를 기다리지 않는다
-   if (short && await tell(short)) return true; if (kind === 'away') return false;
++  if (kind === 'away') return SAYS.has(reader) && later(short);
++  const at = await front(), busy = typing(); if (kind !== 'call' && (at != null ? seen !== at || busy : mac && busy)) { handlers.notice(kind).catch(() => {}); return false; } // 손을 쉬실 때까지 기다렸다 알리기도 해서, 끝나기를 기다리지 않는다
++  if (short && await tell(short)) return true;
    from = at; upAt = Date.now();
    if (testing) { trace.push(['up', at]); if (global.testHands) global.testUp = true; return true; }
 -  if (win.isMinimized()) win.restore(); win.show(); win.focus(); if (mac) app.focus({ steal: true });
@@ -123,8 +127,16 @@ index 0fe9c0a..99a93c7 100644
 +}
 +/** 화면이 답을 들려드리려고 창을 부를 때. 앞으로 나온 창에 엔브이디에이가 들어서면 창 이름과 지난번에 읽던 줄부터 읽는다. 창 이름만 들리게 두고 멈춰, 이어서 옮기는 초점의 답을 바로 읽게 한다 */
 +function hold(...a) {
++  if (a[0] === 'away') return comeUp(...a);
 +  const p = Promise.resolve(rising).then(async () => { const r = await comeUp(...a); if (r === 'rose' && reader === 'nvda') { await sleep(700); await hand('hush').catch(() => {}); } return !!r; });
 +  const mine = p.catch(() => {}).then(() => { if (rising === mine) rising = null; }); rising = mine; return p;
++}
++/** 부르시고 나서 지금 글쇠를 치고 계신지. 도우미가 대신 누른 것은 뺀다 */
++const typing = () => Date.now() - calledAt > 4000 && idle() < 2 && Date.now() - poked > 2500;
++/** 시키신 대로 다른 창을 연 뒤의 짧은 답. 새 창이 뜨면 화면 낭독기는 하던 말을 끊고 그 창을 읽는다. 그 말이 끝난 뒤에, 창은 그대로 두고 이어서 말하게 한다 */
++async function later(text) {
++  const n = calledAt; if (Date.now() - poked > 2500) for (let i = 0; i < 25 && await front() === seen; i++) await sleep(100); // 새 창은 조금 뒤에 뜨기도 한다. 도우미가 옮긴 창은 벌써 앞에 있다
++  await quiet(1500); return calledAt === n && !typing() && tell(text);
  }
  /** 화면 낭독기가 하던 말을 마칠 때까지. 엔브이디에이는 다 읽은 때를 알려 준다. 아니면 어림한 만큼 기다린다 */
  async function quiet(ms) {
@@ -134,7 +146,7 @@ index 0fe9c0a..99a93c7 100644
    await sleep(Math.max(0, ms - (Date.now() - t)));
  }
  async function goBack() {
-@@ -104,14 +120,17 @@ function step() { if (mac) app.hide(); else win.minimize(); } // 맥에서 창
+@@ -104,14 +130,17 @@ function step() { if (mac) app.hide(); else win.minimize(); } // 맥에서 창
  /** 누르거나 쓰기 전에 그 창을 앞으로 보낸다. 말로가 앞에 있는 채로 누르면, 새로 뜬 창을 화면 낭독기가 알아채지 못한다 */
  const ACT = new Set(['tap', 'type', 'key', 'scroll', 'point']);
  async function reach(what, o) {
@@ -155,7 +167,7 @@ index 0fe9c0a..99a93c7 100644
  function takeKey(to) {
    const want = to ?? load().plain.callKey ?? KEYS[0], was = call.key, on = (k) => { try { return globalShortcut.register(k, called); } catch { return false; } };
    globalShortcut.unregisterAll(); call.extra = null;
-@@ -250,7 +269,7 @@ const handlers = {
+@@ -250,7 +279,7 @@ const handlers = {
    readerOn: () => checkReader(),
    // 말로를 보고 계시지 않을 때 결과나 물음이 있다고 알린다. 내용은 개인정보일 수 있어 싣지 않는다
    notice: async (kind) => {
@@ -164,16 +176,16 @@ index 0fe9c0a..99a93c7 100644
      const how = call.key ? `${sound(call.key)} 키를 누르시면` : '말로를 여시면', body = kind === 'ask' ? `말로가 여쭤볼 것이 있어요. ${how} 들려 드려요.` : `말로에게 시키신 일이 끝났어요. ${how} 들려 드려요.`;
      if (await tell(body)) return true; // 윈도우 알림은 화면 낭독기가 못 읽고 지나갈 때가 많다
      if (testing) { trace.push(['notice', body]); return true; } if (!Notification.isSupported()) return false;
-@@ -286,7 +305,7 @@ const handlers = {
+@@ -286,7 +315,7 @@ const handlers = {
    webShow: () => upWeb(turn = webTop()), webHide: () => hideWeb(),
    log: (t) => logLine(t),
    quit: () => { setTimeout(() => app.quit(), 200); },
 -  hands: (what, o) => reach(what, o), handsNew: () => hands.stop(), comeUp, goBack, tell, quiet, callKey: (to) => (to && KEYS.includes(to) ? takeKey(to) : { ...call, want: load().plain.callKey ?? KEYS[0] }),
-+  hands: (what, o) => reach(what, o), handsNew: () => hands.stop(), comeUp: hold, goBack, tell, quiet, callKey: (to) => (to && KEYS.includes(to) ? takeKey(to) : { ...call, want: load().plain.callKey ?? KEYS[0] }),
++  hands: (what, o) => reach(what, o), handsNew: () => hands.stop(), comeUp: hold, goBack, tell: (t) => tell(t, true), quiet, callKey: (to) => (to && KEYS.includes(to) ? takeKey(to) : { ...call, want: load().plain.callKey ?? KEYS[0] }),
    // 새 버전이 되면 맥은 예전에 켜 두신 권한을 새 앱의 것으로 치지 않는다. 켜져 보이지만 안 되는 줄을 지우고 다시 여쭙게 한다
    handsReset: async () => { if (!mac || !app.isPackaged || testing) return; hands.stop(); await run('/usr/bin/tccutil', ['reset', 'Accessibility', 'kr.mallo.app']); },
    startup: (on) => { if (testing) { if (on != null) global.testStartup = !!on; return !!global.testStartup; } if (on != null) app.setLoginItemSettings({ openAtLogin: !!on, args: ['--quiet'] }); return app.getLoginItemSettings(mac ? {} : { args: ['--quiet'] }).openAtLogin; },
-@@ -295,7 +314,7 @@ const handlers = {
+@@ -295,7 +324,7 @@ const handlers = {
    testListen: () => ({ error: 'silence' }), testRoute: () => global.testRoute ?? { headphones: false, name: '스피커' },
  };
  for (const [k, f] of Object.entries(handlers)) ipcMain.handle(k, (e, ...a) => { if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('허용되지 않은 곳'); return f(...a); });
@@ -182,7 +194,7 @@ index 0fe9c0a..99a93c7 100644
  ipcMain.on('trace', (_, k, v) => trace.push([k, v]));
  
  let quitting = false, tray = null;
-@@ -304,7 +323,8 @@ app.on('activate', () => { win?.show(); });
+@@ -304,7 +333,8 @@ app.on('activate', () => { win?.show(); });
  /** 창을 닫으셔도 말로는 남아 있어, 어느 프로그램에서나 부르실 수 있다. 처음 한 번만 알려 드린다 */
  function stay(e) {
    if (quitting || testing) return; e.preventDefault(); if (from != null) goBack(); else step(); if (load().plain.stayTold || !Notification.isSupported()) return;
@@ -193,20 +205,20 @@ index 0fe9c0a..99a93c7 100644
  app.on('window-all-closed', () => app.quit());
  app.on('second-instance', () => { win?.show(); win?.focus(); });
 diff --git a/ui/index.html b/ui/index.html
-index ed92325..8cdc155 100644
+index ed92325..dfba67b 100644
 --- a/ui/index.html
 +++ b/ui/index.html
-@@ -83,7 +83,7 @@
-     </details>
- </section>
- </main>
--<div id="announce" class="sr" role="status" aria-live="polite"></div>
-+<div id="announce" class="sr" role="status" aria-live="polite" aria-atomic="false"></div>
- <script type="module" src="app.js"></script>
- </body>
- </html>
+@@ -11,7 +11,7 @@
+ <main>
+ <section id="chat" aria-labelledby="h-chat">
+   <div class="top">
+-    <h1 id="h-chat">말로</h1>
++    <h1 id="h-chat" tabindex="-1">말로</h1>
+     <button type="button" id="go-things">할 수 있는 일</button>
+     <button type="button" id="go-set">설정</button>
+   </div>
 diff --git a/ui/main.js b/ui/main.js
-index 828daa7..5c227c4 100644
+index 828daa7..1d93e1a 100644
 --- a/ui/main.js
 +++ b/ui/main.js
 @@ -98,21 +98,22 @@ setInterval(() => { const t = app.gate.trust; if (secret.length && (!t || Date.n
@@ -214,14 +226,14 @@ index 828daa7..5c227c4 100644
  async function focusOn(p, again, { call = false, away = false } = {}) {
    if (!p) return; if (view !== 'chat') go('chat', false);
 -  const hear = platform.reader, pc = platform.kind === 'desktop', mac = pc && platform.os === 'darwin', n = ++moves; if (!count && speaker.reader && mac) { await ripe(); if (n !== moves) return; }
-+  const hear = platform.reader, pc = platform.kind === 'desktop', mac = pc && platform.os === 'darwin', n = ++moves; if (!count && speaker.reader && pc && !platform.hidden) { await ripe(mac); if (n !== moves) return; }
++  const hear = platform.reader, pc = platform.kind === 'desktop', mac = pc && platform.os === 'darwin', n = ++moves; if (!count && speaker.reader && pc && !platform.hidden) { await ripe(mac); if (!mac && n === moves && document.hasFocus()) { $('h-chat').focus({ preventScroll: true }); await new Promise((r) => setTimeout(r, 700)); } if (n !== moves) return; }
    waiting = false; if (!pc && hear?.hold && !(await hear.hold(app.pending ? 'ask' : 'done'))) { waiting = 'missed'; return; } // 다른 앱이 앞에 있다. 돌아오시면 읽는다
    if (again || document.activeElement === p) { const q = p.cloneNode(true); p.replaceWith(q); for (const x of secret) if (x.p === p) x.p = q; items = items.map((x) => (x === p ? q : x)); if (last === p) last = q; if (anchor === p) anchor = q; if (fresh === p) fresh = q; p = q; await new Promise((r) => setTimeout(r, 60)); }
    const up = async () => { const all = after(p), short = !app.pending && items.length < 2 && all.length <= 160, ok = await hear.hold(away ? 'away' : call ? 'call' : app.pending ? 'ask' : 'done', away || short ? all : '', all); if (!ok) waiting = away ? 'away' : 'missed'; return ok; };
    // 맥: 뒤에 있는 창에서 먼저 옮겨 둔 초점은 보이스오버가 읽지 않는다(창 이름만 말한다). 창이 앞에 온 조금 뒤에 초점을 옮겨야 답을 읽는다
 -  const late = mac && hear?.hold && !document.hasFocus(); if (late) { document.activeElement?.blur(); if (await up()) await new Promise((r) => setTimeout(r, 400)); if (n !== moves) return; }
 +  // 윈도우: 엔브이디에이는 앞으로 나온 창에 들어서면서 지난번에 읽던 줄부터 읽는다. hold가 그 말을 멈춘 뒤에 옮겨야 답을 바로 읽는다
-+  const late = pc && hear?.hold && (!mac || !document.hasFocus()); if (late) { if (mac) document.activeElement?.blur(); if (await up() && mac) await new Promise((r) => setTimeout(r, 400)); if (n !== moves) return; }
++  const late = pc && hear?.hold && (mac ? !document.hasFocus() : !away); if (late) { if (mac) document.activeElement?.blur(); if (await up() && mac) await new Promise((r) => setTimeout(r, 400)); if (n !== moves) return; }
    p.id = `a${++count}`; p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'nearest' });
    if (hear?.land) await hear.land(p.id);
 -  // 컴퓨터: 초점을 먼저 옮겨 두고 창을 앞으로 가져와야 답을 한 번만 읽는다. 짧은 답은 쓰시던 창에 그대로 계시게 하고, 화면 낭독기에게 바로 말하게 한다
@@ -232,7 +244,7 @@ index 828daa7..5c227c4 100644
  const after = (p) => { const l = []; for (let x = p; x; x = x.nextElementSibling) l.push(x.textContent.trim()); return l.join('\n'); };
 -/** 맥: 막 켜서 화면이 다 뜨기 전에 옮긴 초점은 보이스오버가 놓칠 때가 있다("말로 웹 콘텐츠"까지만 말한다). 첫 글은 창이 앞에 온 조금 뒤에 옮긴다 */
 -const ripe = async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.hasFocus(); i++) await w(100); await w(1500); };
-+/** 막 켜서 화면이 다 뜨기 전에 옮긴 초점은 보이스오버가 놓칠 때가 있다("말로 웹 콘텐츠"까지만 말한다). 엔브이디에이는 그 글을 읽고 나서 화면 전체를 처음부터 한 번 더 읽을 때가 있다. 첫 글은 창이 앞에 온 조금 뒤에 옮긴다 */
++/** 막 켜서 화면이 다 뜨기 전에 옮긴 초점은 보이스오버가 놓칠 때가 있다("말로 웹 콘텐츠"까지만 말한다). 엔브이디에이는 이 화면에 초점이 처음 들어올 때 그 글을 읽고 나서 화면 전체를 이어 읽는다. 첫 글은 창이 앞에 온 조금 뒤에 옮기고, 윈도우에서는 제목에 먼저 들러 그 읽기를 제목에서 시작하게 한다. 이어서 초점이 인사로 가면 그 읽기는 멈춘다 */
 +const ripe = async (mac) => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.hasFocus(); i++) await w(100); if (mac || document.hasFocus()) await w(1500); };
  let count = 0, moves = 0;
  let last = null; // 마지막 답의 첫 글
