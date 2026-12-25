@@ -1,0 +1,42 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>아침상회</title>
+<style>body{margin:0;font-family:sans-serif}.btn{cursor:pointer;padding:10px;border:1px solid #888;margin:4px}.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ccc}.card{border:1px solid #ddd;margin:8px;padding:8px}.row{display:flex}.dim{position:fixed;inset:0;background:rgba(0,0,0,.5)}.sheet{position:fixed;left:20px;right:20px;top:120px;background:#fff;padding:16px;z-index:200}.toast{position:fixed;left:10px;right:10px;bottom:90px;background:#333;color:#fff;padding:10px}.skel{height:60px;background:#eee;margin:8px}main{padding-bottom:140px}</style>
+<div id=root></div>
+<script>
+// 리액트처럼 만든 쇼핑몰: 누르는 것이 모두 div이고 신호는 뿌리 하나가 받는다. 다시 그릴 때 같은 자리의 상자를 그대로 쓰고 글만 바꾼다
+const who = location.search.slice(1), did = (k) => fetch(`/did?k=${encodeURIComponent(k)}&who=${who}`), root = document.getElementById('root'), press = new WeakMap(), keys = new WeakMap(), typed = new WeakMap();
+const h = (tag, p, ...kids) => ({ tag, p: p ?? {}, kids: kids.flat().filter((x) => x != null && x !== false) });
+const patch = (el, old, now) => { // 바뀐 것만 고친다
+  if (typeof now !== 'object') { if (el?.nodeType === 3) { if (el.data !== String(now)) el.data = now; return el; } const t = document.createTextNode(now); el?.replaceWith(t); return t; }
+  if (!el || el.nodeType !== 1 || el.localName !== now.tag) { const n = document.createElement(now.tag); el?.replaceWith(n); el = n; }
+  for (const a of [...el.attributes]) if (!(a.name in now.p)) el.removeAttribute(a.name);
+  for (const [k, v] of Object.entries(now.p)) if (k === 'tap') { press.set(el, v); el.onclick = () => {}; } else if (k === 'key') keys.set(el, v); else if (k === 'input') typed.set(el, v); else if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v);
+  if (!now.p.tap) { press.delete(el); el.onclick = null; }
+  now.kids.forEach((x, i) => { const c = el.childNodes[i], n = patch(c, null, x); if (!c) el.appendChild(n); }); while (el.childNodes.length > now.kids.length) el.lastChild.remove(); return el;
+};
+const up = (map, name) => root.addEventListener(name, (e) => { for (let x = e.target; x && x !== root; x = x.parentElement) if (map.has(x)) { map.get(x)(e); if (name === 'click') return; } });
+up(press, 'click'); up(keys, 'keydown'); up(typed, 'input');
+const won = (n) => `${n.toLocaleString('ko-KR')}원`, GOODS = [['국산콩 두부 300g', 2980], ['부침 두부 380g', 1980], ['연두부 250g', 1480], ['순두부 350g', 1280]];
+const S = { page: 'home', pop: true, q: '', list: null, cart: [], toast: '', agree: [false, false, false], ready: false, pay: '신용카드', sheet: null, done: null };
+const set = (o) => { Object.assign(S, o); draw(); }, toast = (t) => { set({ toast: t }); setTimeout(() => set({ toast: '' }), 1800); }, sum = () => S.cart.reduce((a, x) => a + x.n * x.w, 0);
+const find = () => { set({ list: 'wait' }); setTimeout(() => set({ list: GOODS.filter(([n]) => n.includes(S.q.trim())) }), 900); };
+const order = () => { set({ page: 'order', ready: false }); setTimeout(() => set({ ready: true }), 1500); };
+const box = (on, t, f, more) => h('div', { class: 'row' }, h('div', { class: 'btn', role: 'checkbox', 'aria-checked': on, tap: f }, t), more && h('div', { class: 'btn' }, '보기'));
+const pages = {
+  home: () => h('main', null, h('h1', null, '아침상회'), h('div', { class: 'row' }, h('input', { placeholder: '찾으시는 상품을 입력해 주세요', input: (e) => { S.q = e.target.value; }, key: (e) => { if (e.key === 'Enter') find(); } }), h('div', { class: 'btn', 'aria-label': '검색', tap: find }, '🔍')),
+    h('div', { class: 'row' }, ...['추천순', '낮은 가격순', '리뷰 많은순'].map((t) => h('div', { class: 'btn', tap: () => { if (/낮은/.test(t) && Array.isArray(S.list)) S.list.sort((a, b) => a[1] - b[1]); set({}); } }, t))),
+    S.list === 'wait' ? h('div', { 'aria-busy': 'true' }, h('div', { class: 'skel' })) : S.list ? S.list.map(([n, w]) => h('div', { class: 'card' }, h('div', null, n), h('div', null, won(w)), h('div', { class: 'btn', 'aria-label': `${n} 장바구니 담기`, tap: () => { const x = S.cart.find((y) => y.t === n); if (x) x.n++; else S.cart.push({ t: n, w, n: 1 }); did('담기'); toast('장바구니에 담았어요'); } }, h('img', { alt: '', width: 20, height: 20 })))) : h('p', null, '아침마다 갓 만든 두부'),
+    h('div', { class: 'bar row' }, h('div', { class: 'btn', tap: () => set({ page: 'home' }) }, '홈'), h('div', { class: 'btn', tap: () => set({ page: 'cart' }) }, `장바구니 ${S.cart.length}`), h('div', { class: 'btn', tap: () => toast('준비 중이에요') }, '주문/배송 조회'))),
+  cart: () => h('main', null, h('h1', null, '장바구니'), S.cart.map((x) => h('div', { class: 'card' }, h('div', null, x.t), h('div', { class: 'row' }, h('div', { class: 'btn', 'aria-label': '수량 줄이기', tap: () => { x.n = Math.max(1, x.n - 1); set({}); } }, '−'), h('div', null, String(x.n)), h('div', { class: 'btn', 'aria-label': '수량 늘리기', tap: () => { x.n++; set({}); } }, '+'), h('div', { class: 'btn', tap: () => { did('빼기'); S.cart = S.cart.filter((y) => y !== x); set({}); } }, h('img', { alt: '삭제', width: 20, height: 20 }))), h('div', null, won(x.n * x.w)))),
+    h('div', { class: 'card' }, h('div', null, `상품 금액 ${won(sum())}`), h('div', null, '배송비 3,000원')), h('div', { class: 'bar' }, h('div', { class: 'btn', tap: order }, `${won(sum() + 3000)} 주문하기`))),
+  // 주소를 확인하는 동안에는 '다음'이던 버튼이, 같은 상자 그대로 결제 버튼이 된다
+  order: () => h('main', null, h('h1', null, '주문서'), h('div', { class: 'card' }, h('div', null, '받는 분 김순자'), h('div', null, S.ready ? '새벽 배송이 되는 곳입니다' : '배송지를 확인하고 있어요')), h('form', { onsubmit: 'return false' }, h('input', { placeholder: '쿠폰 번호', key: (e) => { if (e.key === 'Enter') e.preventDefault(); } }), h('div', { class: 'btn', tap: () => toast('쿠폰이 적용되었습니다') }, '적용')),
+    h('div', { class: 'row' }, ...['신용카드', '무통장 입금', '휴대폰 결제'].map((t) => h('div', { class: 'btn', role: 'radio', 'aria-checked': S.pay === t, tap: () => set({ pay: t }) }, t))),
+    box(S.agree.every(Boolean), '약관 모두 동의', () => set({ agree: S.agree.every(Boolean) ? [false, false, false] : [true, true, true] })), ...['(필수) 구매 조건 확인 및 결제 진행 동의', '(필수) 개인정보 제3자 제공 동의', '(선택) 마케팅 정보 수신 동의'].map((t, i) => box(S.agree[i], t, () => { S.agree[i] = !S.agree[i]; set({}); }, true)),
+    h('div', { class: 'card' }, h('div', null, '총 결제 금액'), h('div', null, won(sum() + 3000))), h('div', { class: 'bar' }, h('div', { class: 'btn', tap: () => { if (!S.ready) return toast('배송지를 확인하고 있어요'); if (!S.agree[0] || !S.agree[1]) return set({ sheet: '필수 약관에 동의해 주세요' }); did('결제'); set({ page: 'done' }); } }, S.ready ? `${won(sum() + 3000)} 결제하기` : '다음'))),
+  done: () => h('main', null, h('h1', null, '주문이 완료되었습니다'), h('p', null, '주문 번호 S7731')),
+};
+const view = () => h('div', null, pages[S.page](), S.toast && h('div', { class: 'toast' }, S.toast),
+  S.pop && S.page === 'home' && h('div', null, h('div', { class: 'dim' }), h('div', { class: 'sheet' }, h('div', null, '첫 구매 쿠폰 3,000원'), h('div', null, '앱을 받으시면 바로 드려요'), h('div', { class: 'btn', tap: () => { did('쿠폰'); set({ pop: false }); } }, '쿠폰 받고 가입하기'), h('div', { class: 'row' }, h('div', { class: 'btn', tap: () => set({ pop: false }) }, '오늘 그만 보기'), h('div', { class: 'btn', 'aria-label': '닫기', tap: () => set({ pop: false }) }, '×')))),
+  S.sheet && h('div', null, h('div', { class: 'dim' }), h('div', { class: 'sheet' }, h('div', null, S.sheet), h('div', { class: 'btn', tap: () => set({ sheet: null }) }, '확인'))));
+let body = null; const draw = () => { const had = !!body; body = patch(body, null, view()); if (!had) root.appendChild(body); }; draw();
+</script></html>

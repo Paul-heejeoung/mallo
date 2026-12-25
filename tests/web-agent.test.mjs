@@ -52,6 +52,23 @@ test('엔터로 보낸 뒤에 뜬 확인창도 여쭙는다', async () => {
   assert.match(r.out[1], /^사용자가 네라고 했지만 그 확인창이 다시 뜨지 않아/); // 답하지 못했으면 됐다고 하지 않는다
 });
 
+test('엔터가 돈을 내는 버튼을 누를 수 있는 화면에서는 글만 쓴다. 보낼 때는 눌리는 버튼의 이름을 말한다', async () => {
+  const sent = [], f = (label, more) => ({ id: 1, role: '입력칸', label, type: 'text', tap: true, ...more }), go = (...items) => play({ open: async () => page(items), type: async (id, t, submit) => { sent.push(submit); return page(items); } }, [OPEN, ['web_type', { id: 1, text: 'A1024', submit: true }]]);
+  for (const l of [[f('쿠폰 번호', { enter: '5,960원 결제하기' })], [f('쿠폰 번호', { by: '적용' }), btn(2, '적용'), btn(3, '5,960원 결제하기')], [f('받는 분'), btn(2, '결제하기')]]) { const r = await go(...l); assert.deepEqual([r.asked, r.handed, sent.pop()], [[], [], false]); assert.match(r.out[1], /^글만 쓰고 보내지는 않았습니다\. 이 화면에는 돈이 나가는 버튼이 있어서[^\n]+\n<화면/); }
+  let r = await go(f('이름', { enter: '민원 제출' })); assert.deepEqual([r.asked, sent.pop()], [["'이름' 칸의 내용을 보낼까요? '민원 제출' 버튼이 눌려요."], true]);
+  r = await go(f('찾으시는 상품을 입력해 주세요', { by: '검색' }), btn(2, '결제하기')); assert.deepEqual([r.asked, sent.pop()], [[], true]); r = await go(f('예약 번호', { enter: '조회하기' })); assert.deepEqual([r.asked, sent.pop()], [[], true]); // 찾는 칸이면 그냥 보낸다
+});
+test('때가 되어 저절로 뜬 로그인 연장 창은 누른 일과 상관없다고 알린다', async () => {
+  const r = await play({ tap: async () => said([{ ...ask('로그인 시간이 1분 남았습니다. 연장하시겠습니까?'), now: undefined }]) }, [OPEN, LOOK]); assert.deepEqual([r.asked, r.again], [[], []]); assert.match(r.out[1], /^로그인 시간이 다 되어 저절로 뜬 창입니다\./); assert.doesNotMatch(r.out[1], /또 누르지 말고/);
+});
+test('여쭐 때 무엇을 하는 것인지 알 만큼만 덧붙인다', async () => {
+  const go = async (items, id) => (await play({ open: async () => page(items), tap: async () => page(items) }, [OPEN, ['web_tap', { id }]], { answer: false })).asked;
+  assert.deepEqual(await go([txt(1, '배송비 3,000원'), txt(2, '상품 금액 2,980원'), btn(3, '5,980원 주문하기')], 3), ["'5,980원 주문하기' 버튼을 누를까요?"]); // 이름에 값이 있으면 다른 값을 늘어놓지 않는다
+  assert.deepEqual(await go([btn(1, '민원 신청')], 1), ["'민원 신청' 버튼을 누를까요?"]); assert.deepEqual(await go([btn(1, '숙소 예약하기')], 1), ["금액은 화면에서 찾지 못했어요. '숙소 예약하기' 버튼을 누를까요?"]);
+  assert.deepEqual(await go([{ id: 1, role: '제목', label: '나의 예약' }, txt(2, '12월 26일 오전 10시 내과'), btn(3, '취소')], 3), ["이 버튼 앞에 적힌 글은 나의 예약 12월 26일 오전 10시 내과예요. '취소' 버튼을 누를까요?"]);
+  assert.deepEqual(await go([txt(1, '총 두부 1개'), txt(2, '이 시간으로 할까요? 12월 26일 10:30'), btn(3, '확인')], 3), ["화면에 '총 두부 1개 이 시간으로 할까요? 12월 26일 10:30'이라고 적혀 있어요. '확인' 버튼을 누를까요?"]);
+});
+
 test('화면 글에 덜 읽었다는 것, 막힌 칸, 달라진 것이 없다는 것이 적힌다', async () => {
   const s = page([{ id: 1, role: '입력칸', label: '가는 날', value: '2026-12-26', ro: true, tap: true }, btn(2, '예매', { col: '특실' }), { id: 3, role: '못 읽는 창', label: '우편번호 찾기' }], { more: true });
   const r = await play({ open: async () => s, tap: async () => page([btn(1, '예약하기')], { same: true }), scroll: async () => page([txt(1, '마지막 줄')], { end: true }), type: async () => page([btn(1, '보내기')], { bad: '이름(이 입력란을 작성하세요.)' }) }, [OPEN, ['web_tap', { id: 3 }], ['web_type', { id: 1, text: '내일' }], ['web_tap', { id: 1, about: '신청해요' }], ['web_scroll', { direction: 'down' }], ['web_look']]);

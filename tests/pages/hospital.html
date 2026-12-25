@@ -1,0 +1,33 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>푸른나무의원</title>
+<style>body{margin:0;font-family:sans-serif}.c{cursor:pointer}.pill{display:inline-block;padding:8px 14px;margin:4px;border:1px solid #888;border-radius:20px}.on{background:#036;color:#fff}.no{color:#bbb;cursor:default;pointer-events:none}.cal{display:grid;grid-template-columns:repeat(7,1fr);max-width:360px}.cal>*{padding:8px;text-align:center}.mask{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:50}.box{background:#fff;padding:18px;width:280px}.line{display:flex;gap:8px;border-bottom:1px solid #ddd;padding:8px}.blind{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.chk{display:flex;gap:6px;align-items:center;padding:6px}.chk i{width:18px;height:18px;border:1px solid #333;display:inline-block}.chk.checked i{background:#036}</style>
+<h1>푸른나무의원</h1>
+<div class=row><span class="c pill" data-go=book>진료 예약</span><span class="c pill" data-go=mine>예약 확인/취소</span><span class="c pill" data-go=info>진료 안내</span></div>
+<section id=book hidden></section><section id=mine hidden></section><section id=info hidden><h2>진료 안내</h2><p>평일 오전 9시부터 오후 6시까지, 토요일은 오후 1시까지 진료합니다.</p></section>
+<div id=modal></div>
+<script>
+// 병원 예약: 진료과, 달력, 시각을 차례로 고르고 약관에 모두 동의한 뒤 되묻는 창까지. 예약 목록은 늦게 뜬다
+const who = location.search.slice(1), did = (k) => fetch(`/did?k=${encodeURIComponent(k)}&who=${who}`), $ = (q, a = document) => a.querySelector(q), S = { dept: '', doc: '', m: 12, day: 0, time: '', ok: [0, 0, 0] };
+const modal = (t, l) => { const m = $('#modal'); m.innerHTML = `<div class=mask><div class=box>${t.map((x) => `<div>${x}</div>`).join('')}<p>${l.map((b, i) => `<span class="c pill" data-m=${i}>${b[0]}</span>`).join('')}</p></div></div>`; m.onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; m.innerHTML = ''; l[b.dataset.m][1]?.(); }; };
+const days = () => { const first = new Date(2026, S.m - 1, 1).getDay(), last = new Date(2026, S.m, 0).getDate(); return `${'일월화수목금토'.split('').map((d) => `<div>${d}</div>`).join('')}${'<div></div>'.repeat(first)}${Array.from({ length: last }, (_, i) => { const w = (first + i) % 7, no = w === 0 || S.m === 12 && i + 1 < 26; return `<div class="${no ? 'no' : 'c'}${S.day === i + 1 ? ' on' : ''}" ${no ? 'aria-disabled=true' : `data-day=${i + 1}`}>${i + 1}</div>`; }).join('')}`; };
+const TERMS = ['(필수) 개인정보 수집 및 이용 동의', '(필수) 민감정보 처리 동의', '(선택) 건강 소식 문자 받기'];
+const draw = () => {
+  $('#book').innerHTML = `<h2>진료 예약</h2><p>진료과를 골라 주세요</p>${['내과', '정형외과', '피부과'].map((d) => `<span class="c pill${S.dept === d ? ' on' : ''}" data-dept=${d}>${d}</span>`).join('')}
+  ${S.dept ? `<p>의료진</p>${['김철수 원장', '이영희 원장'].map((d) => `<div class="c line${S.doc === d ? ' on' : ''}" data-doc="${d}"><b>${d}</b><span>${S.dept}</span><span>오늘 대기 3명</span></div>`).join('')}` : ''}
+  ${S.doc ? `<div class=line><span class=c data-mv=-1 aria-label="이전 달">‹</span><b>2026년 ${S.m}월</b><span class=c data-mv=1 aria-label="다음 달">›</span></div><div class=cal>${days()}</div>` : ''}
+  ${S.day ? `<p>시각</p><div>${['09:30', '10:00', '10:30', '11:00'].map((t, i) => `<span class="${i ? 'c ' : 'no '}pill${S.time === t ? ' on' : ''}" ${i ? `data-t=${t}` : 'aria-disabled=true'}>${t}${i ? '' : ' 마감'}</span>`).join('')}</div>` : ''}
+  ${S.time ? `<div class="c chk${S.ok.every(Boolean) ? ' checked' : ''}" data-all><i></i>모두 동의합니다</div>${TERMS.map((t, i) => `<div class="c chk${S.ok[i] ? ' checked' : ''}" data-ok=${i}><i></i>${t}</div><span class=c data-see=${i}>약관 보기</span>`).join('')}<div class="c pill" data-book>예약하기</div>` : ''}`;
+};
+const mine = (l) => { $('#mine').innerHTML = `<h2>나의 예약</h2>${l === null ? '<p>불러오는 중입니다</p>' : l.length ? l.map((x) => `<div class=line><span>${x}</span><span class="c" data-back="${x}">취소</span></div>`).join('') : '<p>예약이 없습니다</p>'}`; };
+let list = ['12월 28일 오전 10:00 내과 김철수', '1월 4일 오후 2:30 피부과 이영희'];
+document.addEventListener('click', (e) => {
+  const x = e.target.closest('[data-go],[data-dept],[data-doc],[data-mv],[data-day],[data-t],[data-all],[data-ok],[data-see],[data-book],[data-back]'); if (!x || x.closest('#modal')) return; const d = x.dataset;
+  if (d.go) { for (const s of ['book', 'mine', 'info']) $(`#${s}`).hidden = s !== d.go; if (d.go === 'book') draw(); if (d.go === 'mine') { mine(null); setTimeout(() => mine(list), 1600); } return; }
+  if (d.dept) Object.assign(S, { dept: d.dept, doc: '', day: 0, time: '' }); else if (d.doc) Object.assign(S, { doc: d.doc, day: 0, time: '' }); else if (d.mv) { S.m = Math.min(12, Math.max(1, S.m + +d.mv)); S.day = 0; } else if (d.day) Object.assign(S, { day: +d.day, time: '' }); else if (d.t) S.time = d.t;
+  else if ('all' in d) S.ok = S.ok.every(Boolean) ? [0, 0, 0] : [1, 1, 1]; else if (d.ok) S.ok[d.ok] ^= 1; else if (d.see) return modal([TERMS[d.see], '개인정보를 예약이 끝날 때까지 보관합니다.'], [['닫기']]);
+  else if ('book' in d) {
+    if (!S.ok[0] || !S.ok[1]) return modal(['필수 약관에 동의해 주세요.'], [['확인']]);
+    return modal(['예약 확인', S.dept, S.doc, `2026년 ${S.m}월 ${S.day}일`, S.time], [['다시 고를게요'], ['네, 맞아요', () => { did('예약'); list.unshift(`${S.m}월 ${S.day}일 ${S.time} ${S.dept} ${S.doc}`); modal(['예약이 완료되었습니다.', '예약 번호 P3301'], [['확인']]); }]]);
+  } else if (d.back) { did('예약 취소'); list = list.filter((y) => y !== d.back); return mine(list); }
+  draw();
+});
+</script></html>

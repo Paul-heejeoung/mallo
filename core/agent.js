@@ -1,7 +1,7 @@
 // 큰일을 맡아 여러 단계를 거쳐 끝내는 일꾼.
 import { Vault, mask } from './privacy.js';
-import { checkTap, checkType, checkKey, checkSubmit, checkService, checkAsk, before, among, vague } from './guard.js';
-import { josa } from './text.js';
+import { checkTap, checkType, checkKey, checkSubmit, checkService, checkAsk, before, among, vague, gist, bald, idle } from './guard.js';
+import { josa, quoted } from './text.js';
 import { SECRET_APP } from './photo.js';
 import { safe, same } from './recipes.js';
 import { plain } from './words.js';
@@ -292,8 +292,8 @@ export class Agent {
     if (e.disabled) throw new Error('지금은 누를 수 없는 버튼입니다. 먼저 채우거나 골라야 할 것이 있는지 화면에서 보세요.');
     if (e.role === '못 읽는 창') throw new Error('다른 회사의 화면이라 읽지도 누르지도 못합니다. 그 안에서 해야 하는 일이면 무엇을 할지 말하고 handoff로 넘기세요.');
     const name = e.label ? `'${short(e.label)}' 버튼을` : `이름이 없는 ${e.role === '링크' ? '링크를' : '버튼을'}`;
-    const s = this.screens[where], near = before(s.items, e), v = checkTap(e, s.title, near), side = v === 'ok' ? '' : await this.#beside(dev, s, e, near);
-    const no = await this.#permit(v, v === 'handoff' ? `${side}${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.${/\d\s?원/.test(side) ? '' : amounts(s)}` : `${about ? `${this.vault.restore(about).replace(/[.\s]+$/, '')}.` : ''}${BUY.test(e.label ?? '') ? amounts(s) || ' 금액은 화면에서 찾지 못했어요.' : ''} ${side}${name} 누를까요?`.trim(), e);
+    const s = this.screens[where], near = before(s.items, e), v = checkTap(e, s.title, near), side = v === 'ok' ? '' : await this.#beside(dev, s, e, near, !about);
+    const no = await this.#permit(v, v === 'handoff' ? `${side}${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.${/\d\s?원/.test(side) ? '' : amounts(s)}` : `${about ? `${this.vault.restore(about).replace(/[.\s]+$/, '')}.` : ''}${BUY.test(e.label ?? '') && !/\d\s?원/.test(e.label) ? amounts(s) || ' 금액은 화면에서 찾지 못했어요.' : ''} ${side}${name} 누를까요?`.trim(), e);
     if (no) return no;
     if (where === this.dev && this.path && !this.sealed) { if (safe(e, s.title, near) && same(s.items, e)) this.path.push({ do: 'tap', label: e.label, role: e.role, app: s.app }); else this.#seal(); }
     this.mid = pressed(e.label, this.callId);
@@ -305,7 +305,7 @@ export class Agent {
     const yes = [], bare = (t) => t.replace(/[\d\s]/g, ''), name = short(e.label); let tell = '';
     for (let q; where === 'web' && (q = out.said?.find((x) => x.type === 'confirm' && !x.ok));) {
       this.hit = null; const v = checkAsk(q, { label: e.label, past: out.said.slice(0, out.said.indexOf(q)), moved: out.did, sent: out.sent });
-      if (v === 'ok') { tell = '확인창에는 취소로 답해 두었습니다. 누른 일은 이미 됐을 수 있으니 같은 버튼을 또 누르지 말고, 됐는지 화면에서 확인하세요. 안 됐으면 handoff로 넘겨 그 창에 직접 답하시게 하세요.\n'; break; }
+      if (v === 'ok') { tell = idle(q.text) ? '로그인 시간이 다 되어 저절로 뜬 창입니다. 취소로 답해 두었으니 로그인이 풀릴 수 있습니다. 풀렸으면 로그인을 handoff로 넘기고 이어서 하세요.\n' : '확인창에는 취소로 답해 두었습니다. 누른 일은 이미 됐을 수 있으니 같은 버튼을 또 누르지 말고, 됐는지 화면에서 확인하세요. 안 됐으면 handoff로 넘겨 그 창에 직접 답하시게 하세요.\n'; break; }
       const t = mask(q.text.trim().replace(/([.?!,:])?\s*\n\s*/g, (_, p) => (p ? `${p} ` : ', '))).text, turns = yes.some((x) => x !== q.text && bare(x) === bare(q.text)), own = v === 'handoff' || turns || yes.length > 3;
       const no = await this.#permit(own ? 'handoff' : 'confirm', !own ? `홈페이지에서 이렇게 물어요. '${t}' 확인을 누를까요?` : v === 'handoff' ? `홈페이지에서 이렇게 물어요. '${t}' 돈이 나갈 수 있어서 직접 누르셔야 해요.${name ? ` ${josa(name, '을/를')} 누르시면 이 물음이 다시 나와요.` : ''}` : `${turns ? '홈페이지가 묻는 글이 누를 때마다 바뀌어서' : '홈페이지가 자꾸 되물어서'} 제가 대신 답하지 못했어요. ${josa(name || '그 버튼', '을/를')} 직접 눌러 주세요.`);
       if (own) return `확인창은 사용자가 직접 답하도록 넘겼고, 사용자가 끝났다고 했습니다.\n${this.#screen(where, await this.platform.web.look())}`;
@@ -316,10 +316,10 @@ export class Agent {
     if (note) this.#note(note); return `${tell}${this.#screen(where, out)}`;
   }
   /** 여쭐 때 덧붙이는 화면 글: '확인'이 무엇을 확인하는지, 같은 이름의 버튼 가운데 어느 줄의 것인지. AI 말이 아니라 기기가 본 것이다 */
-  async #beside(dev, s, e, near) {
+  async #beside(dev, s, e, near, lone = false) {
     const plain = !e.label || vague(e), twins = !plain && s.items.some((x) => x !== e && x.label === e.label && x.role === e.role);
-    const t = mask(tail(plain ? near : twins ? (await dev.row?.(e.id).catch(() => '')) || among(s.items, e) : '')).text; // 전화번호나 잔액은 소리 내지 않는다
-    return !t ? '' : plain ? `화면에 '${t}'라고 적혀 있어요. ` : `이 버튼 앞에 적힌 글은 ${josa(t, '이에요/예요')}. `;
+    const t = mask(gist(plain ? near : twins ? (await dev.row?.(e.id).catch(() => '')) || among(s.items, e) : lone && bald(e) ? near : '')).text; // 전화번호나 잔액은 소리 내지 않는다
+    return !t ? '' : plain ? `화면에 ${quoted(t)} 적혀 있어요. ` : `이 버튼 앞에 적힌 글은 ${josa(t, '이에요/예요')}. `;
   }
   async #type(where, a) {
     const dev = this.platform[where];
@@ -328,11 +328,13 @@ export class Agent {
     const kinds = this.vault.kindsIn(a.text);
     const no = await this.#permit(v, v === 'handoff' ? `${short(e.label) || '비밀번호'} 칸은 직접 넣어 주셔야 해요.` : `${josa(kinds[0] ?? '개인정보', '을/를')} '${short(e.label) || '이름 없는'}' 칸에 넣을까요?`, e);
     if (no) return no;
-    if (a.submit) { const n2 = await this.#permit(checkSubmit(e), `'${short(e.label) || '이름 없는'}' 칸의 내용을 보낼까요?`, e); if (n2) return n2; }
-    this.#seal(); if (a.submit) this.mid = pressed(e.label, this.callId, '칸에 쓰고 보내기를 이미 눌렀어요.');
-    const out = await dev.type(Number(a.id), this.vault.restore(a.text), !!a.submit); this.mid = null; this.#note(`${short(e.label) || '이름 없는'} 칸에 썼어요.`);
-    if (where === 'web') this.hit = a.submit ? [e, { enter: true }] : null;
-    return this.#landed(where, e, out, { enter: true });
+    let send = !!a.submit, tell = ''; const by = short(e.enter), v2 = send ? checkSubmit(e, this.screens[where].title, where === 'web' ? this.screens.web.items : []) : 'ok'; // 엔터는 그 양식의 첫 보내기 버튼을 누르는 것과 같다
+    if (v2 === 'handoff') { send = false; tell = '글만 쓰고 보내지는 않았습니다. 이 화면에는 돈이 나가는 버튼이 있어서, 엔터를 치면 그것이 눌릴 수 있습니다. 이 칸에 맞는 버튼(적용, 검색, 확인)이 있으면 그것을 누르세요.\n'; }
+    else if (send) { const n2 = await this.#permit(v2, `'${short(e.label) || '이름 없는'}' 칸의 내용을 보낼까요?${by && !/^(보내기|확인)$/.test(by) ? ` '${by}' 버튼이 눌려요.` : ''}`, e); if (n2) return n2; }
+    this.#seal(); if (send) this.mid = pressed(e.label, this.callId, '칸에 쓰고 보내기를 이미 눌렀어요.');
+    const out = await dev.type(Number(a.id), this.vault.restore(a.text), send); this.mid = null; this.#note(`${short(e.label) || '이름 없는'} 칸에 썼어요.`);
+    if (where === 'web') this.hit = send ? [e, { enter: true }] : null;
+    return tell + await this.#landed(where, e, out, { enter: true });
   }
 
   /** 키 누르기 (컴퓨터) */
@@ -433,7 +435,7 @@ export class Agent {
   }
 }
 
-const BUY = /예매|예약|구매|주문|신청|발권|결제/;
+const BUY = /(?<!(민원|진료|상담|견학|봉사)\s?)(예매|예약|구매|주문|신청|발권|결제)/;
 const NONE = /(?<!(?:수|문제|걱정|상관|틀림|변함)\s?)없(어요|습니다|었|네요|다고|고\s|지만|는\s?것)|못\s?찾|찾지\s?못|확인(되|하)지\s?(않|못)|확인\s?못|보이지\s?않|안\s?보(여|이)/, COUNT = /(\d+|(열|스물)?(한|두|세|네|다섯|여섯|일곱|여덟|아홉)|열|스무|서너|몇)\s?(편|곳|군데|개|건|명|대|가지|권|채|석|자리|종류)(이에요|예요|이고|고|입니다|뿐|밖에|[이가]?\s?(있|남|나와|나왔|열))/;
 const PARTLY = /만\s?(봤|보았|보고|확인했|읽었|살펴)|까지만|끝까지\s?(다\s?)?(는\s?)?(보지|읽지|확인하지|못)/, MORE = '아직 끝내지 않음: 마지막 화면은 일부만 읽은 것이라 더 있을 수 있다. 넘기거나 더보기를 눌러 더 본 뒤에 finish를 부른다. 더 볼 수 없거나 이미 충분하면, 어디까지 봤는지를 summary에 넣는다. 예: 앞의 스무 곳만 봤는데, 그 안에는 지금 문 연 약국이 없어요.';
 /** 목록을 다 보지 않고 한 말인가. '서비스 더보기'는 네이버의 어느 쪽에나 있는 메뉴다. 앱에서는 개수가 배지에 적혀 있고 '더보기'가 메뉴 이름이라, 없다는 말만 본다 */
@@ -470,7 +472,7 @@ const KEYNAME = { ctrl: '컨트롤', cmd: '커맨드', alt: '알트', option: '�
 const spokenKeys = (k) => String(k ?? '').split('+').map((x) => KEYNAME[x.trim().toLowerCase()] ?? x.trim().toUpperCase()).join(' ');
 const hasPic = (m) => Array.isArray(m.content) && m.content.some((x) => x.type === 'image_url');
 export class Cancelled extends Error { constructor() { super('cancelled'); } }
-const short = (s) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 40), tail = (s) => (s.length > 120 ? s.slice(-120).replace(/^\S*\s/, '') : s);
+const short = (s) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
 /** 밖으로 나가는 내용을 말로. 묶음 속까지 풀고, 받는 사람을 맨 앞에 둔다 */
 function describe(o) {
   const l = []; const walk = (v, k = '') => { if (v == null || v === '') return; if (typeof v === 'object') return Object.entries(v).forEach(([x, y]) => walk(y, Array.isArray(v) ? k : x)); l.push({ t: typeof v === 'boolean' ? `${k} ${v ? '예' : '아니요'}` : String(v), first: /^(to|cc|bcc|recipients?|email|who|channel|user)/i.test(k) }); };
