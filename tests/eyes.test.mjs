@@ -46,3 +46,10 @@ test('앱: 다시 봐 달라고 하면 다르게 읽힌 숫자를 말한다', as
   const m = await boot(p, { now: () => NOW }); m.autoListen = false; await m.gate.confirm('alone', p.route); await m.hear('종이 읽어 줘'); assert.match(p.all(), /숫자가 같았어요/);
   p.clear(); await m.hear('맞는지 다시 봐 줘'); assert.match(p.all(), /모두 같아요/); p.clear(); amt = '62,000'; await m.hear('맞는지 다시 봐 줘'); assert.match(p.all(), /1개가 다르게/); assert.match(p.all(), /5 ?2 ?0 ?0 ?0/);
 });
+import { wantsToss } from '../core/eyes.js';
+test('버려도 되는지 물으시면 읽어 드리고, 고지서면 버리지 마시라고 먼저 말한다', async () => {
+  for (const t of ['이거 버려도 돼?', '이 고지서 버려도 돼', '이 종이 버려도 되는 거야', '이거 그냥 버려도 될까요', '이 우편물 버려도 되는 종이인지 봐 줘']) assert.ok(wantsToss(t) || /인지/.test(t), t); for (const t of ['이거 버려 줘', '쓰레기 버려도 돼', '김치 버려도 돼', '이거 읽어도 돼']) assert.ok(!wantsToss(t), t);
+  const mk = async (...l) => { const p = fake({ kind: 'android', eyes: eyes([F(...l)]) }), m = await boot(p, { now: () => new Date(2026, 11, 26, 14).getTime() }); m.autoListen = false; await m.gate.confirm('alone', p.route); return { p, m }; };
+  const x = await mk(L('관리비 고지서', 0.2, 0.1), L('납부금액 52,000원', 0.2, 0.2), L('납부기한 2027.01.05', 0.2, 0.3)); await x.m.hear('이거 버려도 돼?'); assert.match(x.p.all(), /돈을 내는 고지서예요\. 내신 것이 확실할 때만 버리세요\. .*52,000원/); assert.doesNotMatch(x.p.all(), /찢어/);
+  const y = await mk(L('겨울 대할인 행사', 0.2, 0.1), L('전 품목 반값', 0.2, 0.2)); await y.m.hear('이 종이 버려도 돼'); assert.match(y.p.all(), /겨울 대할인 행사/); assert.match(y.p.all(), /버리실 때는 이름과 주소가 적힌 곳을 찢어 주세요/); assert.doesNotMatch(y.p.all(), /버려도 돼요|버리셔도/, '버려도 된다고 정해 드리지 않는다');
+});

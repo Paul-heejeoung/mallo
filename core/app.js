@@ -11,6 +11,8 @@ import * as desk from './desk.js';
 import * as peek from './peek.js';
 import { PEOPLE } from './names.js'; import { finishLogin, connectAi, loadAi, forgetAi, saveAi, ANSWERS, GUIDE } from './connect.js';
 import { josa } from './text.js';
+import { said } from './said.js';
+import { stuck } from './stuck.js';
 import * as eyes from './eyes.js'; import * as board from './board.js';
 import * as update from './update.js';
 import * as photo from './photo.js';
@@ -298,11 +300,11 @@ export class Mallo {
     if (on && on.sure !== false && !on.into) { this.platform.signal('heard'); return this.#guard(() => this.#onScreen(on, text)); }
     if (this.platform.eyes && this.paper && this.now() - this.paper.at < 600000 && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsCheck(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeAgain()); }
     if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsMoney(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeMoney()); }
-    if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && (eyes.wants(text) || eyes.wantsDate(text) || photo.flip(text, this.paper, this.now()) || !this.ai && eyes.wantsPill(text))) { this.platform.signal('heard'); return this.#guard(() => (eyes.wantsDate(text) ? this.#seeDate() : this.#see())); }
+    if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && (eyes.wants(text) || eyes.wantsDate(text) || eyes.wantsToss(text) || photo.flip(text, this.paper, this.now()) || !this.ai && eyes.wantsPill(text))) { this.platform.signal('heard'); return this.#guard(() => (eyes.wantsDate(text) ? this.#seeDate() : this.#see(eyes.wantsToss(text)))); }
     if (this.platform.full === false && !forced && !this.pending && !this.agent && !this.busy) { const r = parse(text); if (r && !r.soft && !(this.platform.peek?.up() && peek.about(text))) { this.platform.signal('heard'); return this.#guard(() => this.#lettersBasic(r)); } }
     if (!forced && !this.pending && !this.agent && !this.busy) {
       const up = update.wants(text), pic = up ? null : photo.wants(text);
-      const T = this.platform.trial ?? this.platform.lite, cam = this.platform.camera, paper = eyes.wants(text) || eyes.wantsDate(text) || cam && photo.flip(text, this.shot, this.now()), no = T && (up ? T.update : cam ? (pic === 'screen' ? T.screen : null) : pic || paper ? T.eyes : null);
+      const T = this.platform.trial ?? this.platform.lite, cam = this.platform.camera, paper = eyes.wants(text) || eyes.wantsDate(text) || eyes.wantsToss(text) || cam && photo.flip(text, this.shot, this.now()), no = T && (up ? T.update : cam ? (pic === 'screen' ? T.screen : null) : pic || paper ? T.eyes : null);
       if (cam && !no && !up && (pic || paper)) { this.platform.signal('heard'); return this.#guard(() => this.#photo(pic ?? 'paper', text)); }
       if (no) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(no)); }
       if (up) { this.platform.signal('heard'); return this.#guard(() => this.#update(up)); }
@@ -311,7 +313,7 @@ export class Mallo {
     }
     // 컴퓨터에는 알림과 카메라가 없다. AI를 이어도 안 되는 일이니 헛걸음시키지 않는다
     if (!this.platform.messages && this.platform.full === undefined && !forced && !this.pending && !this.agent && !this.busy) {
-      const r = parse(text), paper = !this.platform.eyes && (eyes.wants(text) || eyes.wantsDate(text) || eyes.wantsMoney(text));
+      const r = parse(text), paper = !this.platform.eyes && (eyes.wants(text) || eyes.wantsDate(text) || eyes.wantsMoney(text) || eyes.wantsToss(text));
       if (this.platform.lite) { // 웹: 방금 드린 글을 보내 달라고 하시거나, 보낼 글을 고치신다
         const d = this.draft && this.now() - this.draft.at < 600000 ? this.draft : null, fix = d?.mine && FIX(text) && change(text, d.who ?? '', d.text), s = lite.pass(text, !!d, !!this.ai), g = fix ? { do: 'send', app: d.app, who: fix.who ?? d.who, text: fix.text ?? null } : s && (s.it || s.copy || s.text) || !r || r.soft ? s : r;
         if (g) { this.platform.signal('heard'); return this.#guard(() => this.#give(g)); }
@@ -611,6 +613,7 @@ export class Mallo {
       case 'settings': return this.#settings(text);
     }
     if (score < 0.25 && text.length < 5 && !/아파|아프|외로|무서|심심|졸려|배고|막혀|어디|언제|누구|얼마|왜|급해|울렁|어지|슬퍼|우울/.test(text)) return say(`${josa(text, '이라고/라고')} 들었는데, 무슨 뜻인지 모르겠어요. 한 번 더 말씀해 주시겠어요?`);
+    const tip = stuck(text, { kind: pf.kind, os: pf.os, reader: sp.reader, full: !!pf.phone }); if (tip) return say(tip); // 막히셨다는 말에 AI 연결을 권하지 않는다
     return this.#task(text);
   }
 
@@ -756,17 +759,18 @@ export class Mallo {
   }
 
   // ── 카메라로 종이 읽기 ─────────────────────
-  async #see() {
-    const r = await this.#look(); if (r) return this.#paper(r);
+  async #see(toss = false) {
+    const r = await this.#look(); if (!r) return; const pay = toss && eyes.bill(r.lines), how = await this.#paper(r, false, toss);
+    if (toss && !pay && how !== 'stopped') await this.speaker.say('버리실 때는 이름과 주소가 적힌 곳을 찢어 주세요.', { remember: false }); // 버려도 되는지는 정해 드리지 않는다. 듣고 정하신다
   }
   /** 읽은 글을 들려드린다. given: 카메라가 아니라 공유하신 사진에서 읽었다 */
-  async #paper(r, given = false) {
+  async #paper(r, given = false, toss = false) {
     const all = r.lines.join(' '), p = eyes.pieces(r.lines), pay = eyes.bill(r.lines);
-    if (pay) p.unshift(eyes.billSay(pay, r.doubt));
+    if (pay) p.unshift(`${toss ? '돈을 내는 고지서예요. 내신 것이 확실할 때만 버리세요. ' : ''}${eyes.billSay(pay, r.doubt)}`);
     const care = /(1일|하루)\s?\d\s?(회|번)|식후|식전|복용|투약|mg|밀리그램/i.test(all) && !this.toldPill;
     const how = await this.speaker.present({ summary: `${given ? '공유하신 사진에 적힌 글이에요. ' : ''}${r.cut ? '끝이 조금 잘렸을 수 있어요. ' : ''}${p[0]}`, details: p.slice(1), private: true });
     if (care) { this.toldPill = true; await this.speaker.say((r.doubt?.length ? '숫자가 읽을 때마다 조금 달라요. ' : '') + '약 이름이나 먹는 양은 제가 잘못 읽을 수 있어요. 중요한 것은 약국에 한 번 더 확인해 주세요.', { remember: false }); }
-    if (given && !pay) return how;
+    if ((given || toss) && !pay) return how;
     if (!pay?.due || !this.platform.calendar || pay.due <= this.now()) return;
     if (how === 'masked' || how === 'stopped') { this.bill = pay; return; } // 가리고 전했으면 내는 날도 소리 내지 않는다. 다 들으신 뒤에 여쭌다
     if (this.speaker.length !== 'short') await this.#billDay(pay);
@@ -1294,6 +1298,10 @@ export class Mallo {
   async #task(text, resume = false) {
     const n = this.stops;
     if (this.platform.trial) return this.speaker.say(this.platform.trial.task);
+    // 말끝과 사투리만 다른 부탁이면 고친 말로 한 번 더 길을 찾는다. 그래도 길이 없으면 하신 말씀 그대로 AI에게 맡긴다
+    const again = this.mend?.to === text ? this.mend : null, better = !again && !resume && said(text); this.mend = null;
+    if (better && (!this.ai || known(better))) { this.mend = { to: better, of: text }; this.queue.unshift({ text: better, at: this.now() }); return; }
+    if (again) text = again.of;
     if (!this.ai) {
       const ride = outside.ride(text, this.platform); if (ride) return this.#ride(ride);
       const q = !resume && outside.hunts(this.platform) ? lite.find(text) : null; if (q) return this.#hunt(q);
@@ -1683,8 +1691,12 @@ function LENGTH(t) {
   if (/^(이제|앞으로)*(보통|원래대로|평소처럼)(으로)?(말해|말해줘|말해주세요)(요)?$/.test(s)) return 'normal';
   return null;
 }
+/** AI 없이 바로 알아듣는 말인지 */
+const known = (t) => { const i = quick(t) ?? (fits(understand(t).intent, t) ? understand(t).intent : null); return !!i && !['task', 'unsure', 'yes', 'no'].includes(i); };
 /** 말로가 내는 소리와 진동의 뜻을 물으신 말: "신호음이 무슨 뜻이야", "띵 소리가 뭐야" */
 const BEEP = /^(?:말로)?(?:방금|아까|지금|이|그|저)*(?:난|나온|울린)?(?:(?:신호음|신호|진동|효과음|소리|(?:띵|둥|딩|뚜|삐|띠|띠링|띵동|딩동|부르르)+(?:하는|거리는)?(?:소리|진동)?)(?:들)?(?:이|가|은|는|의)?(?:다|각각)?(?:뭔|무슨|뭐|무엇|어떤)?(?:뜻|의미)(?:이|가|을|를)?|(?:띵|둥|딩|뚜|삐|띠|띠링|띵동|딩동|부르르)+(?:하는|거리는)?(?:소리|진동)(?:는|가|은|이)?)(?:뭐|무엇|뭔지|무엇인지|무슨소리)?(?:야|예요|이에요|이야|지|인지|이지|일까)?(?:좀)?(?:알려줘|가르쳐줘|설명해줘|알려주세요)?(?:요)?$/;
+/** "뭐 해 줄 수 있어", "할 줄 아는 게 뭐야" */
+const CAN = /^(?:말로야?|말로는|너는|너|넌|네가|니가|니는|여기서|이거는|이건|이걸로|이앱은|그럼|근데|도대체|대체)*(?:(?:뭐|뭘|뭐를|무엇을?|뭐뭐|어떤(?:거|걸|것|것을|일|일을)|무슨일을?)(?:까지)?(?:할|해줄|도와줄|시킬|부탁할)(?:수있|줄아|줄알)[가-힣]{1,5}|(?:할수있|할줄아|해줄수있|도와줄수있|시킬수있)는(?:게|것이|거|건|것은|일이|일은)(?:뭐|무엇|뭔|뭐뭐|어떤거)[가-힣]{0,4})$/;
 function quick(t) {
   const s = t.replace(/[\s.,!?~]/g, '');
   if (/^(말로)?(목소리|소리|말소리|볼륨)(를|을)?(좀|더|조금)*(크게|키워|올려|높여)(줘|봐|해|해줘|해주세요|주세요|말해줘)?$/.test(s)) return 'louder';
@@ -1696,6 +1708,7 @@ function quick(t) {
   if (/^(나)?(좀)?도와(줘|주세요|줘요|주라|주이소)$/.test(s)) return 'help';
   if (/^여보세요+$/.test(s)) return 'hello';
   if (BEEP.test(s)) return 'vibration';
+  if (CAN.test(s)) return 'help';
   if (/^(이거|말로|이앱)?(는|은)?(정말|진짜|다)?(무료|공짜|유료)(야|예요|에요|이야|인가|인가요|맞아|맞아요|지)$|^(이거|말로|이앱)?(쓰면|쓰는데)?돈(이|은)?(안)?(나가|나가요|나가나|들어|들어요|드나|드나요|내야돼|내야돼요|내야해|내야하나|내야되나)$/.test(s)) return 'cost';
   if (/^(말로|네)?(목소리|말|말소리|말하는거|말하는게|읽는거|읽는게)(가|이)?(너무|좀|왜이렇게|왜이리)+(빨라|빠르다|빠르네|빨라요|빨라서못듣겠어)$/.test(s)) return 'slower';
   if (/^(말로|네)?(목소리|말|말소리|말하는거|말하는게|읽는거|읽는게)(가|이)?(너무|좀|왜이렇게|왜이리)+(느려|느리다|느리네|느려요)$/.test(s)) return 'faster';
