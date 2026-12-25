@@ -252,3 +252,14 @@ test('번호를 모르는 지역의 콜택시: 여쭌 뒤 찾은 화면을 연�
   const c = await mk(), got = brain(c.m, ['open_outside', { what: 'call', to: '051-123-4567', who: '부산 콜택시' }]); await all(c.m, '장애인 콜택시 불러 줘', '부산'); assert.match(c.m.pending.question, /인터넷에서 찾아볼까요/); await say(c.m, '네'); assert.match(c.m.pending.question, /0 5 1, 1 2 3, 4 5 6 7번으로 전화 화면을 열까요/); await say(c.m, '네'); assert.deepEqual(c.did, [['dial', '0511234567']]); assert.ok(got.length);
   const w = await mk({ kind: 'web', lite: true, link: true, eyes: null, alarms: null, outside: { tel: true } }); brain(w.m, ['finish', { summary: '없음' }]); await all(w.m, '장애인 콜택시 불러 줘', '부산'); assert.equal(w.m.pending, null, '웹의 AI는 찾지 못하므로 여쭙지 않는다'); assert.deepEqual(w.p.events.filter((e) => e.type === 'link').map((e) => [e.label, e.url]), [['네이버에서 부산 장애인 콜택시 전화번호 찾기', url]]); assert.match(w.p.all(), /화면의 네이버에서 부산 장애인 콜택시 전화번호 찾기 버튼을 누르시면/); assert.doesNotMatch(w.p.all(), /전화 화면/);
 });
+test('전체판: AI가 전화 화면을 연 것이 마지막 일이면 말로가 그 화면을 다시 덮지 않고, 끝났다는 알림도 띄우지 않는다. 그 뒤에 다른 앱을 만졌으면 말로로 돌아온다', async () => {
+  const CALL = ['open_outside', { what: 'call', to: '031-228-2114', who: '수원시청' }], END = ['finish', { summary: '수원시청 전화 화면을 열었어요.', private: false }], scr = { app: '날씨', title: '날씨', items: [{ id: 1, role: '글', label: '맑음', tap: false }] };
+  const run = async (plan, answer = '네', more = null) => {
+    const back = [], note = [], phone = { ready: async () => true, look: async () => scr, open: async () => scr, apps: async () => [], finish: async () => { back.push(1); } }, x = await mk({ full: true, phone, reader: { on: () => true, hold: async () => true, quiet: async () => true }, notice: { show: async (k) => { if (k === 'done') note.push(k); }, allowed: async () => true } });
+    brain(x.m, ...plan); await say(x.m, FIND); if (x.m.pending) await say(x.m, answer); const first = back.length, told = note.length; if (more) { brain(x.m, ...more); await say(x.m, '사람은 왜 하품을 하는지 설명해 줘'); } return { did: x.did, back: first, note: told, later: back.length - first };
+  };
+  const a = await run([CALL, END], '네', [['finish', { summary: '졸려서 그래요.', private: false }]]); assert.deepEqual(a.did, [['dial', '0312282114']]); assert.equal(a.back, 0, '전화 화면을 덮지 않는다'); assert.equal(a.note, 0, '전화 화면 위에 끝났다는 알림을 띄우지 않는다'); assert.equal(a.later, 1, '다음 부탁은 원래대로 말로로 돌아온다');
+  const b = await run([CALL, ['phone_open', { name: '날씨' }], END]); assert.equal(b.back, 1, '다른 앱을 만진 뒤에는 말로로 돌아온다'); assert.equal(b.note, 1, '그때는 끝났다고 알린다');
+  const c = await run([CALL, END], '아니요'); assert.deepEqual(c.did, []); assert.equal(c.back, 1, '열지 않았으면 말로로 돌아온다');
+  const d = await run([['phone_open', { name: '날씨' }], CALL, END]); assert.equal(d.back, 0, '다른 앱을 본 뒤에 연 전화 화면도 덮지 않는다');
+});
