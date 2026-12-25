@@ -742,7 +742,7 @@ export class Mallo {
       if (!this.shot || this.now() - this.shot.at > 600000) return say('방금 본 사진이 없어요. 사진이 있는 화면에서 사진 설명해 줘라고 말씀해 주세요.');
       return this.#describe(this.shot.image, text);
     }
-    const over = kind !== 'scene' && !!pf.peek?.up(); if (pf.peek && !pf.phone && !over && kind !== 'scene') return this.#peek({ do: 'photo' }); // 다른 앱 위에 떠 있으면 부르신 때의 화면에서 본다
+    const over = kind !== 'scene' && !!pf.peek?.up(); if (pf.peek && !pf.phone && !over && kind !== 'scene') return this.#peek({ do: 'photo' }); if (over && !this.ai && kind === 'screen') return this.#peek({ do: 'read', part: 'art' }); // 다른 앱 위에 떠 있으면 부르신 때의 화면에서 본다
     if (!pf.camera && (kind === 'scene' ? !pf.eyes?.snap : !over && !pf.phone?.photo)) return say(pf.full === false && kind !== 'scene' ? '지금 쓰시는 것은 말로 기본판이라, 다른 앱의 사진은 보지 못해요. 앞에 뭐가 있어라고 하시면 카메라로 보고 설명해 드려요.' : kind === 'scene' ? '카메라로 보는 일은 휴대폰 말로에서 할 수 있어요.' : '이 컴퓨터에서는 화면의 사진을 볼 수 없어요. 휴대폰 말로에서는 할 수 있어요.');
     if (!this.ai && pf.camera) { if (!(await this.confirm('사진 설명과 종이 읽기는 AI를 연결해야 쓰실 수 있어요. 지금 연결할까요?'))) return say('네, 하지 않을게요. 필요하실 때 AI 연결해 줘라고 말씀하세요.'); return this.#connect(); }
     if (!this.ai) {

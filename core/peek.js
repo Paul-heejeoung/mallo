@@ -164,7 +164,7 @@ async function look(w, io) {
   if (w.do === 'find' || w.do === 'press') return find(s, w, io, priv, s.seen || !s.items.some(blank) ? null : async () => tidy(await P.see()));
   if (w.do === 'letters' && !TALK.test(s.app ?? '')) return { summary: `지금 화면은 ${josa(s.title, '이에요/예요')}. 카카오톡이나 문자에서 읽고 싶은 대화방을 여신 뒤, 말로를 다시 불러 주세요.` };
   const now = rest(io.memo.last, s), d = now ? screen.describe(s, { ...say, only: now }) : all; io.memo.last = { app: s.app, items: s.items, at: Date.now() };
-  return { ...d, summary: `${now ? '넘기신 뒤 새로 나온 글이에요. ' : ''}${d.summary}`, private: priv, details: [...(w.part ? ['말씀하신 것만 골라서 들으시려면 AI를 연결해야 해요. AI 연결해 줘라고 하세요.'] : []), ...(d.details ?? []), ...(s.more ? ['아래에 더 있어요. 화면을 아래로 넘기신 뒤 화면 읽기 버튼을 누르시면 새로 나온 글을 읽어 드려요.'] : [])] };
+  return { ...d, summary: `${now ? '넘기신 뒤 새로 나온 글이에요. ' : ''}${d.summary}`, private: priv, details: [...(w.part ? [`${w.part === 'art' ? '사진과 그림까지 설명' : '말씀하신 것만 골라서'} 들으시려면 AI를 연결해야 해요. AI 연결해 줘라고 하세요.`] : []), ...(d.details ?? []), ...(s.more ? ['아래에 더 있어요. 화면을 아래로 넘기신 뒤 화면 읽기 버튼을 누르시면 새로 나온 글을 읽어 드려요.'] : [])] };
 }
 
 // ── 켜기와 부르는 법 ─────────────────────────────
