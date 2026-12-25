@@ -14,7 +14,7 @@ const shots = process.env.SHOTS; const shot = (n) => { if (shots) fs.writeFileSy
 const until = async (f, m, ms = 20000) => { const t = Date.now(); for (;;) { const v = await f(); if (v) return v; if (Date.now() - t > ms) throw new Error(`안 됨: ${m}\n${(await spoken().catch(() => [])).slice(-6).join('\n')}`); await wait(200); } };
 async function attach() {
   await browser?.close().catch(() => {});
-  const sock = await until(() => sh('cat /proc/net/unix').match(/webview_devtools_remote_\d+/)?.[0], '시험용 통로');
+  const sock = await until(() => { const p = sh('pidof app.mallo || true').trim(); return p && sh('cat /proc/net/unix').match(new RegExp(`webview_devtools_remote_${p}\\b`))?.[0]; }, '시험용 통로');
   adb('forward', 'tcp:9333', `localabstract:${sock}`);
   // 휴대폰 웹뷰는 Playwright 의 브라우저 연결을 다 받아 주지 않아 통로를 직접 쓴다
   const t = await until(async () => (await (await fetch('http://localhost:9333/json')).json()).find((x) => x.url.includes('/app/index.html')), '앱 화면');

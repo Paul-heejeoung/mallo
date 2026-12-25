@@ -15,7 +15,7 @@ try {
   sh('settings delete secure enabled_accessibility_services'); await wait(1500); // 붙어 있는 채로 앱을 지우면 고장 난 서비스로 남아 다시 붙지 않는다
   sh('pm clear app.mallo'); for (const p of ['RECORD_AUDIO', 'POST_NOTIFICATIONS', 'CAMERA']) sh(`pm grant app.mallo android.permission.${p}`);
   await wait(500); talkback(true); await wait(2500); adb('logcat', '-c'); sh('am start -W -n app.mallo/.MainActivity');
-  const sock = await until(() => sh('cat /proc/net/unix').match(/webview_devtools_remote_\d+/)?.[0], '통로'); adb('forward', `tcp:${PORT}`, `localabstract:${sock}`);
+  const sock = await until(() => { const p = sh('pidof app.mallo || true').trim(); return p && sh('cat /proc/net/unix').match(new RegExp(`webview_devtools_remote_${p}\\b`))?.[0]; }, '통로'); adb('forward', `tcp:${PORT}`, `localabstract:${sock}`);
   const t = await until(async () => (await (await fetch(`http://localhost:${PORT}/json`)).json()).find((x) => x.url.includes('/app/index.html')), '앱 화면');
   ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; }); let n = 0; const w = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); w.get(d.id)?.(d); };
   ev = async (e) => { const r = (await new Promise((r) => { const id = ++n; w.set(id, r); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: e, awaitPromise: true, returnByValue: true } })); })).result; if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };

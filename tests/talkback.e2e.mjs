@@ -15,7 +15,7 @@ let ev, ws;
 try {
   sh('pm clear app.mallo'); for (const p of ['RECORD_AUDIO', 'POST_NOTIFICATIONS', 'CAMERA']) sh(`pm grant app.mallo android.permission.${p}`);
   talkback(false); await wait(700); talkback(true); await wait(2000); adb('logcat', '-c'); sh('am start -W -n app.mallo/.MainActivity');
-  const sock = await until(() => sh('cat /proc/net/unix').match(/webview_devtools_remote_\d+/)?.[0], '통로'); adb('forward', 'tcp:9334', `localabstract:${sock}`);
+  const sock = await until(() => { const p = sh('pidof app.mallo || true').trim(); return p && sh('cat /proc/net/unix').match(new RegExp(`webview_devtools_remote_${p}\\b`))?.[0]; }, '통로'); adb('forward', 'tcp:9334', `localabstract:${sock}`);
   const t = await until(async () => (await (await fetch('http://localhost:9334/json')).json()).find((x) => x.url.includes('/app/index.html')), '앱 화면');
   ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; }); let n = 0; const w = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); w.get(d.id)?.(d); };
   ev = async (e) => { const r = (await new Promise((r) => { const id = ++n; w.set(id, r); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: e, awaitPromise: true, returnByValue: true } })); })).result; if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; };
