@@ -1108,7 +1108,7 @@ export class Mallo {
       ai: this.ai, platform: this.#agentPlatform(), services: this.services, now: this.now, about: this.about,
       ui: { progress: (t) => this.#progress(t), ask: (q, l) => this.ask(q, { hint: (l ?? []).map((x) => x.replace(/\s*,\s*/g, ' ').trim()).filter(Boolean).join(', ') }), remember: (t) => this.#remember(t),
         alarm: this.platform.alarms && (async (a) => { const r = alarms.made(a, this.now()); if (!r) return '때가 맞지 않습니다. time은 지금보다 뒤의 YYYY-MM-DD HH:mm 이어야 합니다.'; const same = (q, asked) => q?.text && alarms.twin(alarms.parse(q.text, q.at), r, asked); if (same(this.askedRing, true)) this.askedRing = null; this.queue = this.queue.filter((q) => !same(q)); /* 같은 것을 두 번 여쭙지 않는다 */ const o = await this.#setAlarm(r); return o.done ? `${/확인하지 못했어요/.test(o.text) ? '맞춰 달라고는 했지만 확인하지 못했습니다' : '알림을 맞췄습니다'}. 사용자에게 이렇게 전하세요: ${o.text}` : `알림을 맞추지 않았습니다. ${o.text}`; }), confirm: (q) => this.confirm(q), handoff: (w, where) => this.#handoff(w, where),
-        message: (who, t) => this.#sendFor(who, t),
+        message: (who, t) => this.#sendFor(who, t), outside: (a, permit) => outside.asked(this.#lend(), a, permit),
         look: async () => (this.paper && this.now() - this.paper.at < 600000 ? this.paper : await this.#look())?.lines ?? null },
     });
     this.worker.ai = this.ai; this.worker.platform = this.#agentPlatform();

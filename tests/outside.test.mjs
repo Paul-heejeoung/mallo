@@ -1,5 +1,5 @@
 // 휴대폰이 가진 화면(전화, 문자, 연락처, 길 안내)으로 잇는 길. 말씀드린 다음에 열고, 걸고 보내는 것은 본인이 누르신다
-import test from 'node:test'; import assert from 'node:assert/strict'; import { fake, boot, until } from './fake.mjs';
+import test from 'node:test'; import { readFileSync } from 'node:fs'; import assert from 'node:assert/strict'; import { fake, boot, until } from './fake.mjs';
 import { wants, good, spell, near, bright, gil, taxi } from '../core/outside.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** 한마디 하고, 말로가 다 하거나 새로 여쭐 때까지 */
@@ -169,4 +169,49 @@ test('앱을 못 찾으면 비슷한 이름을 권하고, 고르신 것을 연�
 test('비슷한 앱 이름을 찾는다', () => {
   const L = ['KB스타뱅킹', '신한 슈퍼SOL', 'NH스마트뱅킹', 'SmartThings', '카카오톡', '카카오뱅크', '토스', '유튜브', '멜론', '네이버', '네이버 지도', '티맵', '배달의민족', '전화', 'Chrome', '삼성 인터넷'];
   assert.deepEqual(near('은행', L), ['KB스타뱅킹', '신한 슈퍼SOL', 'NH스마트뱅킹']); assert.deepEqual(near('신한은행', L), ['신한 슈퍼SOL']); assert.equal(near('유투브', L)[0], '유튜브'); assert.equal(near('네이버지도', L)[0], '네이버 지도'); assert.deepEqual(near('하나은행', L), []); assert.deepEqual(near('라디오', L), []);
+});
+test('웹 버전: 휴대폰에서만 전화 걸기 버튼을 드린다', () => assert.match(readFileSync(new URL('../ui/platform-web.js', import.meta.url), 'utf8'), /outside: \/Android\|iPhone\/\.test\(navigator\.userAgent\) \? \{ tel: true \} : undefined/));
+
+// ── AI의 도구 open_outside: 인터넷에서 읽은 번호와 글일 수 있다. 무엇을 여는지 말하고 여쭌 뒤에만 연다 ──
+import { toolsFor } from '../core/agent.js';
+/** AI가 차례로 부를 도구. got: 그때마다 AI가 받은 대화 전체 */
+const brain = (m, ...plan) => { const got = []; let n = 0; m.ai = { provider: 'gemini', p: { name: '구글' }, chat: async (msgs) => { got.push(JSON.stringify(msgs)); const [name, a] = plan[n++] ?? ['finish', { summary: '끝났어요.', private: false }]; return { content: null, tool_calls: [{ id: `c${n}`, type: 'function', function: { name, arguments: JSON.stringify(typeof a === 'function' ? a(msgs) : a) } }] }; } }; return got; };
+const FIND = '수원시청에서 여권 만드는 법 찾아 보고 전화도 하게 해 줘';
+test('AI 도구: 기기에서 되는 것만, 목록의 맨 끝에 있다', () => {
+  const o = { dial() {}, sms() {}, pick() {} }, f = (p) => { const t = toolsFor(p, null).at(-1).function; return t.name === 'open_outside' ? t.parameters.properties.what.enum : null; }, a = { kind: 'android', outside: o, openUrl() {}, openApp() {} };
+  assert.deepEqual(f(a), ['call', 'sms', 'way', 'app']); assert.deepEqual(f({ ...a, phone: {}, messages: {} }), ['call', 'sms', 'way'], '다른 앱을 누를 수 있으면 앱은 그 도구로 연다'); assert.deepEqual(f({ outside: { tel: true }, link: true }), ['call', 'way']); assert.equal(f({ openApp() {}, openUrl() {}, phone: {}, pc: {} }), null, '컴퓨터');
+});
+test('AI가 찾은 번호: 누구의 몇 번인지 말하고 여쭌 뒤에 전화 화면을 연다', async () => {
+  const { p, m, did } = await mk(), got = brain(m, ['open_outside', { what: 'call', to: '031-228-2114', who: '수원시청' }], ['finish', { summary: '수원시청 전화 화면을 열었어요.', private: false }]);
+  await say(m, FIND); assert.match(p.all(), /수원시청, 0 3 1, 2 2 8, 2 1 1 4번으로 전화 화면을 열까요\?/); assert.deepEqual(did, [], '여쭙기 전에는 열지 않는다'); await say(m, '네');
+  assert.deepEqual(did, [['dial', '0312282114']]); assert.equal(p.before, '전화 화면을 열게요. 통화 버튼을 누르시면 걸려요.'); assert.match(got.at(-1), /전화 화면을 열었습니다\. 통화 버튼은 사용자가 누릅니다/); assert.match(got[0], /전화했다거나 보냈다고 말하지 않는다/);
+});
+test('AI가 찾은 번호: 아니라고 하시면 열지 않고, AI도 그렇게 안다', async () => {
+  const { p, m, did } = await mk(), got = brain(m, ['open_outside', { what: 'call', to: '031-228-2114' }]); await all(m, FIND, '아니요'); assert.deepEqual(did, []); assert.match(got.at(-1), /사용자가 하지 말라고 했습니다/); assert.match(p.all(), /끝났어요/);
+});
+test('AI에게는 말씀하신 번호가 가려져 가고, 화면을 열 때 이 휴대폰에서 되돌린다', async () => {
+  const { p, m, did } = await mk(), hide = (msgs) => ({ what: 'call', to: msgs.at(-1).content.match(/\[가림:[^\]]+\]/)[0], who: '김철수' }), got = brain(m, ['open_outside', hide]);
+  await say(m, '010-9876-5432가 어느 통신사 번호인지 찾아 보고 그리로 전화도 하게 해 줘'); assert.match(p.all(), /김철수, 휴대폰 번호로 전화 화면을 열까요\?/); await say(m, '네'); assert.deepEqual(did, [['dial', '01098765432']]); for (const g of got) assert.doesNotMatch(g, /9876/); assert.doesNotMatch(p.all(), /9876|9 8 7 6/);
+  const b = await mk(), back = brain(b.m, ['open_outside', { what: 'call', to: '[가림:전화번호7]' }]); await say(b.m, FIND); assert.doesNotMatch(b.p.all(), /열까요|가린 정보/); assert.match(back.at(-1), /가린 글을 되돌리지 못했습니다/); assert.deepEqual(b.did, []);
+});
+test('이용료가 더 나오는 번호는 그렇다고 말하고, 모양이 틀린 번호는 여쭙지도 않는다', async () => {
+  const a = await mk(); brain(a.m, ['open_outside', { what: 'call', to: '060-700-1234', who: '무료 상담' }]); await say(a.m, FIND); assert.match(a.p.all(), /무료 상담, 0 6 0, 7 0 0, 1 2 3 4번으로 전화 화면을 열까요\? 0 6 0으로 시작하는 번호는 통화료 말고 이용료가 더 나와요\./); await say(a.m, '아니요'); assert.deepEqual(a.did, []);
+  const b = await mk(), got = brain(b.m, ['open_outside', { what: 'call', to: '031-228-211' }]); await say(b.m, FIND); assert.deepEqual(b.did, []); assert.doesNotMatch(b.p.all(), /열까요/); assert.match(got.at(-1), /전화번호의 모양이 맞지 않습니다/);
+});
+test('AI가 이름만 알면 연락처에서 고르시게 하고, 고르신 이름과 번호는 AI에게 가지 않는다', async () => {
+  const { p, m, did } = await mk({ pick: { name: '박영희', num: '010-5555-6666' } }), got = brain(m, ['open_outside', { what: 'sms', to: '영희', text: '내일 두 시에 봐요' }]); await say(m, '영희랑 만날 만한 카페 찾아 보고 문자도 쓰게 해 줘'); assert.match(p.all(), /영희에게 내일 두 시에 봐요, 이렇게 써서 문자 화면을 열까요\?/);
+  await say(m, '네'); assert.deepEqual(did, [['pick'], ['sms', '01055556666', '내일 두 시에 봐요']]); for (const g of got) assert.doesNotMatch(g, /박영희|5555/); assert.match(got.at(-1), /문자 화면에 글을 써 두었습니다/);
+});
+test('AI가 고르게 했는데 고르지 않으시면 열지 않고, AI에게 열지 않았다고 한다', async () => { const { m, did } = await mk({ pick: null }), got = brain(m, ['open_outside', { what: 'call', to: '영희' }]); await all(m, FIND, '네'); assert.deepEqual(did, [['pick']]); assert.match(got.at(-1), /열지 않았습니다/); });
+test('AI의 길 안내: 처음에는 위치가 간다고 여쭙고, 그다음부터는 어디 가는 길인지 여쭙는다. 주소를 넣을 때는 따로 여쭙는다', async () => {
+  const { p, m, did } = await mk(), way = ['open_outside', { what: 'way', to: '수원시청' }]; brain(m, way); await say(m, FIND); assert.match(p.all(), /계신 곳의 위치와 찾으시는 곳 이름이 그 홈페이지로 가요\. 열어 드릴까요\?/); await say(m, '네'); assert.deepEqual(did, [['url', gil('수원시청')]]);
+  p.clear(); brain(m, way); await say(m, FIND); assert.match(p.all(), /길동무에서 수원시청 가는 길을 열까요\?/); await say(m, '아니요'); assert.equal(did.length, 1);
+  p.clear(); brain(m, ['open_outside', (msgs) => ({ what: 'way', to: JSON.stringify(msgs.at(-1)).match(/\[가림:[^\]]+\]/)[0] })]); await say(m, '경기도 수원시 팔달구 효원로 241, 101동 1502호로 가는 법 찾아 보고 길도 열어 줘'); assert.match(p.all(), /길 안내 홈페이지에 집 주소를 넣을까요\?/); await say(m, '아니요'); assert.equal(did.length, 1);
+});
+test('AI의 앱 열기: 여쭙고 열고, 없는 이름이면 비슷한 이름을 권한다', async () => {
+  const { p, m, did } = await mk(); brain(m, ['open_outside', { what: 'app', to: '멜론' }]); await say(m, '요즘 인기 있는 노래 찾아 보고 노래 앱도 켜 줘'); assert.match(p.all(), /멜론을 열까요\?/); assert.deepEqual(did, []); await say(m, '네'); assert.deepEqual(did, [['app', '멜론']]);
+});
+test('웹 버전에서 AI가 찾은 번호: 누르시면 걸리는 버튼을 드린다', async () => {
+  const { p, m, did } = await mk({ kind: 'web', lite: true, link: true, eyes: null, alarms: null, outside: { tel: true } }), got = brain(m, ['open_outside', { what: 'call', to: '031-228-2114', who: '수원시청' }]); await say(m, FIND); assert.deepEqual(p.events.filter((e) => e.type === 'link'), []); await say(m, '네');
+  assert.deepEqual(p.events.filter((e) => e.type === 'link').map((e) => [e.label, e.url]), [['수원시청에 전화 걸기', 'tel:0312282114']]); assert.match(got.at(-1), /화면에 전화 걸기 버튼을 놓았습니다/); assert.deepEqual(did, []);
 });

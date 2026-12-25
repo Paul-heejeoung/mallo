@@ -197,7 +197,7 @@ async function call(c, w, text) {
   const web = !O.dial, x = await target(c, w, `${lead}누구에게 전화할까요? 이름이나 번호를 말씀해 주세요.`); if (!x) return undefined;
   if (web) { // 웹 버전은 연락처를 볼 수 없다. 번호를 받아 누르시면 걸리는 버튼을 드린다
     const y = x.num ? x : await target(c, { num: null, who: null }, '여기서는 연락처를 볼 수 없어요. 전화할 번호를 말씀해 주세요.', true); if (!y) return undefined;
-    c.link('전화 걸기', `tel:${y.num}`); return c.tell('화면의 전화 걸기 버튼을 누르시면 걸려요.');
+    c.link('전화 걸기', `tel:${y.num}`); await c.tell('화면의 전화 걸기 버튼을 누르시면 걸려요.'); return 'open';
   }
   let { num } = x, how = `${w.who || !w.num ? '' : lead}${num ? at(num) : ''}`;
   if (!num) {
@@ -239,7 +239,7 @@ async function road(c, w, text) {
   if (w.do === 'way' && !to) { const a = await c.ask(`${josa(w.mine ?? '가실 곳', '이/가')} 어디인지 제가 몰라요. 가까운 역이나 건물 이름을 말씀해 주세요.`), t = clean(a).replace(/(이에요|예요|이요|요)$/, '').trim(); if (!t || NO.test(t)) return c.tell('네, 하지 않을게요.'); to = wayOf(t)?.to ?? t; }
   if (!(await st.get('gil.ok'))) { if (!(await c.confirm('길동무라는 길 안내 홈페이지에서 들으실 수 있어요. 계신 곳의 위치와 찾으시는 곳 이름이 그 홈페이지로 가요. 열어 드릴까요?'))) return c.tell('네, 열지 않을게요.'); await st.set('gil.ok', true); }
   const how = to ? `위치를 물으면 허용을 누르세요. 목록에서 ${josa(to, '을/를')} 고르고, 여기까지 길찾기 버튼을 누르면 가는 길이 나와요.` : `위치를 물으면 허용을 누르고, 내 주변 ${/지하철|전철/.test(text ?? '') ? '지하철' : '버스'} 도착 정보 버튼을 누르세요.`;
-  if (pf.link) { c.link('길동무 열기', gil(to)); return c.tell(`화면의 길동무 열기 버튼을 누르세요. ${how}`); }
+  if (pf.link) { c.link('길동무 열기', gil(to)); await c.tell(`화면의 길동무 열기 버튼을 누르세요. ${how}`); return 'open'; }
   await c.say(`길동무를 열게요. ${how} 말로로 돌아오시려면 뒤로 가세요.`);
   try { await pf.openUrl(gil(to)); return 'open'; } catch (e) { if (e instanceof Cancelled) throw e; pf.log?.(String(e)); return c.tell('인터넷 앱을 열지 못했어요.'); }
 }
@@ -285,3 +285,30 @@ export async function clocks(c, verb, none, up) {
 export const hushed = (m) => ({ silent: ' 그런데 지금 휴대폰이 무음이에요. 그때도 무음이면 소리도 진동도 없으니, 소리를 켜 두세요.', vibrate: ' 그런데 지금 휴대폰이 진동이에요. 그때도 진동이면 소리 없이 진동만 와요.', dnd: ' 그런데 지금 방해 금지가 켜져 있어요. 그때도 켜져 있으면 소리가 나지 않을 수 있어요.' })[m] ?? '';
 
 export const go = (c, w, text) => ({ call, sms, taxi: cab, near: road, way: road, light: lamp })[w.do](c, w, text);
+
+// ── AI가 이어 달라고 한 화면 (도구 open_outside) ──
+/** 이 기기에서 AI가 열 수 있는 것. 다른 앱을 읽고 누를 수 있으면 앱은 그 도구로 연다 */
+export const opens = (pf) => ['call', 'sms', 'way', 'app'].filter((k) => (k === 'app' ? !!pf.outside?.dial && !!pf.openApp && !pf.phone : can({ do: k }, pf)));
+const END = '사용자는 이미 들었습니다. 다시 부르지 말고 finish로 끝내세요.';
+/**
+ * 번호와 글은 AI가 인터넷에서 읽은 것일 수 있다. 그래서 무엇을 여는지 그대로 말하고 여쭌 뒤에만 연다. 걸고 보내는 것은 그 뒤에도 본인이 누르신다.
+ * permit: 여쭙고, 아니라고 하시면 AI에게 돌려줄 말을 준다. 연락처에서 고르신 분의 이름과 번호는 AI에게 돌려주지 않는다
+ */
+export async function asked(c, { what, to = '', who = '', text = '' }, permit) {
+  const { pf } = c, O = pf.outside, call = what === 'call'; to = String(to).trim(); text = String(text).trim(); if (!(what === 'app' ? pf.openApp : opens(pf).includes(what))) return '여기서는 열 수 없습니다. 사용자에게 그렇게 말하세요.';
+  const back = (r, t) => (r === 'open' ? t : `열지 않았습니다. ${END}`), n = /\d/.test(to) ? number(to) : null, num = n?.num ?? null;
+  if (what === 'way') {
+    const mine = to.match(/^(?:(?:우리|내|저희)\s?)?(집|회사|직장|학교|사무실)$/)?.[1]; // 어디인지 모르니 road가 여쭌다. 길동무를 처음 여는 것도 road가 여쭌다
+    if (!mine && await pf.store.get('gil.ok')) { const no = await permit(to ? `길동무에서 ${to} 가는 길을 열까요?` : '길동무에서 근처 버스와 지하철을 열까요?'); if (no) return no; }
+    return back(await road(c, mine ? { do: 'way', to: null, mine } : { do: to ? 'way' : 'near', to: to || null }, text), pf.link ? `화면에 길 안내 버튼을 놓았습니다. ${END}` : '길 안내 홈페이지를 열었습니다. 가는 길을 지어내지 말고 finish로 끝내세요.');
+  }
+  if (/가린 정보/.test(to + text)) return '가린 글을 되돌리지 못했습니다. [가림:…]을 적힌 그대로 옮겨 쓰세요.'; if (!to) return '누구에게 할지, 무엇을 열지가 없습니다. to에 넣으세요.'; if (n?.bad) return '전화번호의 모양이 맞지 않습니다. 번호를 다시 확인하세요. 짐작으로 채우지 마세요.'; if (what === 'sms' && !text) return '보낼 글이 없습니다. text에 넣거나 ask_user로 물으세요.';
+  if (what === 'app') { const no = await permit(`${josa(to, '을/를')} 열까요?`); if (no) return no; const got = (await pf.openApp(to)) ?? (await alike(c, to)); return got ? `${got} 앱을 열었습니다. 그 앱의 화면은 볼 수 없으니, 그 안에서 할 일은 사용자가 합니다. finish로 끝내세요.` : `열지 않았습니다. ${END}`; }
+  const name = String(who).trim().replace(/.*\d.*/, ''), whom = num ? `${name ? `${name}, ` : ''}${spell(num) ? `${spell(num)}번으로` : '휴대폰 번호로'}` : `${to}에게`; // 휴대폰 번호는 소리 내지 않는다
+  const no = await permit(`${whom} ${call ? '전화' : `${text}, 이렇게 써서 문자`} 화면을 열까요?${/^060/.test(num ?? '') ? ' 0 6 0으로 시작하는 번호는 통화료 말고 이용료가 더 나와요.' : ''}`); if (no) return no;
+  const ok = call ? (O.dial ? '전화 화면을 열었습니다. 통화 버튼은 사용자가 누릅니다. 전화했다고 말하지 말고 finish로 끝내세요.' : `화면에 전화 걸기 버튼을 놓았습니다. ${END}`) : '문자 화면에 글을 써 두었습니다. 보내기 버튼은 사용자가 누릅니다. 보냈다고 말하지 말고 finish로 끝내세요.';
+  if (!num) return back(await go(c, { do: what, who: to, num: null, text: text || null }, ''), ok);
+  if (call && !O.dial) { c.link(`${name ? `${name}에 ` : ''}전화 걸기`, `tel:${num}`); await c.tell('화면의 전화 걸기 버튼을 누르시면 걸려요.'); return ok; }
+  await c.say(call ? `전화 화면을 열게요. ${PRESS}` : '문자 화면을 열게요. 보내기 버튼을 누르셔야 보내져요.');
+  return (await (call ? O.dial(num) : O.sms(num, text))) ? ok : `${call ? '전화' : '문자'} 화면을 열지 못했습니다. 사용자에게 그렇게 말하고 끝내세요.`;
+}
