@@ -31,6 +31,11 @@ async function part(key, title, fn) {
   if (!want(key)) return; book.head(title);
   try { await fn(); } catch (e) { book.say(`✖ ${e.stack}`); process.exitCode = 1; await book.shot(`error-${key}`); try { await front(MALLO); await hands.key('esc'); await hands.key('esc'); await calm(); } catch { /* 다음 갈래에서 다시 본다 */ } }
 }
+/** 막 깔린 윈도우 11은 한동안 방해 금지가 켜져 있어 알림이 뜨지 않는다. 알림 창을 열어 끈다 */
+const loud = async () => {
+  if (+(env.os.match(/10\.0\.(\d+)/)?.[1] ?? 0) < 22000) return;
+  await step('알림 창(윈도우와 N)에서 방해 금지 끄기', async () => { await hands.key('win+n'); await wait(3000); for (let i = 0; i < 12 && !/disturb|방해/i.test(where()); i++) { await hands.key('tab'); await wait(600); } if (/disturb|방해/i.test(where())) { await hands.key('space'); await wait(1200); } await hands.key('esc'); }, { least: 1500, soft: true }); await book.shot('loud');
+};
 const close = async () => { page?.close(); page = null; await front(MALLO); await step('알트와 F4로 닫기', () => hands.key('alt+f4'), { least: 2500 }); };
 
 try {
@@ -102,6 +107,7 @@ try {
     await step('메모장이 앞에 있는 동안 "지금 몇 시야"의 답이 도착', () => page.eval('mallo.hear("지금 몇 시야"),1'), { least: 8000 }); await see(); await book.shot('behind');
     await step('메모장이 앞에 있는 동안 뉴스가 도착', () => page.eval('mallo.hear("뉴스 읽어 줘"),1'), { least: 10000 }); await see();
     await step('메모장이 앞에 있는 동안 되묻기가 도착', () => page.eval('mallo.hear("내일 부산 가는 기차 알아봐 줘"),1'), { least: 8000 }); await see();
+    await loud(); await front('notepad'); await calm();
     for (const [i, kind] of ['done', 'ask', 'done'].entries()) { await step(`말로가 뒤에 있을 때 보내는 알림 ${i + 1} (${kind})`, () => page.eval(`mallo.platform.notice.show("${kind}")`), { least: 9000 }); await book.shot(`notice${i + 1}`); }
     await step('알트와 탭으로 말로에 돌아가기', () => hands.key('alt+tab'), { least: 4000 }); await see(); await page.eval('mallo.stop(),1'); await calm({ quiet: 2000 });
     await front('notepad'); await calm(); await step('이미 켜 있는 말로를 실행 창에서 다시 열기', () => run(hands, cmd), { least: 7000, quiet: 3000 }); await see();
