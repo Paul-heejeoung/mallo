@@ -89,7 +89,7 @@ function tell(e) {
   return `${e.label}${k && !e.label.endsWith(k) ? ` ${k}` : ''}${e.role === '입력칸' && e.value ? `, ${e.value}` : ''}${on}${e.disabled ? ', 지금은 못 눌러요' : ''}`;
 }
 /** 이름 없는 칸도 있다고 알려 드리고, 비밀번호 칸은 이름만 남긴다 */
-const tidy = (s) => ({ ...s, items: s.items.map((e) => (e.password ? { ...e, password: false, value: undefined, label: e.label || '비밀번호' } : e.role === '입력칸' && !e.label ? { ...e, label: '이름 없는' } : e)) });
+const tidy = (s) => ({ ...s, items: s.items.map((e) => (e.tap && /[^.]\.$/.test(e.label ?? '') ? { ...e, label: e.label.slice(0, -1) } : e)).map((e) => (e.password ? { ...e, password: false, value: undefined, label: e.label || '비밀번호' } : e.role === '입력칸' && !e.label ? { ...e, label: '이름 없는' } : e)) });
 /** 이름과 종류: "확인 버튼". 대화 목록처럼 이름에 남의 글이 섞이는 앱에서는 말씀하신 이름만 되돌려 말한다 */
 function called(e, said, priv) {
   const own = first(e).slice(0, 40), n = priv && flat(own) !== flat(said) ? said : own || '이름 없는', k = KIND[e.role];
@@ -170,19 +170,19 @@ async function look(w, io) {
   if (s.off) return permit(io);
   const no = shut(s, io); if (no) return { summary: w.tail ? `${no} ${w.tail}` : no };
   if (w.do === 'scam' && s.home) return { summary: `지금은 홈 화면이에요. 그 문자를 여신 뒤 말로를 다시 부르시고, 이 문자 사기야라고 물어보세요. ${w.tail}` };
-  if (w.do === 'scam') { const l = s.items.filter((e) => e.label && e.role !== '입력칸').map((e) => e.label); return { summary: verdict(s.seen ? l.join(' ') : l, null, `${s.title || '지금'} 화면의 글`), details: s.more ? ['아래에 글이 더 있어요. 화면을 아래로 넘기신 뒤 다시 물어보시면 그 글도 볼게요.'] : [] }; } // "이 문자 사기야?" 내용은 소리 내지 않고 의심되는 점만 말한다
+  if (w.do === 'scam') { const l = s.items.filter((e) => e.label && e.role !== '입력칸'), pic = (e) => e.role === '이미지 글자'; return { summary: verdict([...l.filter((e) => !pic(e)).map((e) => e.label), l.filter(pic).map((e) => e.label).join(' ')], null, `${s.title || '지금'} 화면의 글`), details: s.more ? ['아래에 글이 더 있어요. 화면을 아래로 넘기신 뒤 다시 물어보시면 그 글도 볼게요.'] : [] }; } // "이 문자 사기야?" 내용은 소리 내지 않고 의심되는 점만 말한다. 그림의 글은 줄마다 끊겨 오니 이어서 본다
   const say = { seen: UNNAMED, line: tell }, all = screen.describe(s, say), priv = all.private || TALK.test(s.app ?? '');
   if (w.mail && !MAIL.test(s.app ?? '')) return false; // 메일 앱이 아니면, 받은 메일을 읽어 달라는 말씀이다
   if (w.all && w.sure === false && io.more() && io.memo.last?.app === s.app && !screen.fresh(io.memo.last, s).length) return false;
   if (w.do === 'where') return screen.where({ look: async () => s });
-  if (w.do === 'nameless') { const all = raw.items.some(blank) && !raw.seen ? await P.see().catch(() => raw) : raw; return aim.nameless({ look: async () => ({ ...all, items: all.items.map((e) => (e.drawn ? { ...e, label: '', pic: e.label } : e)) }) }, { still: true }); }
+  if (w.do === 'nameless') { const all = raw.items.some(blank) && !raw.seen && !raw.looked ? await P.see().catch(() => raw) : raw; return aim.nameless({ look: async () => ({ ...all, items: all.items.map((e) => (e.drawn ? { ...e, label: '', pic: e.label } : e)) }) }, { still: true }); }
   if (w.do === 'boxes') return raw.items.some((e) => e.role === '입력칸') ? screen.boxes({ look: async () => raw }, w, { pc: false }) : { summary: '이 화면에서 글을 쓸 칸을 찾지 못했어요.' };
   if (w.do === 'taps') {
     const l = [...new Set(s.items.filter((e) => e.tap && e.label && e.role !== '이미지 글자').map(tell))];
     if (!l.length) return { summary: s.seen ? '이 화면은 이름표가 없어서 어느 것이 버튼인지 알 수 없어요. 화면 읽어 줘라고 하시면 보이는 글자를 읽어 드려요.' : '누를 수 있는 것을 찾지 못했어요. 화면 읽어 줘라고 하시면 글을 읽어 드려요.' };
     const g = screen.pack(l, 60); return { summary: `누를 수 있는 것은 ${l.length}개예요. ${g[0]}`, details: [...g.slice(1), '자리가 궁금하시면 이름을 넣어서, 확인 버튼 어디 있어처럼 말씀하세요.'], private: priv };
   }
-  if (w.do === 'find' || w.do === 'press') return find(s, w, io, priv, s.seen || !s.items.some(blank) ? null : async () => tidy(await P.see()));
+  if (w.do === 'find' || w.do === 'press') return find(s, w, io, priv, s.seen || s.looked || !s.items.some(blank) ? null : async () => tidy(await P.see()));
   if (w.do === 'letters' && !TALK.test(s.app ?? '')) return { summary: `지금 화면은 ${josa(s.title, '이에요/예요')}. 카카오톡이나 문자에서 읽고 싶은 대화방을 여신 뒤, 말로를 다시 불러 주세요.` };
   if (w.at && s.items.some((e) => e.y != null)) {
     const [name, from, to] = w.at, l = s.items.filter((e) => e.y != null && e.y >= from && e.y <= to), d = screen.describe(s, { ...say, only: l });

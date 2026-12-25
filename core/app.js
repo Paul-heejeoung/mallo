@@ -275,7 +275,7 @@ export class Mallo {
     const din = !forced && !this.pending && !this.agent && !this.busy && sound.twice(text); if (din) { this.platform.signal('heard'); return this.#guard(() => this.#din(din)); } // 말로 목소리와 톡백이 함께 들리신다
     if (this.platform.callKey && !forced && !this.pending && !this.agent && !this.busy) { const d = desk.wants(text) ?? desk.wants(text.split(/(?<=[.?!])\s+/).at(-1)); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#desk(d)); } }
     const idle = !forced && !this.pending && !this.agent && !this.busy, dk = this.speaker.deck, held = this.worker?.held;
-    if (idle && this.platform.peek?.up() && HALT.test(text) && !/잠깐|잠시|기다려|멈춰|지\s?마/.test(text)) { this.platform.signal('heard'); return this.#guard(() => this.#peek({ do: 'shut' })); } // 다른 앱 위에서 "이제 됐어"는 말로를 치워 달라는 말씀이다
+    if (idle && this.platform.peek?.up() && HALT.test(text) && !/잠깐|잠시|기다려|멈춰|지\s?(?:마|말)|(?:거|것|일)\s?취소/.test(text)) { this.platform.signal('heard'); return this.#guard(() => this.#peek({ do: 'shut' })); } // 다른 앱 위에서 "이제 됐어"는 말로를 치워 달라는 말씀이다
     if (idle && HALT.test(text)) return this.#control('stop').then(() => this.#state('idle'));
     // "계속"은 가장 나중에 하던 것을 잇는 말이다. 멈춘 일보다 뒤에 듣던 소식이 있으면 그 다음 소식이다
     if (idle && dk && (!held || dk.t >= held.at && dk.at < dk.items.length - 1) && /^(계속|이어서|마저|나머지(도)?|넘겨|다음(거|것|꺼)?)(으로)?(해|읽어|들려|말해|넘어가|가)?(줘|줘요|주세요|봐)?$/.test(text.replace(/[\s.,!?~]/g, ''))) { this.platform.signal('heard'); return this.#guard(() => this.speaker.move(1)); }

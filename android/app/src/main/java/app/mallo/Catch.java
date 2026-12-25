@@ -126,7 +126,7 @@ final class Catch {
         int bar = core.app.getResources().getDimensionPixelSize(core.app.getResources().getIdentifier("status_bar_height", "dimen", "android"));
         for (Text.Line l : eyes.lines(b)) {
             Rect q = l.getBoundingBox(); String t = key(l.getText()); if (q == null || t.isEmpty() || q.bottom <= bar || !wins.isEmpty() && !wins.contains(q.centerX(), q.centerY())) continue; // 대화 상자가 떠 있으면 그 뒤의 글자는 빼고 읽는다
-            boolean dup = false; for (One x : was) if (x.r != null && !x.o.optString("label").isEmpty()) dup |= x.r.contains(q.centerX(), q.centerY()) && (long) x.r.width() * x.r.height() < whole / 3;
+            boolean dup = false; for (One x : was) if (x.r != null && !x.o.optString("label").isEmpty()) dup |= x.r.contains(q.centerX(), q.centerY()) && (area(x.r) < whole / 3 || t.length() > 3 && key(x.o.optString("label")).contains(t)); // 큰 묶음은 그 이름에 든 글일 때만 같은 말이다
             if (!dup) for (One x : was) if (x.r == null && first(x.o.optString("label")).equals(t)) { x.r = q; x.o.put("spot", true); dup = true; break; } // 이름은 있는데 자리가 없던 것이다
             if (!dup) left.add(l);
         }
@@ -138,7 +138,7 @@ final class Catch {
             String t = key(l.getText()); boolean dup = false; for (One x : was) if (x.r == null || x.o.has("spot")) dup |= key(x.o.optString("label")).contains(t);
             if (!dup) all.add(new One(new JSONObject().put("role", "이미지 글자").put("label", cut(s(l.getText()))).put("tap", true), l.getBoundingBox()));
         }
-        for (One x : was) x.o.remove("spot"); return out(all).put("seen", true);
+        boolean got = all.size() > was.size(); for (One x : was) { x.o.remove("spot"); got |= x.o.has("drawn"); } return out(all).put("seen", got).put("looked", true); // 그림에서 보탠 것이 없으면 글자를 찍어 읽었다고 하지 않는다
     }
     private static String key(String t) { return t.replaceAll("[\\s,.·:()\\[\\]'\"“”‘’-]+", "").toLowerCase(Locale.ROOT); }
     private static String first(String label) { int i = label.indexOf(", "); return key(i < 0 ? label : label.substring(0, i)); }
@@ -173,6 +173,7 @@ final class Catch {
         List<One> out = new ArrayList<>(); if (n == null || depth > 80 || count > 260) return out;
         if (n.isAssistBlocked()) { blocked = true; return out; }
         String tag = tag(n), t = s(n.getText()); if (!shown(n) || tag.equals("::marker")) return out;
+        if (only && loose && n.getChildCount() == 0 && own(n).isEmpty() && String.valueOf(n.getClassName()).matches(BOX)) return out; // 컴포즈가 종류만 적어 둔 빈 마디. 바깥 것이 이미 체크 상자로 읽혔다(kind)
         boolean web = n.getHtmlInfo() != null, flat = n.getWidth() <= 0 && n.getHeight() <= 0; loose |= loose(n); String c = kind(n, loose);
         Rect r = new Rect(px + n.getLeft(), py + n.getTop(), px + n.getLeft() + n.getWidth(), py + n.getTop() + n.getHeight()), in = new Rect(r);
         boolean on = in.intersect(clip) && in.width() > 3 && in.height() > 3, here = on || flat && loose, did = false, pass = password(n, t); // 웹은 화면 밖의 글을 가장자리의 한 줄로 알려 준다
@@ -195,6 +196,10 @@ final class Catch {
         Rect next = clip; if (!flat && c.matches(HOLDS)) { next = new Rect(clip); if (!next.intersect(r)) return out; }
         List<List<One>> kids = new ArrayList<>();
         for (int i = 0; i < n.getChildCount(); i++) { if (n.getChildAt(i) != null && n.getChildAt(i).isAccessibilityFocused()) around = n; List<One> k = walk(n.getChildAt(i), r.left - n.getScrollX(), r.top - n.getScrollY(), next, depth + 1, only || did, loose); if (!k.isEmpty()) kids.add(k); }
+        if (did && out.get(0).o.optString("role").equals("버튼")) { // 버튼을 담은 묶음도 누를 수 있다고 적혀 오곤 한다. 이름이 없으면 톡백도 서지 않는 자리이고, 물음과 대답 버튼들을 담은 창은 버튼이 아니라 글이다
+            int taps = 0; for (List<One> k : kids) for (One x : k) if (x.o.has("tap")) taps++; String l = out.get(0).o.optString("label");
+            if (taps > 0 && l.isEmpty()) out.remove(0); else if (taps > 1 && l.endsWith("?")) out.get(0).o.put("role", "글").remove("tap");
+        }
         if (!web && !loose) order(kids);
         for (List<One> k : kids) out.addAll(k); return out;
     }

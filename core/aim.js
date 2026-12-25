@@ -174,7 +174,7 @@ export const money = (p) => (p ? [p.text ? `${josa(p.text, '이라고/라고')} 
 // ── 하기 ─────────────────────────────
 export const BUY = /결제|주문|구매|송금|이체|충전|예매|예약|납부|구독|이용권|무료로|pay|buy|order|checkout/i, KIND = { 입력칸: '칸', 링크: '링크', 탭: '탭', 스위치: '스위치', 체크: '체크 상자', 라디오: '버튼' };
 /** 버튼을 부르는 말. "검색 버튼 버튼"이 되지 않게 */
-function call(e) { const n = known(e) ? (e.label.length > 44 ? e.label.split(',')[0] : e.label).slice(0, 60).trim() : may(e), k = KIND[e.role] ?? '버튼'; return new RegExp(`${k}$|[칸창란]$`).test(n) ? n : `${n} ${k}`; }
+function call(e) { const n = known(e) ? (e.label.length > 44 ? e.label.split(',')[0] : e.label).slice(0, 60).replace(/[.\s]+$/, '') : may(e), k = KIND[e.role] ?? '버튼'; return new RegExp(`${k}$|[칸창란]$`).test(n) ? n : `${n} ${k}`; }
 const TH = [['첫', '하나', '일', '맨위', '처음'], ['두', '둘', '이'], ['세', '셋', '삼'], ['네', '넷', '사'], ['다섯', '오'], ['여섯', '육']];
 /** 여럿 가운데 말씀하신 것의 차례. 모르겠으면 -1 */
 export function choose(names, a) {

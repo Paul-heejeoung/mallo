@@ -192,7 +192,7 @@ test('어시스턴트를 말로로 바꾸신 분께는 구글 어시스턴트에
 test('판을 닫는 말과, 다른 앱에서 AI 없이 물으신 것', async () => {
   { const x = await mk({ st: OVER }); await say(x, '닫아 줘'); assert.deepEqual(x.log, ['hide']); }
   for (const t of ['말로 꺼 줘', '말로 좀 닫아 줘', '됐어', '이제 됐어', '그만할래', '끝내 줘']) { const x = await mk({ st: OVER }); await say(x, t); assert.deepEqual(x.log, ['hide'], t); }
-  for (const t of ['잠깐만', '기다려 봐', '하지 마']) { const x = await mk({ st: OVER }); await say(x, t); assert.ok(!x.log.includes('hide'), t); } assert.match(await say(await mk({ st: ON }), '말로 꺼 줘'), /홈 화면으로 나가시면 말로는 쉬어요/);
+  for (const t of ['잠깐만', '기다려 봐', '하지 마', '아니 그거 보내지 말고', '방금 거 취소해 줘']) { const x = await mk({ st: OVER }); await say(x, t); assert.ok(!x.log.includes('hide'), t); } assert.match(await say(await mk({ st: ON }), '말로 꺼 줘'), /홈 화면으로 나가시면 말로는 쉬어요/);
   { const x = await mk({ st: OVER, reader: false }); let end; x.p.tts.speak = () => new Promise((r) => { end = r; }); x.p.tts.stop = async () => end?.(); x.m.hear('화면 읽어 줘').catch(() => {}); await until(() => end && x.m.busy); x.m.hear('그만').catch(() => {}); await wait(60); assert.ok(!x.log.includes('hide'), '읽던 것을 멈추라는 말씀이다'); end(); await until(() => !x.m.busy); x.m.hear('그만').catch(() => {}); await until(() => x.log.includes('hide')); }
   { const t = await say(await mk({ st: OVER }), '알림창 읽어 줘'); assert.doesNotMatch(t, /쿠팡/, '알림창은 부르신 때의 화면에 없다'); assert.match(t, /알림은 읽지 못해요/); }
   { const x = await mk({ st: OVER }); const t = await say(x, '이 화면 설명해 줘'); assert.match(t, /쿠팡이에요/); assert.match(t, /사진과 그림까지 설명 들으시려면 AI를 연결해야 해요/); assert.match(await say(x, '사진 설명해 줘'), /AI를 연결해야 쓰실 수 있어요/); }
