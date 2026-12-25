@@ -22,11 +22,13 @@ public class Main extends Activity {
         String show = getIntent().getStringExtra("show");
         if ("home".equals(show) || "pass".equals(show)) { setTitle(show.equals("home") ? "우리집" : "본인확인"); setContentView(new Drawn(this, show.equals("pass"))); return; }
         if ("web".equals(show)) { android.webkit.WebView w = new android.webkit.WebView(this); w.loadDataWithBaseURL("https://shop.example/", SHOP, "text/html", "utf-8", null); setContentView(w); return; }
-        if ("shop".equals(show)) { shop(r); return; }
+        if ("mart".equals(show)) { mart(r); return; }
         if ("ask".equals(show)) { // 글 위에 뜬 대화 상자
             TextView n = new TextView(this); n.setText("뒤에 있는 글"); r.addView(n); Button z = new Button(this); z.setText("뒤에 있는 버튼"); r.addView(z);
             new android.app.AlertDialog.Builder(this).setTitle("사진 권한").setMessage("사진에 접근하도록 허용할까요?").setPositiveButton("허용", (d, i) -> { }).setNegativeButton("거부", (d, i) -> { }).show(); return;
         }
+        if ("shop".equals(show)) { Shop.open(this); return; }
+        if ("ad".equals(show)) { Shop.ad(this); return; }
         if (show != null) { // 사진이 온 대화방
             TextView n = new TextView(this); n.setText("딸"); r.addView(n);
             android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888); pic.eraseColor(0xff2060c0); new android.graphics.Canvas(pic).drawCircle(300, 200, 120, new android.graphics.Paint() {{ setColor(0xffffcc00); }});
@@ -44,7 +46,7 @@ public class Main extends Activity {
         ok.setOnClickListener(v -> { Log.i("fakechat", "SENT " + sel + " = " + text); r.removeAllViews(); for (String l : new String[]{sel, text}) { TextView w = new TextView(this); w.setText(l); r.addView(w); } EditText m = new EditText(this); m.setHint("메시지 입력"); r.addView(m); });
     }
     /** 이름표 없는 버튼 둘(하나는 속 이름으로 짐작되고, 하나는 그림에 글자가 있다), 이름이 같은 버튼 둘, 금액이 적힌 결제 버튼. at 을 주면 톡백의 초점을 그 차례의 버튼에 둔다 */
-    private void shop(LinearLayout r) {
+    private void mart(LinearLayout r) {
         LinearLayout top = new LinearLayout(this); r.addView(top, -1, 200);
         ImageButton a = new ImageButton(this); a.setId(R.id.btn_cart); a.setImageResource(android.R.drawable.ic_menu_add); top.addView(a, 200, -1);
         android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(420, 160, android.graphics.Bitmap.Config.ARGB_8888); pic.eraseColor(-1);

@@ -1,6 +1,7 @@
 // 접근성 권한이 없는 기본판에서: 측면 버튼(디지털 어시스턴트)으로 불러, 쓰시던 앱의 화면을 읽고 누를 곳을 알려 드린다.
 //   ANDROID_SERIAL=emulator-5580 node tests/assist.e2e.mjs        톡백까지 보려면 TALKBACK=1, 한 단계만 보려면 ONLY=이름, 그림을 남기려면 SHOTS=폴더
 // 안드로이드 12 이상의 가상 폰과 시험용 앱(:app:assembleBasicDebug, :fakechat:assembleDebug)이 있어야 한다. 끝나면 어시스턴트와 톡백을 원래대로 돌려놓는다.
+// 가상 폰의 톡백은 이름표 없는 그림을 스스로 알아보려다 멈추는 일이 있다(말로와 상관없다). 톡백 단계 전에 톡백 설정의 자동 설명에서 이미지에 포함된 텍스트 설명을 꺼 둔다.
 import { execFileSync } from 'node:child_process'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const ADB = path.join(process.env.ANDROID_HOME ?? path.join(os.homedir(), 'Library/Android/sdk'), 'platform-tools/adb'), S = process.env.ANDROID_SERIAL ?? 'emulator-5580';
 const adb = (...a) => execFileSync(ADB, ['-s', S, ...a], { encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'pipe'] }), sh = (c) => adb('shell', c).trim(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -52,19 +53,24 @@ try {
   });
   await step('말로 화면에서 부르면 판을 띄우지 않고 그 자리에서 듣는다', async () => { const n = await page('window.ears'); sh('input keyevent 219'); await until(() => page((n) => window.ears > n, n), '듣기'); await wait(1200); assert.equal(await up(), false); await page('window.mallo.stop().then(()=>1)'); });
   await step('다른 앱 위에서 부르면 그 앱 위에 뜨고, 말로 화면은 나오지 않는다', async () => {
-    await over('shop'); assert.equal(front(), 'com.kakao.talk'); shot('b1-listen'); await mark(); assert.equal(await page("window.heard('장바구니 버튼 어디 있어')"), true); await said(/이름표가 없는 버튼인데, 아마 장바구니예요\. 화면 맨 위 왼쪽에 있어요/); await idle(); shot('b2-find'); assert.equal(front(), 'com.kakao.talk');
+    await over('mart'); assert.equal(front(), 'com.kakao.talk'); shot('b1-listen'); await mark(); assert.equal(await page("window.heard('장바구니 버튼 어디 있어')"), true); await said(/이름표가 없는 버튼인데, 아마 장바구니예요\. 화면 맨 위 왼쪽에 있어요/); await idle(); shot('b2-find'); assert.equal(front(), 'com.kakao.talk');
   });
   await step('버튼이 어디 있는지: 그림에 적힌 글, 같은 이름, 금액, 없는 버튼', async () => {
-    await ask('쿠폰 받기 버튼 어디 있어', /이름표가 없는 버튼인데, 그림에 쿠폰 받기라고 적혀 있어요\. 화면 맨 위/); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); await ask('결제 버튼 어디 있어', /화면 가운데에 있어요\. 모두 13,900원이에요/); await ask('환불 버튼 어디 있어', /환불 버튼을 찾지 못했어요/);
+    await ask('쿠폰 받기 버튼 어디 있어', /이름표가 없는 버튼인데, 그림에 쿠폰 받기라고 적혀 있어요\. 화면 맨 위/); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); await ask('결제 버튼 어디 있어', /화면 가운데에 있어요\. 총 결제 금액 13,900원이라고 적혀 있어요/); await ask('환불 버튼 어디 있어', /환불 버튼을 찾지 못했어요/);
     await ask('이름 없는 버튼 뭐 있어', /이름표 없는 버튼이 2개 있어요.*아마 장바구니.*쿠폰 받기/);
   });
+  await step('화면의 한쪽만 읽고, 이름표도 단서도 없는 구석의 닫기는 자리로 짐작했다고 말한다', async () => {
+    await ask('화면 맨 위 읽어 줘', /화면 맨 위에 있는 글이에요|화면 맨 위에는 읽을 글이 없어요/); assert.doesNotMatch((await spoken()).join('\n'), /결제하기/); await ask('화면 가운데 읽어 줘', /화면 가운데에 있는 글이에요\.[\s\S]*결제하기 버튼/); assert.doesNotMatch((await spoken()).join('\n'), /두부 한 모/);
+    await over('ad'); await ask('광고 닫는 버튼 어디 있어', /이름표가 없는 작은 버튼이 화면 .*왼쪽에 있어요\. 자리로 보아 닫기일 수 있어요/); await ask('맨 아래 버튼 눌러 줘', /대신 누르지는 못해요\. 맨 아래에는 자세히 보기 버튼이 있어요/);
+  });
+  await step('홈으로 가시면 말로도 함께 닫힌다', async () => { await over('mart'); await ask('홈으로 가 줘', /홈으로 가시면 말로도 함께 닫혀요/); sh('input keyevent KEYCODE_HOME'); await until(async () => !(await up()), '홈으로 가면 닫힘', 5000); await over('mart'); });
   await step('눌러 달라고 하시면 누르지 않고 자리를 알려 드린다', async () => { adb('logcat', '-c'); await ask('결제하기 눌러 줘', /대신 누르지는 못해요\. 결제하기 버튼은 화면 가운데에 있어요/); await ask('담기 눌러 줘', /대신 누르지는 못해요\. 담기 버튼이 2개예요/); await wait(500); assert.ok(!log().some((l) => /^(PAY|PUT)/.test(l)), '누르면 안 된다'); });
   await step('판 밖은 아래 앱을 그대로 만질 수 있다', async () => {
     adb('logcat', '-c'); const b = sh('uiautomator dump /sdcard/m.xml >/dev/null; cat /sdcard/m.xml; rm -f /sdcard/m.xml').match(/text="닫기"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/), h = +sh('wm size').match(/x(\d+)/)[1]; assert.ok(+b[4] < h * 0.4, '판은 위쪽에만'); sh(`input tap ${sh('wm size').match(/(\d+)x/)[1] / 2} ${Math.round(h * 0.398)}`);
     await until(() => log().includes('PAY'), '아래 앱이 눌린다', 4000); assert.equal(await up(), true); sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); await until(async () => !(await up()), '닫기 버튼으로 닫힌다', 5000);
   });
   await step('떠 있을 때 또 부르시면 다시 듣고, 화면은 새로 받는다', async () => {
-    await over('shop'); await ask('화면 읽어 줘', /개인적인|두부 한 모/); if (await page('!!window.mallo.pending')) await ask('혼자 있어', /두부 한 모/); await fake('ask'); const n = await page('window.ears'); sh('input keyevent 219'); await until(() => page((n) => window.ears > n, n), '다시 듣기'); await wait(900);
+    await over('mart'); await ask('화면 읽어 줘', /개인적인|두부 한 모/); if (await page('!!window.mallo.pending')) await ask('혼자 있어', /두부 한 모/); await fake('ask'); const n = await page('window.ears'); sh('input keyevent 219'); await until(() => page((n) => window.ears > n, n), '다시 듣기'); await wait(900);
     await ask('화면 읽어 줘', /사진 권한/); const t = (await spoken()).join('\n'); assert.match(t, /허용 버튼/); assert.doesNotMatch(t, /뒤에 있는|두부|말하기|글로 입력/, '뒤의 글이나 말로의 판을 읽었다');
   });
   await step('웹: 종류로 버튼을 알고, 숨은 글과 비밀번호는 읽지 않는다', async () => {
@@ -78,14 +84,14 @@ try {
     await close(); sh('am start -W -a android.settings.SETTINGS -f 0x10008000'); await wait(1500); await call(); await ask('화면 읽어 줘', /설정이에요/); const l = await page('window.mallo.platform.peek.look().then((s)=>s.items.filter((e)=>e.tap&&e.label).length)'); assert.ok(l > 4, `누를 수 있는 것 ${l}개`); shot('c3-settings'); await ask('배터리 어디 있어', /배터리.* 화면 .*에 있어요/);
   });
   await step('화면을 돌려도 판이 화면 안에 있다', async () => {
-    await over('shop'); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); await wait(2200); shot('d1-land');
+    await over('mart'); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); await wait(2200); shot('d1-land');
     const x = sh('uiautomator dump /sdcard/m.xml >/dev/null; cat /sdcard/m.xml; rm -f /sdcard/m.xml'), b = x.match(/text="닫기"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); assert.ok(b && +b[4] <= 1080 && +b[3] <= 2400, `돌린 뒤 닫기 버튼: ${b?.[0].slice(-40)}`); assert.match(x, /담기 버튼이 2개예요/); await ask('결제 버튼 어디 있어', /화면 .*에 있어요/); sh('settings put system user_rotation 0'); await wait(1800); assert.equal(await up(), true); await close();
   });
-  await step('글로 입력을 누르시면 말로 화면이 하나만 열린다', async () => { await over('shop'); const b = sh('uiautomator dump /sdcard/m.xml >/dev/null; cat /sdcard/m.xml; rm -f /sdcard/m.xml').match(/text="글로 입력"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); await until(() => front() === 'app.mallo', '말로 화면'); await until(async () => !(await up()), '판은 닫힌다'); assert.equal(tasks(), 1); assert.equal(sh('pidof app.mallo').split(' ').length, 1); });
+  await step('글로 입력을 누르시면 말로 화면이 하나만 열린다', async () => { await over('mart'); const b = sh('uiautomator dump /sdcard/m.xml >/dev/null; cat /sdcard/m.xml; rm -f /sdcard/m.xml').match(/text="글로 입력"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); await until(() => front() === 'app.mallo', '말로 화면'); await until(async () => !(await up()), '판은 닫힌다'); assert.equal(tasks(), 1); assert.equal(sh('pidof app.mallo').split(' ').length, 1); });
   await step('최근 앱에서 지우셔도 부르면 뜬다', async () => {
-    const id = sh('dumpsys activity activities').match(/Task\{[0-9a-f]+ #(\d+) [^}]*app\.mallo/)?.[1]; assert.ok(id, '말로의 자리'); sh('input keyevent KEYCODE_HOME'); await wait(600); sh(`am stack remove ${id}`); await wait(1500); page = null; await fake('shop'); await call(); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); assert.equal(front(), 'com.kakao.talk'); await close();
+    const id = sh('dumpsys activity activities').match(/Task\{[0-9a-f]+ #(\d+) [^}]*app\.mallo/)?.[1]; assert.ok(id, '말로의 자리'); sh('input keyevent KEYCODE_HOME'); await wait(600); sh(`am stack remove ${id}`); await wait(1500); page = null; await fake('mart'); await call(); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); assert.equal(front(), 'com.kakao.talk'); await close();
   });
-  await step('강제로 멈춘 뒤에도 부르면 뜬다', async () => { sh('am force-stop app.mallo'); await wait(1500); page = null; assert.equal(sh('settings get secure voice_recognition_service'), was.ears); await fake('shop'); await call(); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); assert.equal(front(), 'com.kakao.talk'); shot('d2-forced'); await close(); });
+  await step('강제로 멈춘 뒤에도 부르면 뜬다', async () => { sh('am force-stop app.mallo'); await wait(1500); page = null; assert.equal(sh('settings get secure voice_recognition_service'), was.ears); await fake('mart'); await call(); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); assert.equal(front(), 'com.kakao.talk'); shot('d2-forced'); await close(); });
   await step('다른 앱으로 바꾸셨으면, 말로를 열 때 꺼졌다고 알려 드린다', async () => {
     sh('am start -W -n app.mallo/.MainActivity'); await wait(1500); sh(`cmd role remove-role-holder --user 0 ${ROLE} app.mallo`); await wait(500); sh('am force-stop app.mallo'); await wait(800); page = null; sh('am start -W -n app.mallo/.MainActivity'); await attach();
     await until(() => page("/켜 두셨던 어디서든 부르기 권한이 꺼져 있어요/.test(document.body.innerText)"), '꺼졌다고 알림', 12000); await ask('화면 읽어 줘', /말로를 디지털 어시스턴트로 골라야 해요/); await ask('아니요', /그대로 둘게요/);
@@ -93,7 +99,7 @@ try {
   if (process.env.TALKBACK) await step('톡백: 답이 오면 그 글로 초점이 가고, 톡백이 있던 버튼이 무엇인지 안다', async () => {
     sh(`cmd role add-role-holder --user 0 ${ROLE} app.mallo`); talkback(true); await wait(2500); sh('am start -W -n app.mallo/.MainActivity'); await until(() => page('window.mallo.speaker.reader'), '톡백을 알아본다'); await page('window.mallo.stop().then(()=>1)');
     const land = async (re) => until(() => log().some((l) => /^focus peek \| /.test(l) && re.test(l)), `톡백 초점 ${re}`, 8000);
-    for (const [at, re] of [[1, /그림에 쿠폰 받기라고 적혀 있어요/], [0, /아마 장바구니예요/], [2, /담기 버튼이에요/]]) { await over('shop', `--ei at ${at}`); adb('logcat', '-c'); await ask('이 버튼 뭐야', re); await land(re); }
+    for (const [at, re] of [[1, /그림에 쿠폰 받기라고 적혀 있어요/], [0, /아마 장바구니예요/], [2, /담기 버튼이에요/]]) { await over('mart', `--ei at ${at}`); adb('logcat', '-c'); await ask('이 버튼 뭐야', re); await land(re); }
     await mark(); await ask('결제 버튼 어디 있어', /닫기를 누르신 뒤 그 자리를 손가락으로 짚으면 톡백이 읽고, 두 번 탭하면 눌러져요/); await land(/화면 가운데에 있어요/); shot('e1-talkback'); assert.deepEqual(await page('window.said'), [], '톡백이 켜져 있는데 말로가 소리를 냈다'); await close();
   });
   assert.deepEqual(errors, []); console.log(`전부 통과: ${done}단계`);

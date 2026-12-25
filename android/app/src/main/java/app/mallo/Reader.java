@@ -34,24 +34,25 @@ final class Reader {
         for (AccessibilityServiceInfo i : am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_SPOKEN)) if (i.getId() == null || !i.getId().startsWith(core.app.getPackageName() + "/")) return true;
         return false;
     }
-    void check() { core.main.postDelayed(() -> { boolean n = on(); if (n == last) return; last = n; core.js("window.__malloReader&&window.__malloReader(" + n + ")"); }, 300); }
+    void check() { core.main.postDelayed(() -> { boolean n = on(); Core.log("reader " + last + " -> " + n); if (n == last) return; last = n; core.js("window.__malloReader&&window.__malloReader(" + n + ")"); }, 300); }
     void hush() { if (am.isEnabled()) try { am.interrupt(); } catch (IllegalStateException e) { /* 방금 꺼졌다 */ } }
 
     private boolean talking() {
         for (AudioPlaybackConfiguration p : audio.getActivePlaybackConfigurations()) if (p.getAudioAttributes().getUsage() == AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY) return true;
         return false;
     }
-    /** 톡백이 다 읽을 때까지. 소리가 시작되는 것을 알 수 없으면 어림한 시간만큼 기다린다 */
+    /** 톡백이 다 읽을 때까지. 소리가 시작되는 것을 알 수 없으면 어림한 시간만큼 기다린다.
+     *  톡백은 글로 갈 때 "틱" 소리부터 내고 목소리는 조금 뒤에 낸다. 그 사이의 조용함을 다 읽은 것으로 여기지 않게, 아주 빠르게 들으셔도 걸리는 시간은 기다린다 */
     void quiet(long guess, Core.Reply re) {
         core.pool.execute(() -> {
-            long t0 = SystemClock.uptimeMillis(), spoke = 0;
+            long t0 = SystemClock.uptimeMillis(), spoke = 0, least = Math.max(1200, guess * 3 / 10); boolean was = false; StringBuilder d = new StringBuilder();
             while (true) {
-                long now = SystemClock.uptimeMillis();
-                if (talking()) spoke = now;
-                if (spoke == 0 ? now - t0 > Math.max(1500, guess) : now - spoke > 650 || now - t0 > 90000) break;
+                long now = SystemClock.uptimeMillis(); boolean t = talking(); if (t != was) { was = t; d.append(t ? " +" : " -").append(now - t0); }
+                if (t) spoke = now;
+                if (spoke == 0 ? now - t0 > Math.max(1500, guess) : now - spoke > 650 && now - t0 > least || now - t0 > 90000) break;
                 SystemClock.sleep(60);
             }
-            re.ok(spoke > 0);
+            Core.log("quiet " + guess + " |" + d + " | " + (SystemClock.uptimeMillis() - t0)); re.ok(spoke > 0);
         });
     }
 

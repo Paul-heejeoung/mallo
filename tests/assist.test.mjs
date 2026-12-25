@@ -27,7 +27,8 @@ test('켜고 끄고 부르는 법을 묻는 말은 언제나 알아듣는다', (
 test('다른 뜻의 말은 가로채지 않는다', () => {
   for (const t of ['유튜브 켜 줘', '엄마한테 전화해 줘', '오늘 날씨 어때', '구글 지도 열어 줘', '제미나이가 뭐야', '어시스턴트가 뭐야', '비서 같은 앱 추천해 줘', '손전등 켜 줘', '알림 켜 줘', '카카오톡 켜 줘', '측면 버튼이 고장 났어', '전원 버튼 눌러서 끄는 법', '세탁기 표준 버튼 어디 있어', '말로가 뭐야', '여기 어디야', '커피 어디서든 마실 수 있어', '확인 버튼 누르지 마'])
     for (const bare of [false, true]) assert.equal(peek.wants(t, false, bare), null, `${t} ${bare}`);
-  for (const t of ['유튜브 켜 줘', '엄마한테 전화해 줘', '오늘 날씨 어때', '확인 버튼 누르지 마', '두 번 누르는 법 알려 줘', '세탁기 표준 버튼 어디 있어', '이거 얼마야', '이 앱 지우는 법']) assert.equal(peek.wants(t, true, true), null, t);
+  for (const t of ['유튜브 켜 줘', '엄마한테 전화해 줘', '오늘 날씨 어때', '확인 버튼 누르지 마', '두 번 누르는 법 알려 줘', '이거 얼마야', '이 앱 지우는 법', '화면 읽어 주고 확인 눌러 줘', '화면에 나온 인증번호 읽어 줘']) assert.equal(peek.wants(t, true, true), null, t);
+  assert.equal(peek.wants('세탁기 표준 버튼 어디 있어', true, true).sure, false, '화면에 없으면 진짜 가전 이야기다'); assert.equal(peek.wants('이 앱은 뭐 하는 거야', false, true), null, '말로 화면에서는 말로 이야기다'); assert.equal(peek.wants('이 앱은 뭐 하는 거야', true, true).do, 'read');
 });
 test('다른 앱의 화면 이야기: 떠 있으면 받고, 기본판은 말로 화면에서도 받는다. 전체판의 버튼 찾기는 버튼에 대 놓기에 맡긴다', () => {
   const same = [['확인 버튼 어디 있어', { do: 'find', name: '확인', noun: '버튼', sure: true }], ['확인 버튼 알려 줘', { do: 'find', name: '확인', noun: '버튼', sure: true }], ['검색창 어디 있어', { do: 'find', name: '검색', noun: '칸', sure: true }], ['로그인 버튼으로 가 줘', { do: 'find', name: '로그인', noun: '버튼', sure: true, go: true }], ['누를 수 있는 것 알려 줘', { do: 'taps' }], ['이 버튼 뭐야', { do: 'this' }], ['버튼이라고만 읽어', { do: 'this' }], ['이름 없는 버튼 뭐 있어', { do: 'nameless' }], ['입력칸 뭐 있어', { do: 'boxes' }], ['빈칸 어디 있어', { do: 'boxes', empty: true }], ['팝업 닫아 줘', { do: 'press', name: '닫기', noun: '버튼', popup: true }]];
@@ -38,7 +39,8 @@ test('다른 앱의 화면 이야기: 떠 있으면 받고, 기본판은 말로 
 test('버튼 찾는 말의 빈틈: 빈칸은 이름이 아니고, 메뉴와 링크는 화면에 있을 때만, 검색창은 휴대폰에서도 칸이다', () => {
   for (const t of ['빈칸 어디 있어', '안 쓴 칸 어디 있어', '첫 번째 버튼 어디 있어', '누를 수 있는 버튼 알려 줘']) assert.equal(aim.wants(t), null, t);
   assert.deepEqual(aim.wants('점심 메뉴 찾아 줘'), { do: 'aim', name: '점심', noun: '메뉴', sure: false }); assert.deepEqual(aim.wants('검색창 찾아 줘'), { do: 'aim', name: '검색', noun: '칸' }); assert.equal(aim.wants('주소창으로 가 줘', true), null, '컴퓨터에서는 커서를 옮기는 말이다');
-  assert.deepEqual(aim.called('확인 버튼'), { name: '확인', noun: '버튼' }); assert.deepEqual(aim.called('장바구니'), { name: '장바구니', noun: '' }); for (const t of ['이', '여기', '두 번째 버튼']) assert.equal(aim.called(t), null, t);
+  assert.deepEqual(aim.called('확인 버튼'), { name: '확인', noun: '버튼' }); assert.deepEqual(aim.called('장바구니'), { name: '장바구니' }); for (const t of ['이', '여기', '두 번째 버튼', '빨간 버튼', '길게', '위']) assert.equal(aim.called(t), null, t);
+  for (const t of ['다음 버튼 어디 있어', '다음 버튼 알려 줘', '다음 버튼이 없어']) assert.deepEqual(aim.wants(t), { do: 'aim', name: '다음', noun: '버튼' }, t); assert.equal(aim.called('다음').name, '다음'); assert.equal(aim.called('맨 아래 버튼').edge, 'bottom'); for (const t of ['다음 어디 있어', '입력칸 어디 있어', '입력칸 찾아 줘', '화면에 버튼이 없어', '누를 버튼이 없어', '빨간 버튼 어디 있어']) assert.equal(aim.wants(t), null, t);
 });
 
 test('기본판에서 켜기 전: 무엇이 되고 무엇이 안 될 수 있는지 먼저 말하고 여쭌다', async () => {
@@ -97,7 +99,7 @@ test('버튼이 어디 있는지: 자리와 가는 법을 말한다. 켜졌는�
 });
 test('이름이 같은 버튼은 옆에 적힌 글로 가리고, 이름표 없는 버튼은 짐작이라고 하거나 그림의 글로 찾는다', async () => {
   const drawn = guessed(SHOP()); Object.assign(drawn.items[1], { label: '쿠폰 받기', drawn: true }); drawn.seen = true; const x = await mk({ st: OVER, screen: guessed(SHOP()), see: drawn });
-  assert.match(await say(x, '담기 버튼 어디 있어'), /담기 버튼이 2개예요\. 차례로 두부 한 모 옆, 우유 1리터 옆이고, 화면 위쪽 오른쪽에 있어요/); assert.match(await say(x, '장바구니 버튼 어디 있어'), /이름표가 없는 버튼인데, 아마 장바구니예요\. 화면 맨 위 왼쪽에 있어요\. .*톡백이 버튼이라고만 읽을 수 있어요/); assert.match(await say(x, '결제 버튼 어디 있어'), /결제하기 버튼|결제 버튼/); assert.match(x.told(), /모두 13,900원이에요/); assert.ok(!x.log.includes('see'), '이름으로 찾았으면 그림까지 보지 않는다');
+  assert.match(await say(x, '담기 버튼 어디 있어'), /담기 버튼이 2개예요\. 차례로 두부 한 모 옆, 우유 1리터 옆이고, 화면 위쪽 오른쪽에 있어요/); assert.match(await say(x, '장바구니 버튼 어디 있어'), /이름표가 없는 버튼인데, 아마 장바구니예요\. 화면 맨 위 왼쪽에 있어요\. .*톡백이 버튼이라고만 읽을 수 있어요/); assert.match(await say(x, '결제 버튼 어디 있어'), /결제하기 버튼|결제 버튼/); assert.match(x.told(), /총 결제 금액 13,900원이라고 적혀 있어요\. 닫기를/); assert.ok(!x.log.includes('see'), '이름으로 찾았으면 그림까지 보지 않는다');
   assert.match(await say(x, '쿠폰 받기 버튼 어디 있어'), /이름표가 없는 버튼인데, 그림에 쿠폰 받기라고 적혀 있어요\. 화면 맨 위 가운데에 있어요/); assert.ok(x.log.includes('see'));
   assert.match(await say(x, '이름 없는 버튼 뭐 있어'), /이름표 없는 버튼이 2개 있어요\. 화면 맨 위 왼쪽, 아마 장바구니\. 화면 맨 위 가운데, 그림에 적힌 글은 쿠폰 받기\.[\s\S]*가서 누르시는 법을 알려 드려요/);
 });
@@ -105,6 +107,24 @@ test('눌러 달라고 하시면 누르지 못한다고 하고 자리를 알려 
   const x = await mk({ st: OVER }); assert.match(await say(x, '확인 눌러 줘'), /^제가 대신 누르지는 못해요\. 확인 버튼은 화면 아래쪽 오른쪽에 있어요/); assert.doesNotMatch(x.told(), /다른 앱 대신 쓰기/); assert.match(await say(x, '눌러 줘'), /버튼 이름을 말씀하시면 어디 있는지 알려 드려요/); assert.match(await say(x, '아래로 내려 줘'), /제가 대신 화면을 넘기지는 못해요\. 이 판 아래쪽을 두 손가락으로 위로 쓸면/);
   assert.match(await say(x, '팝업 닫아 줘'), /닫기 버튼을 찾지 못했어요\..*휴대폰의 뒤로 가기를 쓰시면 닫힐 수 있어요/);
   const y = await mk({ st: OVER, full: true }); assert.match(await say(y, '확인 눌러 줘'), /제가 대신 누르지는 못해요[\s\S]*다른 앱 대신 쓰기 켜 줘라고 하시면, 다음부터는 제가 대신 눌러 드릴 수 있어요/);
+});
+test('이름표도 단서도 없는 구석의 닫기, 맨 아래 버튼, 자리를 알려 주지 않는 앱', async () => {
+  const x = await mk({ st: OVER, screen: { title: '광고', app: 'ad', items: [T(1, '겨울 특가', { x: 50, y: 40 }), B(2, '자세히 보기', { x: 50, y: 70, wide: true }), B(3, '', { small: true, x: 94, y: 20 })] } });
+  assert.match(await say(x, '광고 닫는 버튼 어디 있어'), /이름표가 없는 작은 버튼이 화면 위쪽 오른쪽에 있어요\. 자리로 보아 닫기일 수 있어요\. .*톡백이 버튼이라고만 읽을 수 있어요/); assert.match(await say(x, '맨 아래 버튼 눌러 줘'), /제가 대신 누르지는 못해요\. 맨 아래에는 자세히 보기 버튼이 있어요\. 닫기를/);
+  const y = await mk({ st: OVER, screen: { title: '가게', app: 'shop', items: [T(1, '두부'), B(2, '담기'), T(3, '우유'), B(4, '담기'), B(5, '카드로 결제'), B(6, '계좌로 결제')] } }); assert.match(await say(y, '담기 버튼 어디 있어'), /담기 버튼이 2개예요\. 닫기를 누르신 뒤 화면 맨 위에서 오른쪽으로 쓸어 넘기시면 2번째쯤에 나와요/);
+  const z = await mk({ st: OVER, screen: { title: '가게', app: 'shop', items: [B(5, '카드로 결제', { x: 50, y: 40 }), B(6, '계좌로 결제', { x: 50, y: 70 })] } }); assert.match(await say(z, '결제 버튼 어디 있어'), /이름에 결제가 들어간 것이 2개예요\. 카드로 결제 버튼은 화면 한가운데, 계좌로 결제 버튼은 화면 아래쪽 가운데에 있어요/);
+});
+test('화면의 한쪽만, 끝까지, 메일 앱에서만: 말씀하신 만큼 읽는다', async () => {
+  { const x = await mk({ st: OVER }); const t = await say(x, '화면 아래쪽 읽어 줘'); assert.match(t, /화면 아래쪽에 있는 글이에요\. 장바구니 담기 버튼\. 바로 구매 버튼, 지금은 못 눌러요\. 확인 버튼/); assert.doesNotMatch(t, /우유|검색어/); assert.match(t, /아래에 더 있어요/); assert.match(await say(x, '맨 위에 뭐가 있어'), /화면 맨 위에 있는 글이에요\. 검색어를 입력하세요 입력칸\. 장바구니 버튼/); }
+  { const x = await mk({ st: OVER, screen: SHOP() }); assert.match(await say(x, '화면 맨 아래에 뭐라고 써 있어'), /화면 맨 아래에는 읽을 글이 없어요\. 화면 읽어 줘라고 하시면 전부 읽어 드려요/); }
+  const long = { title: '공지', app: 'news', items: Array.from({ length: 6 }, (_, i) => T(i + 1, `${i + 1}번 글이에요. ${'가나다라마바사 '.repeat(9)}`, { x: 50, y: i * 15 })) };
+  { const x = await mk({ st: OVER, reader: false, screen: long }); assert.match(await say(x, '화면 읽어 줘'), /자세한 내용이 \d개 있어요/); x.p.spoken.length = 0; await say(x, '다 읽어 줘'); const t = x.p.spoken.join(' '); assert.match(t, /6번 글/); assert.doesNotMatch(t, /1번 글/, '읽던 것을 마저 읽는다'); }
+  { const x = await mk({ st: OVER, reader: false, screen: long }); await say(x, '다 읽어 줘'); assert.match(x.p.spoken.join(' '), /1번 글[\s\S]*6번 글/, '읽던 것이 없으면 화면을 끝까지 읽는다'); assert.equal(x.m.speaker.length, 'normal', '이번만이다'); }
+  { const x = await mk({ st: OVER }); assert.doesNotMatch(await say(x, '메일 읽어 줘'), /쿠팡이에요/, '메일 앱이 아니면 받은 메일 이야기다'); const y = await mk({ st: OVER, screen: { title: 'Gmail', app: 'com.google.android.gm', items: [T(1, '회의 안내', { x: 50, y: 20 })] } }); await say(y, '메일 읽어 줘'); assert.match(await say(y, '혼자 있어'), /회의 안내/); }
+});
+test('대신 못 하는 것과 화면 이야기가 아닌 것을 가린다', async () => {
+  const x = await mk({ st: OVER }); assert.match(await say(x, '홈으로 가 줘'), /제가 대신 홈 화면으로 가지는 못해요/); assert.match(await say(x, '전원 버튼 눌러 줘'), /그건 휴대폰에 있는 버튼이라 제가 대신 누르지는 못해요/); assert.match(await say(x, '뒤로 가기 눌러 줘'), /제가 대신 뒤로 가지는 못해요/); assert.match(await say(x, '화면에 나온 인증번호 읽어 줘'), /쿠팡이에요/);
+  assert.match(await say(await mk({ st: ON }), '전원 버튼 눌러 줘'), /그건 휴대폰에 있는 버튼이라/); for (const t of ['초인종 눌러 줘', '엘리베이터 버튼 어떻게 눌러']) assert.doesNotMatch(await say(await mk({ st: OVER }), t), /찾지 못했어요|대신 누르지는/, t);
 });
 test('이 버튼 뭐야: 부르시기 직전에 톡백이 있던 것을 말한다', async () => {
   const what = async (focus) => say(await mk({ st: OVER, screen: SHOP(), focus }), '이 버튼 뭐야');

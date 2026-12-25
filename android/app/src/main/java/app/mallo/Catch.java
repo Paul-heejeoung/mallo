@@ -80,9 +80,9 @@ final class Catch {
         return all;
     }
     private JSONObject out(List<One> all) throws Exception {
-        JSONArray items = new JSONArray(); int id = 0;
+        JSONArray items = new JSONArray(); int id = 0; float dot = core.app.getResources().getDisplayMetrics().density;
         for (int i = all.size() - 1; i > 0; i--) if (names(all.get(i - 1), all.get(i))) { all.get(i).o.put("label", all.get(i - 1).o.optString("label")); all.remove(i - 1); }
-        for (One x : all) { x.o.put("id", ++id); if (x.r != null) x.o.put("x", part(x.r.centerX() - screen.left, screen.width())).put("y", part(x.r.centerY() - screen.top, screen.height())); if (x.r != null && x.r.width() > screen.width() * 7 / 10) x.o.put("wide", true); items.put(x.o); }
+        for (One x : all) { x.o.put("id", ++id); if (x.r != null) x.o.put("x", part(x.r.centerX() - screen.left, screen.width())).put("y", part(x.r.centerY() - screen.top, screen.height())); if (x.r != null && x.r.width() > screen.width() * 7 / 10) x.o.put("wide", true); if (x.r != null && x.r.width() <= 56 * dot && x.r.height() <= 56 * dot) x.o.put("small", true); items.put(x.o); }
         return name(new JSONObject()).put("items", items).put("more", more).put("blocked", blocked && all.isEmpty()).put("off", off && empty()).put("none", empty());
     }
     /** 바로 앞이나 위의 짧은 글이 이 칸의 이름인지. 이름이 칸 밖에 글로만 적혀 있을 때가 많다 */

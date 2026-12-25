@@ -296,8 +296,6 @@ final class Core {
         if (name.equals("ready")) { re.ok(Hands.self != null); return; }
         if (name.equals("openSettings")) { start(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); re.ok(null); return; }
         if (name.equals("finish")) { boolean go = !visible && !over; if (go) bringFront(); re.ok(go); return; }
-        // 말로를 열고 다른 앱의 버튼을 물으셨으면, 그 앱으로 돌아간다. 찾은 뒤에도 그 앱에 그대로 둔다
-        if (name.equals("leave")) { Activity a1 = activity; boolean go = visible && a1 != null && a1.moveTaskToBack(true); if (go) over = true; main.postDelayed(() -> re.ok(go && !visible), go ? 900 : 0); return; }
         if (name.equals("apps")) { bg(pool, re, () -> Apps.list(app)); return; }
         if (name.equals("open")) { re.ok(Apps.open(this, a.getString(0))); return; }
         if (name.equals("share")) { re.ok(Apps.share(this, a.getString(0), a.getString(1))); return; }
@@ -313,7 +311,9 @@ final class Core {
             case "type" -> h.type(a.getInt(0), a.getString(1), a.optBoolean(2));
             case "scroll" -> h.scroll(a.getString(0), a.isNull(1) ? -1 : a.getInt(1));
             case "back" -> h.back();
-            case "aim" -> h.aim(a.getInt(0), a.optString(1));
+            case "leave" -> { over = true; Object r = h.leave(); if (r == Boolean.FALSE) over = false; yield r; } // 말로를 열고 다른 앱의 버튼을 물으셨으면 그 앱으로 돌아가고, 찾은 뒤에도 거기에 그대로 둔다
+            case "aim" -> h.aim(a.getInt(0), a.optString(1), a.optBoolean(2));
+            case "mark" -> h.mark(a.getInt(0));
             case "focused" -> h.focused(eyes);
             default -> throw new Exception("없는 기능");
         });

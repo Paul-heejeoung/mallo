@@ -140,7 +140,7 @@ function board(e) {
   if (e.type === 'ask') say.choices = e.choices;
   if (e.type === 'focus') { focus = true; say.old = true; }
   if (e.type === 'remask') say.text = '';
-  if (e.type === 'aimed') { clearTimeout(soon); say.text = ''; } // 톡백이 버튼에 가 있다. 판이 다시 떠서 초점을 빼앗지 않게
+  if (e.type === 'aimed') { clearTimeout(soon); if (e.stay) platform.panel({ text: say.text, state: say.state, choices: say.choices, focus: false }); else say.text = ''; say.focus = false; } // 톡백이 버튼에 가 있다. 판이 다시 떠서 초점을 빼앗지 않게. 다 하실 때까지 기다릴 때는 "다 했어요" 버튼이 있는 판을 남긴다
   if (!say.text || !['state', 'say', 'answer', 'ask', 'focus'].includes(e.type)) return;
   say.focus = say.focus || focus; clearTimeout(soon); soon = setTimeout(() => { platform.panel({ text: say.text, state: say.state, choices: say.choices, focus: !!say.focus }); say.focus = false; }, 50);
 }

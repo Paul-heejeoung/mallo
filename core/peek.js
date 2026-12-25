@@ -35,8 +35,16 @@ const STATUS = [
 const HERE = '(?:(?:여기|이거|이것|저거|이 ?(?:글|화면|앱|부분|창|페이지|기사|메일|공지|문서|문자|메시지|대화)|지금 ?(?:화면|이거)|화면|글|글자|내용|메일|기사|공지|페이지|보이는 ?(?:것|거)|나온 ?(?:것|거))(?: ?(?:내용|전체|글|글자))?(?:을|를|에|에는|엔|에서|에 ?있는 ?(?:것|거|글|글자|내용)(?:을|를)?)?)';
 const READ = [re(`${HERE}(?: ?다시)?${HOW} ?(?:읽어|들려|낭독해)${GIVE}`), re(`${HOW} ?읽어${GIVE}`), re(`${HERE}? ?(?:뭐라고|뭐가|뭐|뭔|무엇이|무슨 ?(?:글|말|내용)이?)${HOW} ?(?:써 ?있|쓰여 ?있|적혀 ?있|나와 ?있|나와|나왔|떴|떠 ?있|보여|돼 ?있|되어 ?있)${SAID}(?: ?(?:알려|말해|읽어)${GIVE})?`), re(`${HERE} ?(?:뭐가|뭐|무엇이) ?있${SAID}(?: ?(?:알려|말해|읽어)${GIVE})?`)];
 const SHUT = re(`(?:말로(?:를)? ?(?:판|창|화면)?(?:을|를)? ?|판(?:을)? ?)?${HOW} ?(?:닫아|닫기|닫을래|닫고 ?싶어)${GIVE}`);
+const ALL = re(`(?:${HERE} ?)?(?:전부|다|모두|싹|쭉|처음부터 ?끝까지|끝까지)(?: ?다)?${HOW} ?(?:읽어|들려|낭독해)${GIVE}`), HOME = re(`(?:휴대폰 ?)?홈(?: ?화면)?(?:으로|로)${HOW} ?(?:가|이동|이동해|나가|보내|돌아가)${GIVE}`);
+const PART = re(`(?:(?:이 ?|지금 ?)?(?:화면|페이지|앱)(?:의|에서)? ?)?((?:맨 ?|제일 ?|가장 ?)?(?:위|아래|밑)|가운데|중간|상단|하단)(?:쪽|부분)?(?:에|의)?(?: ?있는)?(?: ?(?:것|거|글|글자|내용))?(?:을|를|만|은|는)?${HOW} ?(?:읽어${GIVE}|(?:뭐라고|뭐가|뭐|무엇이|무슨 ?(?:글|말)이) ?(?:써 ?있|쓰여 ?있|적혀 ?있|나와 ?있|있|보여)${SAID}(?: ?(?:알려|말해|읽어)${GIVE})?)`);
 const PRESS = re(`(?:([^.?!]{1,30}?)(?:을|를)?)?(?: ?(?:좀|한번|한 번|빨리|대신|찾아서|찾아))* ?(?:눌러|클릭해|터치해)${GIVE}`);
+const GO = /(?:이동|이동해|가|옮겨|데려다|데려가|보내|갖다 ?대|대|맞춰)(?: ?(?:놔|놓아|둬))?(?: ?(?:줘|줘요|주세요|줄래|줄래요|주라|봐|봐요|줘 봐))?$/;
+/** 화면에서 말씀하신 쪽. 자리를 말하는 눈금(aim.place)과 같다 */
+const area = (p) => (/맨|제일|가장/.test(p) ? (/위/.test(p) ? ['맨 위', 0, 12] : ['맨 아래', 88, 100]) : /위|상단/.test(p) ? ['위쪽', 0, 37] : /가운데|중간/.test(p) ? ['가운데', 38, 62] : ['아래쪽', 63, 100]);
 const TAKE = { read: 'read', menu: 'read', see: 'see', where: 'where', taps: 'taps', boxes: 'boxes', spot: 'this' }, MOVE = { scroll: 'move', back: 'move', type: 'write', dictate: 'write' };
+
+/** 지금 화면을 콕 집어 하신 말씀인지. "화면에 나온 인증번호 읽어 줘"는 문자를 읽어 달라는 말이 아니다 */
+export const about = (t) => /^(?:(?:이|지금|보이는) ?)*(?:화면|페이지|창)(?:에|에서|의)?\s|^여기(?:에|서|에서)?\s/.test(t.trim());
 
 /**
  * over: 측면 버튼으로 불려 다른 앱 위에 떠 있는지. 아니면 켜고 끄는 말만 받는다.
@@ -52,11 +60,14 @@ export function wants(text, over = false, bare = false) {
   if (/어떻게|방법|\s법|지 ?마|말고/.test(t)) return null;
   // 버튼을 찾는 말은 전체판의 '버튼에 대 놓기'와 똑같이 알아듣는다(aim.js). 접근성이 켜져 있으면 그쪽이 톡백까지 옮겨 드린다
   const a = over || bare ? aim.wants(t) : null; if (a && a.do !== 'aim') return a;
-  if (a && (over || a.sure !== false)) return { do: 'find', name: a.name, noun: a.noun ?? '', sure: a.sure !== false, ...(/어디|어느|어딨|위치|자리|찾|보여|알려/.test(t) ? {} : { go: true }) };
+  if (a && (over || a.sure !== false)) return { do: 'find', name: a.name, noun: a.noun ?? '', sure: a.sure !== false, ...(a.edge ? { edge: a.edge } : {}), ...(GO.test(t) ? { go: true } : {}) };
   if (over) {
-    const p = t.match(PRESS); if (p) return { do: 'press', name: '', noun: '', ...(p[1] ? aim.called(p[1]) : null) };
-    if (is(READ)) return { do: 'read' }; if (SHUT.test(t)) return { do: 'shut' };
+    const p = t.match(PRESS); if (p) return /주고\s/.test(p[1] ?? '') ? null : { do: 'press', name: '', noun: '', ...(p[1] ? aim.called(p[1]) : null) }; // "화면 읽어 주고 확인 눌러 줘"는 두 가지 일이다
+    const q = t.match(PART); if (q) return { do: 'read', at: area(q[1]) }; if (HOME.test(t)) return { do: 'move', home: true };
+    if (ALL.test(t)) return { do: 'read', all: true, ...(re(HERE + '.*').test(t) ? {} : { sure: false }) }; // 읽어 드리던 것이 남아 있으면 그것을 마저 읽으라는 말씀이다
+    if (is(READ)) return { do: 'read', ...(/^메일/.test(t) ? { mail: true, sure: false } : {}) }; if (SHUT.test(t)) return { do: 'shut' };
   }
+  if (!over && /^(?:지금 ?)?이 ?앱/.test(t)) return null; // 말로 화면에서 "이 앱은 뭐 하는 거야"는 말로 이야기다
   const w = over || bare ? screen.wants(text, over) ?? (bare ? ((x) => (/^(boxes|dismiss)$/.test(x?.do) ? x : null))(screen.wants(text, true)) : null) : null; if (w && TAKE[w.do]) return { do: TAKE[w.do], ...(w.empty ? { empty: true } : {}) };
   // 대신 누르지는 못하니, 누르실 것이 어디쯤인지 알려 드린다
   if (w?.do === 'dismiss' || over && w?.do === 'close' && !w.name) return { do: 'press', name: '닫기', noun: '버튼', popup: true }; if (!over) return null; if (w?.do === 'check') return { do: 'press', name: w.name, noun: '' };
@@ -65,6 +76,7 @@ export function wants(text, over = false, bare = false) {
 
 // ── 읽기 ─────────────────────────────
 const flat = aim.flat, first = (e) => (e.label ?? '').split(', ')[0];
+const MAIL = /mail|outlook|android\.gm$/, BODY = /^(?:전원|음량|볼륨|소리|홈|측면|옆|사이드|빅스비)$/, HARD = '그건 휴대폰에 있는 버튼이라 제가 대신 누르지는 못해요.';
 const TALK = /^(com\.kakao\.talk|com\.samsung\.android\.messaging|com\.google\.android\.apps\.messaging|com\.android\.mms)$/;
 const UNNAMED = '이 화면은 이름표가 없는 곳이 있어서, 휴대폰 안에서 화면을 찍어 글자를 읽었어요. 몇 글자는 틀릴 수 있어요';
 const KIND = { 버튼: '버튼', 링크: '링크', 입력칸: '입력칸', 탭: '탭', 스위치: '스위치', 체크: '체크박스', 라디오: '라디오 버튼' };
@@ -90,21 +102,22 @@ function reach(s, e, io) {
   if (e.role === '이미지 글자') return ' 이 화면은 이름표가 없어서, 톡백으로는 찾기 어려울 수 있어요.';
   if (e.x == null) { const n = s.items.filter((x) => x.label).indexOf(e) + 1; return io.reader ? ` 닫기를 누르신 뒤 화면 맨 위에서 오른쪽으로 쓸어 넘기시면 ${n}번째쯤에 나와요.` : ' 닫기를 누르신 뒤 찾아서 누르시면 돼요.'; }
   if (!e.tap) return io.reader ? ' 닫기를 누르신 뒤 그 자리를 손가락으로 짚으면 톡백이 읽어요.' : '';
-  if (e.drawn || aim.may(e)) return io.reader ? ' 닫기를 누르신 뒤 그 자리를 손가락으로 짚으면 톡백이 버튼이라고만 읽을 수 있어요. 두 번 탭하면 눌러져요.' : ' 닫기를 누르신 뒤 그 자리를 누르시면 돼요.';
+  if (e.drawn || !e.label || aim.may(e)) return io.reader ? ' 닫기를 누르신 뒤 그 자리를 손가락으로 짚으면 톡백이 버튼이라고만 읽을 수 있어요. 두 번 탭하면 눌러져요.' : ' 닫기를 누르신 뒤 그 자리를 누르시면 돼요.';
   return io.reader ? ' 닫기를 누르신 뒤 그 자리를 손가락으로 짚으면 톡백이 읽고, 두 번 탭하면 눌러져요.' : ' 닫기를 누르신 뒤 그 자리를 누르시면 돼요.';
 }
 const NTH = ['첫 번째는', '두 번째는', '세 번째는', '네 번째는'], at = (e) => aim.place(e) || '이 화면';
 /** 찾은 것이 어디쯤인지. 같은 이름이 여럿이면 차례로, 돈이 나가는 버튼이면 금액도 말한다 */
 function spots(s, l, how, w, io, priv) {
-  const e = l.find((x) => !x.disabled) ?? l[0], names = l.map((x) => called(x, w.name, priv)), n = names[l.indexOf(e)], go = reach(s, e, io), won = l.length < 2 && aim.BUY.test(`${n} ${w.name}`) ? aim.price(s.items, e) : null;
+  const e = l.find((x) => !x.disabled) ?? l[0], names = l.map((x) => called(x, w.name, priv)), n = names[l.indexOf(e)], go = reach(s, e, io), won = l.length < 2 && !priv && aim.BUY.test(`${n} ${w.name}`) ? aim.money(aim.price(s.items, e)) : '';
   if (l.length > 1 && names.some((x) => x !== n)) return `이름에 ${josa(w.name, '이/가')} 들어간 것이 ${l.length}개예요. ${l.slice(0, 4).map((x, i) => `${josa(names[i], '은/는')} ${at(x)}`).join(', ')}에 있어요.${go}`;
   if (l.length > 1 && l.every((x) => aim.place(x))) {
     const few = l.slice(0, 4), side = priv ? [] : few.map((x) => beside(s, x)), tells = side.every(Boolean) && new Set(side).size === few.length, one = new Set(few.map(at)).size === 1;
     return `${josa(n, '이/가')} ${l.length}개예요. ${tells ? (one ? `차례로 ${side.map((x) => `${x} 옆`).join(', ')}이고, ${at(e)}에 있어요.` : `${few.map((x, i) => `${side[i]} 옆은 ${at(x)}`).join(', ')}에 있어요.`) : one ? `모두 ${at(e)}에 있어요.` : `${few.map((x, i) => `${NTH[i]} ${at(x)}`).join(', ')}에 있어요.`}${go}`;
   }
-  const it = e.drawn && how !== 'same' ? `이름표가 없는 버튼인데, 그림에 ${josa(first(e), '이라고/라고')} 적혀 있어요. ${at(e)}에 있어요.` : how === 'guess' ? `이름표가 없는 버튼인데, 아마 ${josa(aim.may(e), '이에요/예요')}. ${at(e)}에 있어요.` : how === 'same' ? `${josa(w.name, '이라는/라는')} 버튼은 없고, ${josa(n, '이/가')} ${at(e)}에 있어요.` : `${josa(n, '은/는')} ${at(e)}에 있어요.`;
-  const set = l.length > 1 || e.checked == null ? '' : e.role === '스위치' ? ` 지금은 ${e.checked ? '켜져' : '꺼져'} 있어요.` : e.checked ? ' 지금은 골라져 있어요.' : /체크|라디오/.test(e.role) ? ' 지금은 골라져 있지 않아요.' : '';
-  return `${it}${set}${won ? (won.all ? ` 모두 ${josa(won.text, '이에요/예요')}.` : ` 가까이에 ${josa(won.text, '이라고/라고')} 나와 있어요.`) : ''}${e.disabled ? ' 그런데 지금은 누를 수 없게 되어 있어요. 먼저 채우거나 고르실 것이 있는지 화면을 들어 보세요.' : go}`;
+  if (l.length > 1) return `${josa(n, '이/가')} ${l.length}개예요.${go}`; // 자리를 알려 주지 않는 앱이다
+  const it = how === 'place' ? `이름표가 없는 작은 버튼이 ${at(e)}에 있어요. 자리로 보아 ${josa(w.name, '일/일')} 수 있어요.` : how === 'edge' ? `${w.name}에는 ${e.label ? josa(n, '이/가') : '이름표 없는 버튼이'} 있어요.` : e.drawn && how !== 'same' ? `이름표가 없는 버튼인데, 그림에 ${josa(first(e), '이라고/라고')} 적혀 있어요. ${at(e)}에 있어요.` : how === 'guess' ? `이름표가 없는 버튼인데, 아마 ${josa(aim.may(e), '이에요/예요')}. ${at(e)}에 있어요.` : how === 'same' ? `${josa(w.name, '이라는/라는')} 버튼은 없고, ${josa(n, '이/가')} ${at(e)}에 있어요.` : `${josa(n, '은/는')} ${at(e)}에 있어요.`;
+  const set = e.checked == null ? '' : e.role === '스위치' ? ` 지금은 ${e.checked ? '켜져' : '꺼져'} 있어요.` : e.checked ? ' 지금은 골라져 있어요.' : /체크|라디오/.test(e.role) ? ' 지금은 골라져 있지 않아요.' : '';
+  return `${it}${set}${won ? ` ${won}` : ''}${e.disabled ? ' 그런데 지금은 누를 수 없게 되어 있어요. 먼저 채우거나 고르실 것이 있는지 화면을 들어 보세요.' : go}`;
 }
 /** 이름표가 없는 버튼 */
 const blank = (e) => e.tap && !e.label && !e.password && e.role !== '입력칸';
@@ -116,16 +129,15 @@ function beside(s, e) {
 /** 말씀하신 것 찾기. 고르는 눈은 '버튼에 대 놓기'와 같다. 초점을 옮겨 드릴 수 없으니 자리와 가는 법을 말로 알려 드린다 */
 async function find(s, w, io, priv, see) {
   const n = flat(w.name), press = w.do === 'press', act = press ? '제가 대신 누르지는 못해요. ' : w.go && io.reader ? '톡백을 제가 옮겨 드리지는 못해요. ' : '', details = press && io.platform.phone ? ['다른 앱 대신 쓰기 켜 줘라고 하시면, 다음부터는 제가 대신 눌러 드릴 수 있어요.'] : [];
-  const hit = aim.seek(s.items, w.name, w.noun) ?? (w.noun ? aim.seek(s.items, w.name) : null);
-  if (hit) {
-    const own = flat(first(hit.e)), like = s.items.filter((e) => e !== hit.e && e.tap && e.label && e.role === hit.e.role && !aim.may(e) && (hit.how === 'name' ? flat(first(e)) === own : hit.how === 'part' && flat(e.label).includes(n)));
-    return { summary: act + spots(s, [hit.e, ...like].sort((a, b) => s.items.indexOf(a) - s.items.indexOf(b)), hit.how, w, io, priv), details };
-  }
+  const hit = w.edge ? aim.edge(s.items, w.edge) : aim.seek(s.items, w.name, w.noun) ?? (w.noun ? aim.seek(s.items, w.name) : null);
+  if (hit) return { summary: act + spots(s, [...(hit.picks ?? hit.twins ?? [hit.e])].sort((a, b) => s.items.indexOf(a) - s.items.indexOf(b)), hit.how, w, io, priv), details };
+  if (w.edge) return { summary: `${act}이 화면에서 누를 버튼을 찾지 못했어요.` };
   // 누를 수 있다고 적혀 있지 않아도, 그 글이 어디쯤인지는 알려 드린다. 웹에서는 버튼이 그냥 글로 오기도 한다
   const text = s.items.filter((e) => e.label && !e.tap), same = text.filter((e) => [flat(e.label), flat(first(e))].some((x) => x === n || x === n + flat(w.noun))), l = same.length || n.length < 2 ? same : text.filter((e) => flat(e.label).includes(n));
   if (l.length) return { summary: act + spots(s, l, '', w, io, priv), details };
   if (see) { const more = await see().catch(() => null); if (more) return find(more, w, io, priv); } // 이름표 없는 버튼은 그림에 글자가 적혀 있기도 하다
-  if (!press && (w.sure === false || aim.REAL.test(w.name))) return false; // 화면에 없는 이름이면 화면 이야기가 아니거나, 진짜 버튼 이야기다
+  if (press && BODY.test(w.name)) return { summary: HARD }; if (w.sure === false || aim.REAL.test(w.name)) return false; // 화면에 없는 이름이면 화면 이야기가 아니거나, 진짜 버튼 이야기다
+  if (w.name === '뒤로') return { summary: press ? '제가 대신 뒤로 가지는 못해요. 닫기를 누르신 뒤 휴대폰의 뒤로 가기를 쓰세요.' : '이 화면에는 뒤로 버튼이 없어요. 닫기를 누르신 뒤 휴대폰의 뒤로 가기를 쓰세요.' };
   const box = w.noun && /칸|란|창/.test(w.noun) ? s.items.filter((e) => e.role === '입력칸') : [], near = priv ? [] : aim.near(s.items, w.name);
   if (box.length === 1) return { summary: `${w.name} 칸이라고 적힌 것은 없고, 이 화면의 입력칸은 하나예요. ${spots(s, box, '', w, io, priv)}` };
   return { summary: `${act}이 화면에서 ${josa(`${w.name}${w.noun ? ` ${w.noun}` : ''}`, '을/를')} 찾지 못했어요. ${near.length ? `비슷한 것은 ${josa(near.join(', '), '이에요/예요')}. ` : ''}${w.popup ? '휴대폰의 뒤로 가기를 쓰시면 닫힐 수 있어요.' : `${s.more ? '화면을 아래로 넘기시면 나올 수도 있어요. ' : ''}${HELP}`}`, details };
@@ -145,6 +157,7 @@ function rest(was, s) {
 }
 
 async function look(w, io) {
+  if (w.home) return { summary: '제가 대신 홈 화면으로 가지는 못해요. 평소처럼 홈으로 가시면 말로도 함께 닫혀요.' };
   if (w.do === 'move') return { summary: w.back ? '제가 대신 뒤로 가지는 못해요. 닫기를 누르신 뒤 휴대폰의 뒤로 가기를 쓰세요.' : `제가 대신 화면을 넘기지는 못해요. ${io.reader ? `이 판 아래쪽을 두 손가락으로 ${{ up: '아래로', left: '오른쪽으로', right: '왼쪽으로' }[w.dir] ?? '위로'} 쓸면 화면이 넘어가요.` : '이 판 아래쪽을 손가락으로 쓸어 넘기세요.'} 그다음 화면 읽기 버튼을 누르시면 새로 나온 글을 읽어 드려요.` };
   if (w.do === 'write') return { summary: `제가 대신 적지는 못해요. 닫기를 누르신 뒤 그 칸을 ${io.reader ? '두 번 탭하시면' : '누르시면'} 키보드가 열려요. 키보드의 음성 입력으로 말씀하셔도 돼요.` };
   if (w.do === 'press' && !w.name) return { summary: `제가 대신 누르지는 못해요. 버튼 이름을 말씀하시면 어디 있는지 알려 드려요. ${HELP}` };
@@ -153,6 +166,8 @@ async function look(w, io) {
   if (s.off) return permit(io);
   const no = shut(s, io); if (no) return { summary: no };
   const say = { seen: UNNAMED, line: tell }, all = screen.describe(s, say), priv = all.private || TALK.test(s.app ?? '');
+  if (w.mail && !MAIL.test(s.app ?? '')) return false; // 메일 앱이 아니면, 받은 메일을 읽어 달라는 말씀이다
+  if (w.all && w.sure === false && io.more() && io.memo.last?.app === s.app && !screen.fresh(io.memo.last, s).length) return false;
   if (w.do === 'where') return screen.where({ look: async () => s });
   if (w.do === 'nameless') { const all = raw.items.some(blank) && !raw.seen ? await P.see().catch(() => raw) : raw; return aim.nameless({ look: async () => ({ ...all, items: all.items.map((e) => (e.drawn ? { ...e, label: '', pic: e.label } : e)) }) }, { still: true }); }
   if (w.do === 'boxes') return raw.items.some((e) => e.role === '입력칸') ? screen.boxes({ look: async () => raw }, w, { pc: false }) : { summary: '이 화면에서 글을 쓸 칸을 찾지 못했어요.' };
@@ -163,9 +178,14 @@ async function look(w, io) {
   }
   if (w.do === 'find' || w.do === 'press') return find(s, w, io, priv, s.seen || !s.items.some(blank) ? null : async () => tidy(await P.see()));
   if (w.do === 'letters' && !TALK.test(s.app ?? '')) return { summary: `지금 화면은 ${josa(s.title, '이에요/예요')}. 카카오톡이나 문자에서 읽고 싶은 대화방을 여신 뒤, 말로를 다시 불러 주세요.` };
+  if (w.at && s.items.some((e) => e.y != null)) {
+    const [name, from, to] = w.at, l = s.items.filter((e) => e.y != null && e.y >= from && e.y <= to), d = screen.describe(s, { ...say, only: l });
+    return l.some((e) => e.label) ? { ...d, summary: `화면 ${name}에 있는 글이에요. ${d.summary}`, private: priv, details: [...(d.details ?? []), ...(s.more && to > 62 ? [MORE] : [])] } : { summary: `화면 ${name}에는 읽을 글이 없어요. 화면 읽어 줘라고 하시면 전부 읽어 드려요.` };
+  }
   const now = rest(io.memo.last, s), d = now ? screen.describe(s, { ...say, only: now }) : all; io.memo.last = { app: s.app, items: s.items, at: Date.now() };
-  return { ...d, summary: `${now ? '넘기신 뒤 새로 나온 글이에요. ' : ''}${d.summary}`, private: priv, details: [...(w.part ? [`${w.part === 'art' ? '사진과 그림까지 설명' : '말씀하신 것만 골라서'} 들으시려면 AI를 연결해야 해요. AI 연결해 줘라고 하세요.`] : []), ...(d.details ?? []), ...(s.more ? ['아래에 더 있어요. 화면을 아래로 넘기신 뒤 화면 읽기 버튼을 누르시면 새로 나온 글을 읽어 드려요.'] : [])] };
+  return { ...d, summary: `${now ? '넘기신 뒤 새로 나온 글이에요. ' : ''}${d.summary}`, private: priv, details: [...(w.part ? [`${w.part === 'art' ? '사진과 그림까지 설명' : '말씀하신 것만 골라서'} 들으시려면 AI를 연결해야 해요. AI 연결해 줘라고 하세요.`] : []), ...(d.details ?? []), ...(s.more ? [MORE] : [])], ...(w.all ? { all: true } : {}) };
 }
+const MORE = '아래에 더 있어요. 화면을 아래로 넘기신 뒤 화면 읽기 버튼을 누르시면 새로 나온 글을 읽어 드려요.';
 
 // ── 켜기와 부르는 법 ─────────────────────────────
 /** 켜져 있는지. 안드로이드 12보다 낮으면 골라 두는 것으로 끝이고, 부르면 말로 화면이 열린다 */
@@ -249,20 +269,20 @@ async function status(io) {
 async function away(w, io) {
   const s = await io.platform.peek.ready(), act = w.do === 'press' ? '제가 대신 누르지는 못해요. ' : w.do === 'where' ? '지금은 말로 화면이에요. ' : '', btn = `${w.name === '검색' && w.noun === '칸' ? '검색창' : `${w.name || '확인'}${/버튼$/.test(w.name ?? '') ? '' : ` ${w.noun || '버튼'}`}`} 어디 있어`;
   const [say, get] = { find: [btn, '어디 있는지 알려 드려요'], press: [btn, '어디 있는지 알려 드려요'], taps: ['누를 수 있는 것 알려 줘', '버튼 이름을 읽어 드려요'], this: ['이 버튼 뭐야', '무슨 버튼인지 알려 드려요'], nameless: ['이름 없는 버튼 알려 줘', '아는 대로 알려 드려요'], boxes: [w.empty ? '빈칸 어디 있어' : '입력칸 뭐 있어', '입력칸을 읽어 드려요'], photo: ['사진 설명해 줘', '설명해 드려요'] }[w.do] ?? ['화면 읽어 줘', '그 화면을 읽어 드려요'], full = w.do === 'letters' ? '온 메시지를 바로 읽고 답장하는 것은 말로 전체판에서 돼요. ' : '';
-  const it = `그 ${/칸|란|창/.test(w.noun ?? '') ? '칸' : '버튼'}이 있는 앱`, at = { letters: '카카오톡 대화방', this: '그 버튼', find: it, press: it, nameless: it, photo: '그 사진이 있는 앱' }[w.do] ?? '쓰시던 앱';
+  const it = `그 ${/칸|란|창/.test(w.noun ?? '') ? '칸' : '버튼'}이 있는 앱`, at = { letters: '카카오톡이나 문자의 대화방', this: '그 버튼', find: it, press: it, nameless: it, photo: '그 사진이 있는 앱' }[w.do] ?? '쓰시던 앱';
   if (!s.can) return { summary: `${act}말로 기본판으로는 이 휴대폰에서 다른 앱의 화면을 읽지 못해요. ${full.trim() || '말로 전체판에서는 할 수 있어요.'}` };
   if (!isOn(s) || s.read < 1) { await turnOn(io, `${act}${full}${at}에서 말로를 부르시면 ${get}. 그러려면`); return undefined; }
   return { summary: `${act}${full}${w.do === 'this' ? '톡백으로 그 버튼에 가신' : `${josa(at, '을/를')} 여신`} 뒤 ${call(s)} 제가 들어요. 그때 ${josa(say, '이라고/라고')} 하시면 ${get}.` };
 }
 
 /**
- * @param io {platform, ai, reader, memo, say, present, confirm, until, settled}
+ * @param io {platform, ai, reader, memo, more, say, present, confirm, until, settled}. more: 방금 읽어 드린 것이 아직 남아 있는지
  * @returns 들려드릴 답, 이미 말씀드렸으면 undefined, 이 부탁이 아니면 false
  */
 export async function run(w, io) {
   if (w.do === 'way') return way(io); if (w.do === 'status') return status(io);
   if (w.do === 'on') { await turnOn(io); return undefined; } if (w.do === 'off') return (await turnOff(w, io)) ? undefined : false;
-  if (!io.platform.peek.up()) return w.do === 'find' && aim.REAL.test(w.name) ? false : away(w, io); // "전원 버튼 어디 있어"는 휴대폰 몸통의 버튼 이야기다
+  if (!io.platform.peek.up()) return !aim.REAL.test(w.name) ? away(w, io) : w.do === 'press' && BODY.test(w.name) ? { summary: HARD } : false; // "전원 버튼 어디 있어"는 휴대폰 몸통의 버튼 이야기다
   if (w.do === 'shut') return void await io.platform.peek.hide();
   try { return await look(w, io); }
   catch (e) { if (e?.message === 'cancelled') throw e; io.platform.log?.(String(e)); return { summary: /막아/.test(e?.message) ? shut({ blocked: true }, io) : '화면을 받지 못했어요. 화면 읽기 버튼을 한 번 더 눌러 주세요. 그래도 안 되면 닫았다가 말로를 다시 불러 주세요.' }; }
