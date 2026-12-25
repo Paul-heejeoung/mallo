@@ -12,6 +12,7 @@ const ALL = {
   walk1: 'app.mjs --only ear,first,weather,again', walk2: 'app.mjs --only ask,closed', walk3: 'app.mjs --only confirm,job,things', walk4: 'app.mjs --only settings,vo',
   // 들려주는 방법 견주기 (시험용 작은 앱)
   ways: 'compare/compare.mjs --when key --times 3 --ways before,beforeNotify,beforeLive,front150,front250,before:h2,before:label,beforeAgain --deny yes',
+  shape: 'compare/compare.mjs --when key --times 2 --ways front400,front400:tail,front400:namedSpan,front400:named,front400:div,front400:span,front400:note', // 답 뒤에 붙는 말을 줄이는 모양 찾기
 };
 for (const n of [1, 2, 3, 4]) ALL[`focus${n}`] = ALL[`fix${n}`].replace('--fixed', '--fixed focus'); // 둘째 제안(proposal-focus.patch)
 const { SETS = '', RUN = '', OS = '', SOURCE = '' } = process.env, os = OS || 'xcode-27';

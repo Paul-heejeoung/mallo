@@ -9,6 +9,8 @@ const js = (w, code) => w.webContents.executeJavaScript(code, true), wait = (ms)
 const KINDS = {
   p: '<p tabindex=-1>글</p>', h2: '<h2 tabindex=-1>글</h2>', label: '<p tabindex=-1 aria-label="글">글</p>', labelled: '<div role=group tabindex=-1 aria-labelledby=t번><p id=t번>글</p></div>', article: '<article tabindex=-1 aria-label="글"><p>글</p></article>',
   img: '<p role=img tabindex=-1 aria-label="글">글</p>', button: '<button>글</button>', field: '<textarea readonly rows=3 cols=50 aria-label="답">글</textarea>', dialog: '<div role=alertdialog tabindex=-1 aria-label="말로의 답" aria-describedby=t번><p id=t번>글</p></div>', wrap: '<div tabindex=-1><p>글</p></div>',
+  // 답 뒤에 붙는 "그룹이(가) 비어 있음"을 없앨 수 있는 모양이 있는지
+  div: '<div tabindex=-1>글</div>', span: '<p tabindex=-1><span>글</span></p>', tail: '<p tabindex=-1>글<span> </span></p>', named: '<p tabindex=-1 aria-roledescription="답">글</p>', namedSpan: '<p tabindex=-1 aria-roledescription="답"><span>글</span><span> </span></p>', note: '<p role=note tabindex=-1>글</p>',
 };
 /** 답만 올린다 */
 const put = (w, t, kind = 'p') => js(w, `{const n=++window.n,d=document.createElement('div');d.innerHTML=${JSON.stringify(KINDS[kind])}.replaceAll('글',${JSON.stringify(t)}).replaceAll('번',n);d.firstChild.id='a'+n;document.getElementById('log').append(d.firstChild)}0`);

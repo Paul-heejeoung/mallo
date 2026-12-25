@@ -28,6 +28,7 @@ gh workflow run voiceover-app.yml -R Paul-heejeoung/mallo --ref vo-lab -f run="c
 | own1, own2 | 권한을 켠 맥. 짧은 답과 여러 줄 답, Esc와 커맨드 탭, 여쭙는 말, 놓친 답, 치는 동안 온 답, "지금 창 읽어 줘" |
 | fix1, fix2, fix3, fix4 | 고칠 제안(`proposal.patch`)을 덧댄 0.7로 own1, own2, new, start와 같은 일. 제안은 깃허브 맥이 받은 사본에만 덧대고, 저장소의 앱 파일은 바꾸지 않는다 |
 | focus1~4 | 둘째 제안(`proposal-focus.patch`)을 덧댄 0.7로 fix1~4와 같은 일. 첫째는 초점을 먼저 두고 알림말로 읽어 주고, 둘째는 창을 먼저 가져온 뒤 초점을 옮긴다 |
+| shape | 답 뒤에 붙는 "그룹이(가) 비어 있음"을 없앨 수 있는 글 모양(태그) 찾기 (시험용 작은 앱) |
 | cut | 답을 읽는 도중에 Esc나 커맨드 탭으로 쓰던 창에 돌아가기 |
 | start | 여덟 번 켜 보며 인사가 들리는지, 창을 닫은 뒤 불러도 되는지 |
 | ways | 다른 프로그램이 앞에 있을 때 답을 들려주는 방법 견주기 |
