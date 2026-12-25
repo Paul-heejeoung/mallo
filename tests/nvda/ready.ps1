@@ -7,6 +7,8 @@ if ($s.Status -ne 'Valid') { throw 'NVDA 설치 파일의 서명이 맞지 않�
 $p = Start-Process $f -ArgumentList '--create-portable-silent', "--portable-path=$pwd\nvda" -PassThru
 if (-not $p.WaitForExit(240000)) { $p.Kill(); throw 'NVDA를 풀지 못함' }
 for ($i = 0; $i -lt 60 -and -not (Test-Path nvda\nvda.exe); $i++) { Start-Sleep 1 }
+# 엣지가 처음 켜질 때 앞을 가리는 환영 화면과 로그인 권유를 띄우지 않게 한다
+$e = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'; New-Item $e -Force | Out-Null; Set-ItemProperty $e HideFirstRunExperience 1; foreach ($n in 'BrowserSignin', 'StartupBoostEnabled', 'BackgroundModeEnabled', 'DefaultBrowserSettingEnabled', 'PromotionalTabsEnabled', 'ShowRecommendationsEnabled') { Set-ItemProperty $e $n 0 }
 if ((Get-CimInstance Win32_OperatingSystem).ProductType -eq 1) {
   # 시험하는 윈도우 11에는 앞을 가리는 창이 셋 있다: 첫 설정, 원드라이브, 90초마다 리눅스를 깔겠냐고 묻는 검은 창. 뜨지 않게 하거나 닫는다
   $k = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe'; New-Item $k -Force | Out-Null; Set-ItemProperty $k Debugger 'systray.exe'

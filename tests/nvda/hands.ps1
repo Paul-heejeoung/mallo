@@ -1,9 +1,9 @@
 # 시험용 손. 한 줄에 하나씩 받은 일(JSON)을 윈도우에 진짜 키 입력으로 넣고, 결과를 한 줄(JSON)로 돌려준다.
 # {"do":"key","key":"ctrl+shift+space"} {"do":"text","text":"안녕"} {"do":"front"} {"do":"windows"} {"do":"shot","file":"a.png"} {"do":"env"} {"do":"lock","ms":200000} {"do":"raise","app":"notepad"}
-# {"do":"written","app":"notepad"} 그 창의 입력란에 지금 적혀 있는 글  {"do":"nvda","dll":"...","text":"..."} NVDA에게 대신 말해 달라고 한다(공식 통로)
+# {"do":"written","app":"notepad"} 그 창의 글 쓰는 칸에 지금 적혀 있는 글과 커서 자리 {text, from, to}
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false); [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Hands {
@@ -48,6 +48,16 @@ public static class Hands {
     if (GetForegroundWindow() == h) return true; if (IsIconic(h)) ShowWindow(h, 9);
     Vk(0xA4, false); Vk(0x87, false); Vk(0x87, true); Thread.Sleep(30); var ok = SetForegroundWindow(h); Thread.Sleep(30); Vk(0xA4, true); return ok;
   }
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
+  [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)] static extern IntPtr Read(IntPtr h, uint m, IntPtr w, StringBuilder s, uint f, uint ms, out IntPtr r);
+  [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr Ask(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
+  /// 글 쓰는 칸(옛 메모장은 Edit, 새 메모장은 RichEdit)의 글과 커서 자리. 접근성 통로는 새 파워셸에서 옛 칸을 보지 못해, 창에 바로 묻는다
+  public static object[] Written(IntPtr top) {
+    var box = IntPtr.Zero; EnumChildWindows(top, (h, _) => { var c = new StringBuilder(100); GetClassName(h, c, 100); var n = c.ToString(); if ((n == "Edit" || n.StartsWith("RichEdit")) && IsWindowVisible(h)) { box = h; return false; } return true; }, IntPtr.Zero);
+    if (box == IntPtr.Zero) throw new Exception("글 쓰는 칸이 없음");
+    IntPtr r; Ask(box, 14, IntPtr.Zero, IntPtr.Zero, 2, 2000, out r); var s = new StringBuilder(r.ToInt32() + 2); Read(box, 13, new IntPtr(s.Capacity), s, 2, 2000, out r);
+    Ask(box, 0xB0, IntPtr.Zero, IntPtr.Zero, 2, 2000, out r); long at = r.ToInt64(); return new object[] { s.ToString(), (int)(at & 0xFFFF), (int)(at >> 16 & 0xFFFF) };
+  }
   public static uint Get(uint what) { uint v = 0; SystemParametersInfo(what, 0, ref v, 0); return v; }
   public static bool Lock(uint ms) { return SystemParametersInfo(0x2001, 0, new IntPtr(ms), 2); }
 }
@@ -69,16 +79,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'raise' { $w = [Hands]::All() | Where-Object { $_[1] -and (about $_).app -match $c.app -and $_[1] -match $(if ($c.title) { $c.title } else { '.' }) } | Select-Object -First 1; if (-not $w) { throw "창이 없음: $($c.app)" }; [Hands]::Raise([IntPtr]$w[0]) }
       'written' {
         $w = [Hands]::All() | Where-Object { $_[1] -and (about $_).app -match $c.app } | Select-Object -First 1; if (-not $w) { throw "창이 없음: $($c.app)" }
-        $e = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$w[0]); $kind = [Windows.Automation.AutomationElement]::ControlTypeProperty; $all = [Windows.Automation.TreeScope]::Descendants
-        $t = $e.FindFirst($all, [Windows.Automation.PropertyCondition]::new($kind, [Windows.Automation.ControlType]::Document)); if (-not $t) { $t = $e.FindFirst($all, [Windows.Automation.PropertyCondition]::new($kind, [Windows.Automation.ControlType]::Edit)) }
-        $t.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(2000)
-      }
-      'nvda' {
-        if (-not ('Nvda' -as [type])) {
-          [void][Runtime.InteropServices.NativeLibrary]::Load($c.dll)
-          Add-Type 'using System.Runtime.InteropServices; public static class Nvda { [DllImport("nvdaControllerClient")] public static extern int nvdaController_testIfRunning(); [DllImport("nvdaControllerClient", CharSet = CharSet.Unicode)] public static extern int nvdaController_speakText(string t); }'
-        }
-        @([Nvda]::nvdaController_testIfRunning(), [Nvda]::nvdaController_speakText($c.text))
+        $t = [Hands]::Written([IntPtr]$w[0]); [ordered]@{ text = $t[0]; from = $t[1]; to = $t[2] }
       }
       'shot' { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $m = [System.Drawing.Bitmap]::new($b.Width, $b.Height); $g = [System.Drawing.Graphics]::FromImage($m); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $m.Size); $m.Save($c.file); $g.Dispose(); $m.Dispose(); $true }
       'lock' { [Hands]::Lock([uint32]$c.ms) }

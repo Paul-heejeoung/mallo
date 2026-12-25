@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- 엣지에서 "지금 창 읽어 줘", "저장 버튼 어디 있어"를 써 보는 쪽. 눌린 것과 친 키는 시험이 받아 적는다 -->
+<html lang="ko"><meta charset="utf-8"><title>시험 신청서</title>
+<style>body { font: 20px/1.8 sans-serif; margin: 2em } button, a, input { font-size: 1em; margin: .3em } </style>
+<h1>시험 신청서</h1>
+<p>말로를 시험하는 쪽이에요. 눌러도 아무 데로도 보내지 않아요.</p>
+<p><label>이름 <input id="name"></label></p>
+<p><button>저장</button> <button>취소</button> <a href="#more">자세한 안내</a> <button>안내 더 보기</button></p>
+<p id="out"></p>
+<h2 id="more">자세한 안내</h2>
+<div id="long"></div>
+<script>
+  const PLACE = ['수원', '부산', '대전', '광주', '강릉', '전주'], out = document.getElementById('out'), log = (t) => fetch(`/log?${encodeURIComponent(t)}`);
+  for (let i = 1; i <= 60; i++) { const p = document.createElement('p'); p.textContent = `${i}번째 안내. ${PLACE[i % 6]}에서는 ${i % 12 + 1}월에 열려요.`; document.getElementById('long').append(p); }
+  for (const b of document.querySelectorAll('button, a')) b.addEventListener('click', () => { out.textContent = `${b.textContent}, 눌렀어요.`; log(`눌림 ${b.textContent}`); });
+  addEventListener('keydown', (e) => log(`키 ${e.key}`)); document.getElementById('name').addEventListener('input', (e) => log(`이름 칸 ${e.target.value}`));
+</script>
