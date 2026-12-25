@@ -165,16 +165,44 @@ test('결제 버튼을 찾으시는데 고르는 항목이나 이름의 일부�
 });
 test('기본판의 사진 설명: 어시스턴트를 안 켜셨으면 설정을 바꾸게 하지 않고 공유 버튼으로 보내시는 법을, 켜셨으면 부르시는 법을 말한다', async () => {
   { const x = await mk(); assert.match(await say(x, '사진 설명해 줘'), /그 사진을 크게 연 뒤 공유 버튼을 누르고, 목록에서 말로를 고르세요/); assert.doesNotMatch(x.told(), /헤이 구글|어시스턴트/); }
+  assert.match(await say(await mk({ st: ON }), '맨 아래 버튼 뭐야'), /그 버튼이 있는 앱을 여신 뒤 전원 버튼을 길게 누르시면 제가 들어요\. 그때 맨 아래 버튼 뭐야라고 하시면 무슨 버튼인지 알려 드려요/);
   { const x = await mk({ st: ON }); assert.match(await say(x, '사진 설명해 줘'), /그 사진이 있는 앱을 여신 뒤 전원 버튼을 길게 누르시면 제가 들어요\. 그때 사진 설명해 줘라고 하시면 설명해 드려요/); }
+});
+test('이 문자 사기야: 다른 앱 위에서는 보고 계신 글에서 의심되는 점을 말한다. 내용은 소리 내지 않고, 안전하다고도 하지 않는다', async () => {
+  const sms = (...l) => ({ title: '메시지', app: 'com.google.android.apps.messaging', items: l.map((t, i) => T(i + 1, t, { x: 50, y: 20 + i * 10 })) }), PARCEL = '[Web발신] 고객님 택배 주소 불일치로 배송이 멈췄습니다. 확인 http://han.jin-kr.xyz/a';
+  { const x = await mk({ st: OVER, screen: sms('1588-0000', PARCEL) }), t = await say(x, '이 문자 사기야?'); assert.match(t, /^메시지 화면의 글을 봤어요\. 의심되는 점이 있어요\. 택배나 벌금, 부고 같은 일로 인터넷 주소를 누르라고 해요\. 주소는 누르지 마시고/); assert.doesNotMatch(t, /han\.jin|불일치|1588|혼자/); assert.deepEqual(x.log, ['look']); }
+  { const x = await mk({ st: OVER, screen: sms('택배가 문 앞에 도착했습니다', '네이버 지도 https://naver.me/abc') }), t = await say(x, '이거 사기 아니야?'); assert.match(t, /봤어요\. 인터넷 주소가 들어 있어요/); assert.doesNotMatch(t, /택배나 벌금/, '따로 온 두 글을 한 글로 섞지 않는다'); }
+  { const x = await mk({ st: OVER, screen: sms('저녁 먹고 오니') }), t = await say(x, '이 문자 사기야?'); assert.match(t, /의심되는 점은 찾지 못했어요\. 그래도 안전하다는 뜻은 아니에요/); assert.doesNotMatch(t, /저녁/); }
+  { const x = await mk({ st: OVER, screen: { title: '은행', app: 'bank', blocked: true, items: [] } }), t = await say(x, '이 문자 사기야?'); assert.match(t, /이 앱은 화면 읽기를 막아 두었어요/); assert.match(t, /1 3 9 4번이에요/); assert.doesNotMatch(t, /찾지 못했어요/, '보지 못한 글을 보았다고 하지 않는다'); }
+  { const x = await mk({ st: OVER, screen: { title: '홈 화면', app: 'launcher', home: true, items: [B(1, '메시지')] } }), t = await say(x, '이 문자 사기야?'); assert.match(t, /지금은 홈 화면이에요\. 그 문자를 여신 뒤 말로를 다시 부르시고/); assert.doesNotMatch(t, /찾지 못했어요/); }
+  assert.match(await say(await mk({ st: ON }), '이 문자 사기야?'), /그 문자를 여신 뒤 전원 버튼을 길게 누르시면 제가 들어요\. 그때 이 문자 사기야라고 하시면 의심되는 점을 말씀드려요\. 잘 모르는 번호로/);
+  { const t = await say(await mk(), '이 문자 사기야?'); assert.match(t, /그 글을 길게 눌러 공유하고 말로를 고르시면/); assert.doesNotMatch(t, /어시스턴트/, '안 켜셨으면 설정을 바꾸게 하지 않는다'); }
+  assert.match(await say(await mk({ st: OVER, screen: sms(PARCEL) }), '이 전화 사기야?'), /전화로 돈을 옮기라거나/);
+});
+test('버튼을 어떻게 누르냐고 물으시면 어디 있는지와 누르는 법을 말한다. 화면에 없는 기계나 건물의 버튼은 가로채지 않는다', async () => {
+  const x = await mk({ st: OVER }); for (const t of ['확인 버튼 어떻게 눌러', '확인 버튼은 어떻게 눌러야 돼?', '확인 버튼 누르는 법 알려 줘', '확인 어떻게 눌러']) assert.match(await say(x, t), /^확인 버튼은 화면 아래쪽 오른쪽에 있어요\. 닫기를 누르신 뒤 그 자리를 손가락으로 짚으면 톡백이 읽고, 두 번 탭하면 눌러져요/, t);
+  assert.match(await say(x, '환불 버튼 어떻게 눌러'), /이 화면에서 환불 버튼을 찾지 못했어요/); for (const t of ['엘리베이터 버튼 어떻게 눌러', '세탁기 버튼 어떻게 눌러', '버튼 누르는 법 알려 줘', '톡백에서 버튼 어떻게 눌러', '이 버튼 어떻게 눌러', '전화 어떻게 걸어']) assert.doesNotMatch(await say(await mk({ st: OVER }), t), /이 화면에서|화면 .*에 있어요/, t);
+  for (const t of ['확인 버튼 어떻게 눌러', '확인 버튼 누르는 방법']) assert.deepEqual(aim.wants(t), { do: 'aim', name: '확인', noun: '버튼', sure: false, how: true }, t); assert.equal(aim.wants('확인 버튼 누르지 마'), null); assert.equal(aim.wants('사진 보내는 법 알려 줘'), null);
+  { const y = await mk(); assert.doesNotMatch(await say(y, '결제 버튼 어떻게 눌러'), /어떻게(라는)? 버튼|어떻게라는/); }
+});
+test('어시스턴트를 말로로 바꾸신 분께는 구글 어시스턴트에게 물어보시라고 하지 않는다', async () => {
+  for (const t of ['손전등 켜 줘', '여기가 어디야']) for (const st of [ON, OVER]) { assert.doesNotMatch(await say(await mk({ st }), t), /구글 어시스턴트|빅스비/, t); const g = await say(await mk({ st: { ...st, maker: 'samsung' } }), t); assert.match(g, /빅스비에게/); assert.doesNotMatch(g, /구글/); }
+  assert.match(await say(await mk({ st: ON }), '손전등 켜 줘'), /알림창을 여시면 맨 위쪽 버튼 가운데 손전등이 있어요\. 알림창은 한 손가락을 오른쪽으로 쓸고, 떼지 않은 채 아래로 쓸면 열려요/); assert.match(await say(await mk({ st: ON }), '여기가 어디야'), /가까운 정류장 어디야라고 하시면[\s\S]*1 1 9 불러 줘/); assert.match(await say(await mk(), '손전등 켜 줘'), /빅스비나 구글 어시스턴트에게/, '바꾸지 않으셨으면 되는 길이다');
 });
 test('판을 닫는 말과, 다른 앱에서 AI 없이 물으신 것', async () => {
   { const x = await mk({ st: OVER }); await say(x, '닫아 줘'); assert.deepEqual(x.log, ['hide']); }
+  for (const t of ['말로 꺼 줘', '말로 좀 닫아 줘', '됐어', '이제 됐어', '그만할래', '끝내 줘']) { const x = await mk({ st: OVER }); await say(x, t); assert.deepEqual(x.log, ['hide'], t); }
+  for (const t of ['잠깐만', '기다려 봐', '하지 마', '아니 그거 보내지 말고', '방금 거 취소해 줘']) { const x = await mk({ st: OVER }); await say(x, t); assert.ok(!x.log.includes('hide'), t); } assert.match(await say(await mk({ st: ON }), '말로 꺼 줘'), /홈 화면으로 나가시면 말로는 쉬어요/);
+  { const x = await mk({ st: OVER, reader: false }); let end; x.p.tts.speak = () => new Promise((r) => { end = r; }); x.p.tts.stop = async () => end?.(); x.m.hear('화면 읽어 줘').catch(() => {}); await until(() => end && x.m.busy); x.m.hear('그만').catch(() => {}); await wait(60); assert.ok(!x.log.includes('hide'), '읽던 것을 멈추라는 말씀이다'); end(); await until(() => !x.m.busy); x.m.hear('그만').catch(() => {}); await until(() => x.log.includes('hide')); }
+  { const t = await say(await mk({ st: OVER }), '알림창 읽어 줘'); assert.doesNotMatch(t, /쿠팡/, '알림창은 부르신 때의 화면에 없다'); assert.match(t, /알림은 읽지 못해요/); }
   { const x = await mk({ st: OVER }); const t = await say(x, '이 화면 설명해 줘'); assert.match(t, /쿠팡이에요/); assert.match(t, /사진과 그림까지 설명 들으시려면 AI를 연결해야 해요/); assert.match(await say(x, '사진 설명해 줘'), /AI를 연결해야 쓰실 수 있어요/); }
   { const x = await mk({ st: OVER }); const t = await say(x, '이 화면에서 배송비가 얼마인지 알려 줘'); assert.match(t, /쿠팡이에요/); assert.match(t, /골라서 들으시려면 AI를 연결해야 해요/); }
 });
 test('떠 있을 때 AI에는 읽는 도구만 준다. 대신 눌렀다고 말하지 않게 한다', () => {
   const name = (t) => t.function?.name ?? t.name, tools = toolsFor({ kind: 'android', phone: { look() {}, see() {}, picture() {} } }).map(name), phone = tools.filter((n) => n.startsWith('phone_')); assert.deepEqual(phone.sort(), ['phone_look', 'phone_picture', 'phone_see']);
-  const s = systemPrompt({ kind: 'android', phone: { look() {} } }, Date.now()); assert.match(s, /대신 누르거나 쓰거나 다른 앱을 열 수는 없다/); assert.match(s, /눌렀다거나 해 두었다고 말하지 않는다/); assert.ok(toolsFor({ kind: 'android', phone: { tap() {} } }).map(name).includes('phone_tap'));
+  const s = systemPrompt({ kind: 'android', phone: { look() {} } }, Date.now()); assert.match(s, /대신 누르거나 쓰거나 다른 앱을 열 수는 없다/); assert.match(s, /눌렀다거나 해 두었다고 말하지 않는다/);
+  const out = { kind: 'android', phone: { look() {} }, outside: { dial() {}, sms() {} }, openApp() {} }, t = systemPrompt(out, Date.now()); assert.ok(toolsFor(out).map(name).includes('open_outside')); assert.match(t, /대신 누르거나 쓸 수는 없다\. 다른 앱은 open_outside로 열어 드리기만 한다/); assert.doesNotMatch(t, /다른 앱을 열 수는 없다/, '도구와 어긋나는 말을 하지 않는다');
+  assert.ok(toolsFor({ kind: 'android', phone: { tap() {} } }).map(name).includes('phone_tap'));
 });
 test('받아쓰기가 없으면 글로 적으시라고 하고, 인터넷이 끊긴 것이면 이어 듣기를 끄지 않는다', async () => {
   for (const [error, re, keep] of [['none', /이 휴대폰의 받아쓰기를 쓸 수 없어요\. 글 입력란에 적어 주세요/, false], ['offline', /인터넷이 끊겨서 말씀을 알아듣지 못했어요/, true]]) { const x = await mk({ stt: { available: true, listen: async () => ({ error }) } }); x.m.autoListen = true; await x.m.listen(); assert.match(x.told(), re); assert.equal(x.m.autoListen, keep, error); }

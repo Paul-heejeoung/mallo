@@ -5,7 +5,9 @@ import android.app.assist.AssistStructure;
 import android.app.assist.AssistStructure.ViewNode;
 import android.app.assist.AssistStructure.WindowNode;
 import android.content.ComponentName;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -96,10 +98,14 @@ final class Catch {
     private static int part(int v, int of) { return Math.max(0, Math.min(100, v * 100 / Math.max(1, of))); }
     private JSONObject name(JSONObject o) throws Exception {
         if (lock) return o.put("title", "잠금 화면").put("app", "com.android.systemui");
-        String p = text != null && text.getActivityComponent() != null ? text.getActivityComponent().getPackageName() : front, t = p; PackageManager m = core.app.getPackageManager();
-        try { t = m.getApplicationLabel(m.getApplicationInfo(p, 0)).toString(); } catch (Exception e) { /* 이름을 못 찾으면 묶음 이름 */ }
+        ComponentName c = text == null ? null : text.getActivityComponent(); String p = c != null ? c.getPackageName() : front == null ? "" : front, t = null; PackageManager m = core.app.getPackageManager();
+        if (c != null) for (ResolveInfo h : m.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) if (p.equals(h.activityInfo.packageName) && (c.getClassName().equals(h.activityInfo.name) || c.getClassName().equals(h.activityInfo.targetActivity))) { t = "홈 화면"; o.put("home", true); }
+        for (String[] k : SYSTEM) if (t == null && (k[0].startsWith(".") ? p.endsWith(k[0]) : p.equals(k[0]))) t = k[1];
+        if (t == null) try { t = m.getApplicationLabel(m.getApplicationInfo(p, 0)).toString(); } catch (Exception e) { t = "이름을 모르는 앱"; } // 묶음 이름(com.무엇)을 읽어 드리면 무슨 말인지 아실 수 없다
         return o.put("title", t).put("app", p);
     }
+    /** 휴대폰이 띄우는 화면. 앱 이름이 '권한 관리자'나 'Android 시스템'이라 무슨 화면인지 알기 어렵다 */
+    private static final String[][] SYSTEM = {{".permissioncontroller", "휴대폰 설정"}, {"android", "앱을 고르는 화면"}, {".intentresolver", "앱을 고르는 화면"}, {".packageinstaller", "앱 설치 화면"}, {".incallui", "전화"}};
     synchronized JSONObject look() throws Exception { return out(read()); }
     /** 부르시기 직전에 톡백이 있던 것. 이름이 없으면 그 그림 속의 글자와 곁의 글도 함께 준다. 모양은 접근성 판(Hands.focused)과 같다 */
     synchronized JSONObject focused(Eyes eyes) throws Exception {
@@ -120,7 +126,7 @@ final class Catch {
         int bar = core.app.getResources().getDimensionPixelSize(core.app.getResources().getIdentifier("status_bar_height", "dimen", "android"));
         for (Text.Line l : eyes.lines(b)) {
             Rect q = l.getBoundingBox(); String t = key(l.getText()); if (q == null || t.isEmpty() || q.bottom <= bar || !wins.isEmpty() && !wins.contains(q.centerX(), q.centerY())) continue; // 대화 상자가 떠 있으면 그 뒤의 글자는 빼고 읽는다
-            boolean dup = false; for (One x : was) if (x.r != null && !x.o.optString("label").isEmpty()) dup |= x.r.contains(q.centerX(), q.centerY()) && (long) x.r.width() * x.r.height() < whole / 3;
+            boolean dup = false; for (One x : was) if (x.r != null && !x.o.optString("label").isEmpty()) dup |= x.r.contains(q.centerX(), q.centerY()) && (area(x.r) < whole / 3 || t.length() > 3 && key(x.o.optString("label")).contains(t)); // 큰 묶음은 그 이름에 든 글일 때만 같은 말이다
             if (!dup) for (One x : was) if (x.r == null && first(x.o.optString("label")).equals(t)) { x.r = q; x.o.put("spot", true); dup = true; break; } // 이름은 있는데 자리가 없던 것이다
             if (!dup) left.add(l);
         }
@@ -132,7 +138,7 @@ final class Catch {
             String t = key(l.getText()); boolean dup = false; for (One x : was) if (x.r == null || x.o.has("spot")) dup |= key(x.o.optString("label")).contains(t);
             if (!dup) all.add(new One(new JSONObject().put("role", "이미지 글자").put("label", cut(s(l.getText()))).put("tap", true), l.getBoundingBox()));
         }
-        for (One x : was) x.o.remove("spot"); return out(all).put("seen", true);
+        boolean got = all.size() > was.size(); for (One x : was) { x.o.remove("spot"); got |= x.o.has("drawn"); } return out(all).put("seen", got).put("looked", true); // 그림에서 보탠 것이 없으면 글자를 찍어 읽었다고 하지 않는다
     }
     private static String key(String t) { return t.replaceAll("[\\s,.·:()\\[\\]'\"“”‘’-]+", "").toLowerCase(Locale.ROOT); }
     private static String first(String label) { int i = label.indexOf(", "); return key(i < 0 ? label : label.substring(0, i)); }
@@ -167,6 +173,7 @@ final class Catch {
         List<One> out = new ArrayList<>(); if (n == null || depth > 80 || count > 260) return out;
         if (n.isAssistBlocked()) { blocked = true; return out; }
         String tag = tag(n), t = s(n.getText()); if (!shown(n) || tag.equals("::marker")) return out;
+        if (only && loose && n.getChildCount() == 0 && own(n).isEmpty() && String.valueOf(n.getClassName()).matches(BOX)) return out; // 컴포즈가 종류만 적어 둔 빈 마디. 바깥 것이 이미 체크 상자로 읽혔다(kind)
         boolean web = n.getHtmlInfo() != null, flat = n.getWidth() <= 0 && n.getHeight() <= 0; loose |= loose(n); String c = kind(n, loose);
         Rect r = new Rect(px + n.getLeft(), py + n.getTop(), px + n.getLeft() + n.getWidth(), py + n.getTop() + n.getHeight()), in = new Rect(r);
         boolean on = in.intersect(clip) && in.width() > 3 && in.height() > 3, here = on || flat && loose, did = false, pass = password(n, t); // 웹은 화면 밖의 글을 가장자리의 한 줄로 알려 준다
@@ -189,6 +196,10 @@ final class Catch {
         Rect next = clip; if (!flat && c.matches(HOLDS)) { next = new Rect(clip); if (!next.intersect(r)) return out; }
         List<List<One>> kids = new ArrayList<>();
         for (int i = 0; i < n.getChildCount(); i++) { if (n.getChildAt(i) != null && n.getChildAt(i).isAccessibilityFocused()) around = n; List<One> k = walk(n.getChildAt(i), r.left - n.getScrollX(), r.top - n.getScrollY(), next, depth + 1, only || did, loose); if (!k.isEmpty()) kids.add(k); }
+        if (did && out.get(0).o.optString("role").equals("버튼")) { // 버튼을 담은 묶음도 누를 수 있다고 적혀 오곤 한다. 이름이 없으면 톡백도 서지 않는 자리이고, 물음과 대답 버튼들을 담은 창은 버튼이 아니라 글이다
+            int taps = 0; for (List<One> k : kids) for (One x : k) if (x.o.has("tap")) taps++; String l = out.get(0).o.optString("label");
+            if (taps > 0 && l.isEmpty()) out.remove(0); else if (taps > 1 && l.endsWith("?")) out.get(0).o.put("role", "글").remove("tap");
+        }
         if (!web && !loose) order(kids);
         for (List<One> k : kids) out.addAll(k); return out;
     }

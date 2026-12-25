@@ -275,6 +275,7 @@ export class Mallo {
     const din = !forced && !this.pending && !this.agent && !this.busy && sound.twice(text); if (din) { this.platform.signal('heard'); return this.#guard(() => this.#din(din)); } // 말로 목소리와 톡백이 함께 들리신다
     if (this.platform.callKey && !forced && !this.pending && !this.agent && !this.busy) { const d = desk.wants(text) ?? desk.wants(text.split(/(?<=[.?!])\s+/).at(-1)); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#desk(d)); } }
     const idle = !forced && !this.pending && !this.agent && !this.busy, dk = this.speaker.deck, held = this.worker?.held;
+    if (idle && this.platform.peek?.up() && HALT.test(text) && !/잠깐|잠시|기다려|멈춰|지\s?(?:마|말)|(?:거|것|일)\s?취소/.test(text)) { this.platform.signal('heard'); return this.#guard(() => this.#peek({ do: 'shut' })); } // 다른 앱 위에서 "이제 됐어"는 말로를 치워 달라는 말씀이다
     if (idle && HALT.test(text)) return this.#control('stop').then(() => this.#state('idle'));
     // "계속"은 가장 나중에 하던 것을 잇는 말이다. 멈춘 일보다 뒤에 듣던 소식이 있으면 그 다음 소식이다
     if (idle && dk && (!held || dk.t >= held.at && dk.at < dk.items.length - 1) && /^(계속|이어서|마저|나머지(도)?|넘겨|다음(거|것|꺼)?)(으로)?(해|읽어|들려|말해|넘어가|가)?(줘|줘요|주세요|봐)?$/.test(text.replace(/[\s.,!?~]/g, ''))) { this.platform.signal('heard'); return this.#guard(() => this.speaker.move(1)); }
@@ -562,7 +563,7 @@ export class Mallo {
     const viewed = this.ai && this.shot && this.now() - this.shot.at < 600000 && basic.what(text)?.k === 'where'; // 사진을 보신 뒤의 "여기가 어디야"는 사진 속의 곳을 물으신 것이다
     const no = !viewed && pf.full === false && basic.what(text);
     if (no && pf.peek && this.unseen !== text && /^(press|screen)$/.test(no.k) && !/어떻게|방법/.test(text) && await this.#peek(no.k === 'screen' ? { do: 'read' } : peek.wants(text, true) ?? { do: 'press', name: '' })) return; // 기본판도 측면 버튼으로 부르시면 화면을 읽고 자리를 알려 드린다
-    const way = no && basic.reply(no); if (way) return this.#cannot(way); // AI를 이어도 못 하는 일이면 AI를 권하지 않는다
+    const way = no && (pf.peek && await peek.instead(pf, no.k, this.speaker.reader) || basic.reply(no)); if (way) return this.#cannot(way); // AI를 이어도 못 하는 일이면 AI를 권하지 않는다
     const web = !viewed && pf.lite && !['weather', 'time', 'date'].includes(intent) && (intent === 'news' ? lite.news(pf.lite) : lite.cannot(text, pf.lite, !!this.ai)); if (web) return this.#web(web); // 웹에서는 AI를 이어도 못 하는 일이다
     const cant = (pf.trial ?? pf.lite)?.[intent]; if (cant) return say(cant);
     if (ANSWERS[intent]) { for (const a of ANSWERS[intent]) if (await say(a) === 'stopped') return; return; }
@@ -1077,6 +1078,7 @@ export class Mallo {
   async #scam({ of }) {
     const say = (t) => this.speaker.say(t), L = this.platform.messages, now = this.now(); if (of === 'call') return say(CALL);
     const GEN = `잘 모르는 번호로 온 문자의 주소는 누르지 마세요. 택배, 벌금, 부고처럼 급해 보여도 사기일 때가 많아요. ${ASK1394}`;
+    if (this.platform.peek && (this.platform.peek.up() || !L || !(await L.ready())) && await this.#peek({ do: 'scam', tail: GEN })) return; // 측면 버튼으로 부르셨으면 보고 계신 글이 "이 문자"다
     if (!L || !(await L.ready())) return say(this.platform.full === false ? `말로 기본판이라 온 문자를 바로 보지 못해요. 그 글을 길게 눌러 공유하고 말로를 고르시면, 의심되는 점을 말씀드려요. ${GEN}` : GEN);
     const last = (t) => t.items.filter((x) => x.from !== '나').at(-1), ok = (t) => (!of || t.kind === of) && !!last(t), read = this.read && now - (this.read.at ?? 0) < 600000 && this.read.talks.length === 1 ? this.read.talks[0] : null;
     const l = (await L.list()).filter(ok).sort((a, b) => last(b).time - last(a).time), t = read && ok(read) ? l.find((x) => x.id === read.id) ?? read : l[0]; // 방금 들으신 것이 먼저다
@@ -1685,7 +1687,7 @@ function quick(t) {
   if (/^(뭔|무슨|먼)소리(여|야|고|예요|인지)?$|^뭐라(고|카노|캤노|노)$|^못들었어(요)?$/.test(s)) return 'repeat';
   if (skills.asks(t)) return 'weather';
   if (s.length < 18 && !/(켜|꺼|불러|틀어|열어|닫아|찾아|사|보내|해|올려|내려)(줘|주|라|봐|줄)|니까|이불|옷장/.test(s) && !/(한테|에게|알려달라|카톡|문자|영화|옷|노래|방송|드라마)/.test(s) && /(비|눈)(가|는|이|도)?(오|올|와|내리)(나|남|냐|니|려나|까|는지|겠|요|지)|(춥|덥|추울|더울|추워|더워)(나|냐|니|까|지|려나|요|$)|우산(챙|필요|가져)/.test(s)) return 'weather';
-  if (/눌러(줘|줘요|주세요|줄래|줄래요|봐)?$/.test(s)) return 'press';
+  if (/눌러(줘|줘요|주세요|줄래|줄래요|봐)?$/.test(s) && !/어떻게/.test(s)) return 'press';
   // 곁에 누가 있다는 말. 잘못 들어도 가리기만 하니 넓게 받는다
   if (new RegExp(`^(아|저기|지금|방금|여기|집에|옆에|우리)*(누가|누군가|둘이|여럿|여러명|(?:${PEOPLE}){1,2})(이|가|도|은|는|께서)?(지금|방금|다|많이|막|같이)*(왔어|왔네|왔다|왔나봐|들어왔어|와있어|있어|이야|야|오셨어|오셨네|오셨다|오셨나봐|들어오셨어|와계셔|와계세요|계셔|계세요|계시네)(요)?$|^(아직|나|난|지금|나는)*혼자(가|는)?(있지)?(않아|아니야|아니에요|아냐)(요)?$`).test(s) && !/^(?!손님|여럿|둘이|여러명|사람|식구|가족|애들|아이들)\S*[^있]야$/.test(s)) return 'company';
   if (/^(아까)?(가린|가려둔|숨긴)(거|것|내용)(을|를)?(이제|다시|다|전부|좀)*(읽어|들려|보여|말해)(줘|줘요|주세요)?$/.test(s)) return 'unmask';
