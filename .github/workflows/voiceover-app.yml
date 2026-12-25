@@ -15,8 +15,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(github.event_name == 'push' && '["ear,first,weather,again", "front,ask,closed"]' || inputs.only && format('["{0}"]', inputs.only) || '["ear,first,weather,again", "front,ask,closed", "confirm,job,things", "settings,vo"]') }}
-    runs-on: ${{ inputs.os || 'xcode-27' }}
+        part: ${{ fromJSON(github.event_name == 'push' && '["ear,first,weather,again"]' || inputs.only && format('["{0}"]', inputs.only) || '["ear,first,weather,again", "front,ask,closed", "confirm,job,things", "settings,vo"]') }}
+        os: ["${{ inputs.os || 'macos-26' }}"]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
@@ -28,16 +29,17 @@ jobs:
         timeout-minutes: 10
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'use-${{ strategy.job-index }}', path: vo-out, if-no-files-found: ignore }
+        with: { name: 'use-${{ matrix.os }}-${{ strategy.job-index }}', path: vo-out, if-no-files-found: ignore }
   compare: # 다른 프로그램이 앞에 있을 때 답을 들려주는 방법 견주기
     if: github.event_name == 'push' || inputs.compare == 'yes'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: main, os: xcode-27, args: '--when key --times 3 --ways front0,output,announceWindow,front400,announce,assertive,notifyHigh' }
-          - { name: more, os: xcode-27, args: '--when key --times 1 --sec 480 --deny yes --ways now,front150,front700,before,beforeAgain,noTitle,titleIs,small,panel,panelBefore,polite,announceApp,notify,toast' }
-          - { name: main-26, os: macos-26, args: '--when key --times 2 --ways front0,output,front400,announce,assertive,notifyHigh,toast' }
+          - { name: main, os: xcode-27, args: '--when key --times 3 --ways front400,output,front0,front700,announceWindow,announce,assertive,notifyHigh' }
+          - { name: kinds, os: xcode-27, args: '--when key --times 2 --ways front400:h2,front400:label,front0:h2,front0:label,front400:img,front400:button,front400:field,front400:dialog,frontLive,frontNotify' }
+          - { name: kinds-26, os: macos-26, args: '--when key --times 2 --ways front400:h2,front400:label,front0:h2,front0:label,front400:img,front400:button,front400:field,front400:dialog,frontLive,frontNotify' }
+          - { name: more-26, os: macos-26, args: '--when key --times 1 --deny yes --ways now,front150,front700,before,beforeAgain,noTitle,titleIs,small,panel,panelBefore,polite,announceWindow,announceApp,toastScript' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:

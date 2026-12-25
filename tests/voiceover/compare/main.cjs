@@ -5,8 +5,13 @@ app.setPath('userData', path.join(require('node:os').tmpdir(), `mallo-compare-${
 const page = (title, body) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}<script>window.n=0</script></body></html>`)}`;
 let main, small, onKey = 'none', leave = 'raise'; const events = [], note = (k, v) => events.push([Date.now(), k, v]);
 const js = (w, code) => w.webContents.executeJavaScript(code, true), wait = (ms) => new Promise((r) => setTimeout(r, ms));
-/** 답 문단만 올린다 */
-const put = (w, t) => js(w, `{const p=document.createElement('p');p.tabIndex=-1;p.id='a'+(++window.n);p.textContent=${JSON.stringify(t)};document.getElementById('log').append(p)}0`);
+// 답을 어떤 모양의 글로 올릴지. p가 지금 말로의 모양이다. 초점이 갔을 때 보이스오버가 글을 읽는 모양을 찾는다
+const KINDS = {
+  p: '<p tabindex=-1>글</p>', h2: '<h2 tabindex=-1>글</h2>', label: '<p tabindex=-1 aria-label="글">글</p>', labelled: '<div role=group tabindex=-1 aria-labelledby=t번><p id=t번>글</p></div>', article: '<article tabindex=-1 aria-label="글"><p>글</p></article>',
+  img: '<p role=img tabindex=-1 aria-label="글">글</p>', button: '<button>글</button>', field: '<textarea readonly rows=3 cols=50 aria-label="답">글</textarea>', dialog: '<div role=alertdialog tabindex=-1 aria-label="말로의 답" aria-describedby=t번><p id=t번>글</p></div>', wrap: '<div tabindex=-1><p>글</p></div>',
+};
+/** 답만 올린다 */
+const put = (w, t, kind = 'p') => js(w, `{const n=++window.n,d=document.createElement('div');d.innerHTML=${JSON.stringify(KINDS[kind])}.replaceAll('글',${JSON.stringify(t)}).replaceAll('번',n);d.firstChild.id='a'+n;document.getElementById('log').append(d.firstChild)}0`);
 /** 그 문단에 초점을 둔다 */
 const land = (w) => js(w, `document.getElementById('a'+window.n).focus({preventScroll:true}),document.hasFocus()`);
 /** 같은 문단을 새로 만들어 다시 초점을 둔다. 지금 말로가 돌아왔을 때 하는 것 */
@@ -21,12 +26,14 @@ async function little(o = {}, title = '말로') {
   small?.destroy(); small = new BrowserWindow({ width: 520, height: 240, show: false, title, minimizable: false, maximizable: false, ...o, webPreferences: { backgroundThrottling: false } });
   esc(small, () => { small.destroy(); if (o.type !== 'panel') back(); }); await small.loadURL(page(title, '<div id="log"></div>')); return small;
 }
-const front = (ms) => async (t) => { await put(main, t); await up(); if (ms) await wait(ms); return land(main); };
+const front = (ms) => async (t, kind) => { await put(main, t, kind); await up(); if (ms) await wait(ms); return land(main); };
 const ways = {
   now: async (t) => { await put(main, t); return land(main); }, // 0.6.1: 뒤에 있는 창 안에서 초점만
   front0: front(0), front150: front(150), front400: front(400), front700: front(700), front1200: front(1200),
-  before: async (t) => { await put(main, t); await land(main); return up(); }, // 뒤에서 초점을 먼저 두고 앞으로
-  beforeAgain: async (t) => { await put(main, t); await land(main); await up(); await wait(700); return again(main); },
+  before: async (t, kind) => { await put(main, t, kind); await land(main); return up(); }, // 뒤에서 초점을 먼저 두고 앞으로
+  frontLive: async (t) => { await put(main, t); await up(); await wait(150); return live('alert', t); }, // 앞으로 온 뒤 초점 대신 aria-live assertive
+  frontNotify: async (t) => { await put(main, t); await up(); await wait(150); return ways.notifyHigh(t); },
+  beforeAgain: async (t, kind) => { await put(main, t, kind); await land(main); await up(); await wait(700); return again(main); },
   noTitle: async (t) => { main.setTitle(' '); await js(main, 'document.title=" "'); return front(0)(t); }, // 창 이름을 비우고
   titleIs: async (t) => { await js(main, `document.title=${JSON.stringify(t)}`); main.setTitle(t); return up(); }, // 답을 창 이름으로
   small: async (t) => { await little(); await put(small, t); await up(small); return land(small); },
@@ -42,14 +49,14 @@ const keys = { none: () => {}, up: async () => { await put(main, '듣고 있어�
 const state = () => ({ front: main.isFocused(), small: small && !small.isDestroyed() ? small.isFocused() : null, events: events.splice(0) });
 app.whenReady().then(async () => {
   app.setAccessibilitySupportEnabled(true);
-  main = new BrowserWindow({ width: 760, height: 600, title: '말로 시험', webPreferences: { backgroundThrottling: false } }); esc(main, back);
-  await main.loadURL(page('말로 시험', '<main><h1>말로 시험</h1><div id="log"><p>앞의 답이에요.</p></div><button>말하기</button><label>메시지 입력 <input></label></main><div id="polite" aria-live="polite"></div><div id="alert" aria-live="assertive"></div>'));
+  main = new BrowserWindow({ width: 760, height: 600, title: '말로', webPreferences: { backgroundThrottling: false } }); esc(main, back);
+  await main.loadURL(page('말로', '<main><h1>말로 시험</h1><div id="log"><p>앞의 답이에요.</p></div><button>말하기</button><label>메시지 입력 <input></label></main><div id="polite" aria-live="polite"></div><div id="alert" aria-live="assertive"></div>'));
   note('단축키', globalShortcut.register('Control+Shift+Space', () => { note('단축키', '눌림'); keys[onKey](); }));
   http.createServer(async (q, s) => {
     let b = ''; for await (const c of q) b += c; const o = JSON.parse(b || '{}'); let r, error;
     try {
-      if (o.way) r = await ways[o.way](o.text); if (o.key) onKey = o.key; if (o.leave) leave = o.leave;
-      if (o.reset) { small?.destroy(); small = null; onKey = 'none'; leave = 'raise'; main.setTitle('말로 시험'); await js(main, 'document.title="말로 시험";document.getElementById("polite").textContent=document.getElementById("alert").textContent="";document.activeElement?.blur()'); }
+      if (o.way) r = await ways[o.way](o.text, o.kind); if (o.key) onKey = o.key; if (o.leave) leave = o.leave;
+      if (o.reset) { small?.destroy(); small = null; onKey = 'none'; leave = 'raise'; main.setTitle('말로'); await js(main, 'document.title="말로";document.getElementById("polite").textContent=document.getElementById("alert").textContent="";document.activeElement?.blur()'); }
     } catch (e) { error = String(e); }
     s.end(JSON.stringify({ r, error, ...state() }));
   }).listen(9444, '127.0.0.1');

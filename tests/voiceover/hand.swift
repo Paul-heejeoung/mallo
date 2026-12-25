@@ -82,6 +82,7 @@ func look(_ pid: pid_t) -> Obj {
     var o: Obj = ["pid": Int(pid), "app": r?.localizedName ?? "", "bundle": r?.bundleIdentifier ?? ""]
     if let w = child(a, "AXFocusedWindow") { o["window"] = words(get(w, "AXTitle")) }
     if let f = child(a, "AXFocusedUIElement") {
+        let kids = get(f, "AXChildren") as? [AXUIElement] ?? []; o["parts"] = ["title": words(get(f, "AXTitle")), "description": words(get(f, "AXDescription")), "value": words(get(f, "AXValue")), "kids": kids.prefix(4).map { "\(words(get($0, "AXRole"))) \(words(get($0, "AXValue")))" }]
         o["role"] = words(get(f, "AXRole")); o["name"] = [words(get(f, "AXTitle")), words(get(f, "AXDescription"))].first { !$0.isEmpty } ?? ""; o["value"] = words(get(f, "AXValue"))
         if let v = get(f, "AXSelectedTextRange"), CFGetTypeID(v) == AXValueGetTypeID() { var c = CFRange(); AXValueGetValue(v as! AXValue, .cfRange, &c); o["caret"] = [c.location, c.length] }
     }
@@ -99,7 +100,7 @@ func announce(_ q: Obj) {
     let level: NSAccessibilityPriorityLevel = q["priority"] as? String == "low" ? .low : q["priority"] as? String == "medium" ? .medium : .high
     var from: Any = NSApp as Any
     if q["from"] as? String == "window" {
-        if pane == nil { pane = NSPanel(contentRect: NSRect(x: 40, y: 40, width: 200, height: 60), styleMask: [.nonactivatingPanel, .titled], backing: .buffered, defer: false); pane?.title = "말로"; pane?.isReleasedWhenClosed = false }
+        if pane == nil { pane = NSPanel(contentRect: NSRect(x: 40, y: 40, width: 200, height: 60), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false); pane?.title = "말로"; pane?.isReleasedWhenClosed = false; pane?.level = .floating }
         pane?.orderFrontRegardless(); from = pane as Any
     }
     NSAccessibility.post(element: from, notification: .announcementRequested, userInfo: [.announcement: q["text"] as? String ?? "", .priority: level.rawValue])
@@ -168,6 +169,7 @@ func run(_ q: Obj) throws -> Any {
         let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [Obj] ?? []
         return l.filter { ($0["kCGWindowLayer"] as? Int ?? 0) < 1000 }.map { "\($0["kCGWindowOwnerName"] ?? "") | \($0["kCGWindowName"] ?? "") | 층 \($0["kCGWindowLayer"] ?? "") | \(($0["kCGWindowBounds"] as? Obj).map { "\($0["Width"] ?? 0)x\($0["Height"] ?? 0)" } ?? "")" }
     case "announce": DispatchQueue.main.sync { announce(q) }; return true
+    case "hide": DispatchQueue.main.sync { pane?.orderOut(nil) }; return true
     default: throw Oops("모르는 부탁")
     }
 }

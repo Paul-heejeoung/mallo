@@ -32,9 +32,9 @@ export class Sound {
   async start(note = console.log) {
     for (const [cmd, args] of [[path.resolve('build/vo-hand'), ['--record', this.device]], ['sox', ['-q', '--buffer', '2048', '-t', 'coreaudio', `${this.device} 2ch`, '-t', 'raw', '-r', '16000', '-e', 'signed-integer', '-b', '16', '-c', '1', '-']]]) {
       this.#run(cmd, args); for (let i = 0; i < 40 && !this.n; i++) await wait(100);
-      if (this.n) { const r = sh('/usr/bin/say -v Yuna "소리 시험" || /usr/bin/say "sound test"', { timeout: 15000 }); await wait(500); if (this.parts.length) { note(`    소리 녹음: ${path.basename(cmd)} (가장 큰 값 ${Math.max(...this.parts.map((p) => p.loud))})`); return true; } this.err += `${path.basename(cmd)}: 들어오기는 하는데 소리가 없음 ${r} `; } this.p.kill(); await wait(200);
+      if (this.n) { const r = await new Promise((ok) => execFile('/bin/bash', ['-c', '/usr/bin/say -v Yuna "소리 시험" || /usr/bin/say "sound test"'], { timeout: 15000 }, (e, o, x) => ok(flat(x || e?.message)))); await wait(500); if (this.parts.length) { note(`    소리 녹음: ${path.basename(cmd)} (가장 큰 값 ${Math.max(...this.parts.map((p) => p.loud))})`); return true; } this.err += `${path.basename(cmd)}: 들어오기는 하는데 소리가 없음 ${r} `; } this.p.kill(); await wait(200);
     }
-    note(`    소리를 녹음하지 못함: ${flat(this.err)}`); return false;
+    note(`    소리를 녹음하지 못함: ${flat(this.err)}\n${sh('log show --last 1m --style compact --predicate \'subsystem == "com.apple.TCC"\' 2>/dev/null | grep -i "microphone\\|audio" | cut -c1-420 | tail -8')}`); return false;
   }
   #take(b) {
     const t = Date.now(); b = Buffer.concat([this.rest, b]); const use = b.length - (b.length % 640); this.rest = b.subarray(use); if (!use) return; fs.writeSync(this.fd, b.subarray(0, use), 0, use, 44 + this.n * 2);
