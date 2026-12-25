@@ -124,3 +124,20 @@ export async function memo(hands, dir, text = '오늘 할 일을 적습니다.\n
   const f = path.resolve(dir, '메모.txt'); if (!fs.existsSync(f)) fs.writeFileSync(f, text); sh(`open -a TextEdit "${f}"`);
   for (let i = 0; i < 40; i++) { await wait(300); const v = await hands.front(); if (v.bundle === 'com.apple.TextEdit' && v.role === 'AXTextArea') return v; } throw new Error(`텍스트 편집기가 열리지 않음: ${JSON.stringify(await hands.front())}`);
 }
+
+const letter = (c) => /[가-힣a-z0-9]/i.test(c);
+/** 답이 소리로 얼마나 들렸는지. 들린 글자와 답의 글자를 나란히 맞춰, 언제부터 들렸고 어디가 빠졌는지 본다 */
+export function match(text, ears, { late = 2.5 } = {}) {
+  const want = [...text].filter(letter), raw = ears.flatMap((p) => [...(p.chars?.length ? p.chars.flatMap(([c, t]) => [...c].map((x) => [x, t])) : [...p.text].map((c, i, a) => [c, p.from + ((p.to - p.from) * i) / a.length])), [' ', p.to]]);
+  const best = (got) => { // 가장 잘 맞는 한 대목 (글자가 맞으면 2점, 틀리거나 건너뛰면 깎는다)
+    const S = [new Float32Array(got.length + 1)]; let top = [0, 0, 0];
+    want.forEach((c, i) => { const r = new Float32Array(got.length + 1), u = S[i]; for (let j = 1; j <= got.length; j++) { r[j] = Math.max(0, u[j - 1] + (got[j - 1][0] === c ? 2 : -0.6), u[j] - 0.4, r[j - 1] - 0.4); if (r[j] > top[0]) top = [r[j], i + 1, j]; } S.push(r); });
+    const hit = []; for (let [, i, j] = top; i > 0 && j > 0 && S[i][j] > 0;) { const same = got[j - 1][0] === want[i - 1], v = S[i][j]; if (Math.abs(v - (S[i - 1][j - 1] + (same ? 2 : -0.6))) < 1e-3) { if (same) hit.unshift([i - 1, got[j - 1]]); i--; j--; } else if (Math.abs(v - (S[i - 1][j] - 0.4)) < 1e-3) i--; else j--; }
+    return hit;
+  };
+  const got = raw.map((x, k) => [...x, k]).filter(([c]) => letter(c)), hit = best(got), cover = hit.length / want.length, line = (l) => flat(l.map(([c]) => c).join(''));
+  let run = 0; hit.reduce((n, x, i) => { n = i && x[0] === hit[i - 1][0] + 1 ? n + 1 : 1; run = Math.max(run, n); return n; }, 0); // 우연히 같은 글자가 아니라 이어서 맞은 길이
+  if (run < 4) return { verdict: '안 들림', cover, at: null, lost: '', twice: false, before: line(raw), after: '' };
+  const a = hit[0], b = hit.at(-1), rest = got.filter((x) => x[2] < a[1][2] || x[2] > b[1][2]), lost = [a[0] > 2 && `앞 "${want.slice(0, a[0]).join('')}"`, b[0] < want.length - 3 && `뒤 "${want.slice(b[0] + 1).join('')}"`].filter(Boolean).join(', '), at = +(a[1][1] / 1000).toFixed(1);
+  return { verdict: cover < 0.75 ? '잘림' : at > late ? '늦게 들림' : '들림', cover: +cover.toFixed(2), at, lost, twice: best(rest).length / want.length > 0.5, before: line(raw.slice(0, a[1][2])), after: line(raw.slice(b[1][2] + 1)) };
+}

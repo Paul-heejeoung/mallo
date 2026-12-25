@@ -18,6 +18,8 @@ const input = async () => { const n = await tabTo(/^메시지 입력/); await ca
 async function ask(text, o = {}) { await input(); await hands.text(text); await wait(600); await calm(); return step(`"${text}" 쓰고 엔터`, () => hands.key('enter'), { least: 3500, quiet: 2500, ...o }); }
 const see = async (name = '') => book.say(`    말로 안${name ? `(${name})` : ''}: ${JSON.stringify(await page.eval(`({ reader: mallo.speaker.reader, state: document.documentElement.dataset.state, active: document.activeElement?.textContent?.trim().slice(0, 60) || document.activeElement?.id, hasFocus: document.hasFocus(), last: [...document.querySelectorAll('#log .turn')].at(-1)?.innerText.slice(0, 200), choices: [...document.querySelectorAll('#choices button')].map((x) => x.textContent) })`))}`);
 const cursor = () => hands.do('cursor').then(flat, (e) => `(못 물음: ${e.message})`);
+/** 보이스오버 키와 화살표로 그 자리까지 간다. 지나는 것마다 적는다 */
+async function voTo(re, key = 'ctrl+alt+right', max = 14) { for (let i = 0; i <= max; i++) { if (re.test(await cursor())) return i; await step(`보이스오버 키와 ${/right/.test(key) ? '오른쪽' : '왼쪽'} 화살표 ${i + 1}번`, () => hands.key(key), { least: 700, quiet: 900 }); } throw new Error(`보이스오버 커서로 가지 못함: ${re}. 지금은 ${await cursor()}`); }
 const go = async (bundle) => { for (let i = 0; i < 4; i++) { await hands.do('raise', { bundle }); await wait(500); if ((await hands.front()).bundle === bundle) return; } throw new Error(`${bundle}을 앞으로 가져오지 못함`); };
 /** 파인더에서 두 번 누른 것처럼 연다 */
 async function open(name, { fresh = false, more = '' } = {}) {
@@ -62,6 +64,52 @@ try {
     await step('뉴스를 듣다가 Esc', () => hands.key('esc'), { least: 1500 }); await see();
     await ask('도와줘', { most: 30000 }); await see(); await step('듣다가 Esc', () => hands.key('esc'), { least: 1500 });
   });
+  await part('confirm', '되묻기', async () => {
+    await ask('내일 부산 가는 기차 알아봐 줘'); await see(); book.shot('confirm');
+    book.say(`    (보이스오버 키와 오른쪽 화살표 ${await voTo(/^네(,| 버튼|$)/)}번 만에 "네")`); await voTo(/^아니요/); await step('아니요에서 보이스오버 키와 스페이스', () => hands.key('ctrl+alt+space'), { least: 3000 }); await see();
+    await ask('내일 부산 가는 기차 알아봐 줘'); for (let i = 1; i <= 2; i++) await step(`탭 ${i}번`, () => hands.key('tab'), { least: 700, quiet: 900 }); await tabTo(/^아니요/, 'shift+tab'); await calm(); await step('아니요에서 스페이스', () => hands.key('space'), { least: 3000 }); await see();
+  });
+  await part('job', '오래 걸리는 일 (AI 자리에 시험용 대답을 넣음)', async () => {
+    const job = '내일 부산 가는 기차 찾아 줘', type = async () => { await input(); await hands.text(job); await wait(400); await calm(); };
+    await page.eval(`mallo.ai = { chat: () => new Promise((r) => setTimeout(() => r({ tool_calls: [{ id: '1', function: { name: 'finish', arguments: JSON.stringify({ summary: '내일 부산 가는 기차는 오전에 세 대 있어요.', private: false }) } }] }), 12000)) }, 1`);
+    await type(); await step(`"${job}" 쓰고 엔터, 답은 12초 뒤`, () => hands.key('enter'), { least: 15500, quiet: 2500 }); await see();
+    await type(); await step('다시 부탁하고 3초 뒤 Esc', async () => { await hands.key('enter'); await wait(3000); await hands.key('esc'); }, { least: 5500, quiet: 2000 }); await see(); await page.eval('mallo.stop(),mallo.ai = null,1'); await calm();
+  });
+  await part('things', '할 수 있는 일', async () => {
+    book.say(`    (버튼까지 시프트와 탭 ${await tabTo(/^할 수 있는 일/, 'shift+tab')}번)`); await calm(); await step('할 수 있는 일에서 보이스오버 키와 스페이스', () => hands.key('ctrl+alt+space'), { least: 1500 }); await see(); book.shot('things');
+    for (let i = 1; i <= 5; i++) await step(`보이스오버 키와 오른쪽 화살표 ${i}번`, () => hands.key('ctrl+alt+right'), { least: 700, quiet: 900 });
+    await step('보이스오버 키와 왼쪽 화살표 (제목 앞에 돌아가기가 있는지)', () => hands.key('ctrl+alt+left', { times: 6 }), { least: 1500, quiet: 900 });
+    await step('Esc', () => hands.key('esc'), { least: 1500 }); await see();
+    await tabTo(/^할 수 있는 일/, 'shift+tab'); await calm(); await hands.key('space'); await wait(1200); await calm(); book.say(`    (시간까지 탭 ${await tabTo(/^시간/)}번)`); await calm(); await step('시간에서 스페이스', () => hands.key('space'), { least: 3000 }); await see();
+  });
+  await part('settings', '설정', async () => {
+    book.say(`    (버튼까지 시프트와 탭 ${await tabTo(/^설정/, 'shift+tab')}번)`); await calm(); await step('설정에서 보이스오버 키와 스페이스', () => hands.key('ctrl+alt+space'), { least: 1500 }); await see(); book.shot('settings');
+    for (let i = 1; i <= 8; i++) await step(`보이스오버 키와 오른쪽 화살표 ${i}번`, () => hands.key('ctrl+alt+right'), { least: 700, quiet: 900 });
+    book.say(`    (글자 크기까지 탭 ${await tabTo(/^글자 크기/)}번)`); await step('글자 크기에 초점', null, { least: 600, quiet: 900 }); await step('보이스오버 키와 스페이스로 펼치기', () => hands.key('ctrl+alt+space'), { least: 1200, quiet: 1000 }); await step('아래 화살표', () => hands.key('down'), { least: 700, quiet: 900 }); await step('Esc로 접기', () => hands.key('esc'), { least: 1000, quiet: 1000 }); await see();
+    await step('접은 뒤 Esc 한 번 더', () => hands.key('esc'), { least: 1200 }); await see();
+  });
+  await part('vo', '보이스오버의 방법으로 돌아다니기', async () => {
+    await ask('지금 몇 시야'); await step('보이스오버 키와 홈 (맨 위로)', () => hands.key('ctrl+alt+home'), { least: 1000, quiet: 1000 }); const seen = [];
+    for (let i = 0; i < 26; i++) { const c = await cursor(); seen.push(c || '(이름 없음)'); if (seen.length > 2 && c === seen.at(-2) && c === seen.at(-3)) break; await hands.key('ctrl+alt+right'); await wait(450); } book.say(`    오른쪽 화살표로 지나간 차례: ${seen.map((c, i) => `${i + 1}) ${c}`).join(' ')}`);
+    await calm(); await step('보이스오버 키와 U (로터)', () => hands.key('ctrl+alt+u'), { least: 1500, quiet: 1200 }); book.shot('rotor');
+    for (let i = 1; i <= 4; i++) { await step(`로터에서 오른쪽 화살표 ${i}`, () => hands.key('right'), { least: 900, quiet: 900 }); book.shot(`rotor-${i}`); } for (let i = 1; i <= 3; i++) await step(`로터에서 아래 화살표 ${i}`, () => hands.key('down'), { least: 700, quiet: 900 }); await step('로터에서 Esc', () => hands.key('esc'), { least: 1200 }); await see();
+    for (let i = 1; i <= 2; i++) await step(`보이스오버 키와 커맨드 H (다음 제목) ${i}`, () => hands.key('ctrl+alt+cmd+h'), { least: 900, quiet: 900 });
+    await step('보이스오버 키와 A (여기부터 읽기)', () => hands.key('ctrl+alt+a'), { least: 3000, quiet: 2000, most: 25000 }); await step('컨트롤로 멈추기', () => hands.key('ctrl'), { least: 800, quiet: 900 });
+  });
+  await part('front', '텍스트 편집기를 앞에 두고 부르기', async () => {
+    const listening = () => page.eval('document.documentElement.dataset.state'), at = () => hands.do('look', { bundle: EDIT }).then((v) => v.caret);
+    await go(EDIT); await hands.key('cmd+up'); await hands.key('right', { times: 3 }); await calm(); await hands.text('가'); await calm();
+    let st; await step('텍스트 편집기에서 컨트롤, 시프트, 스페이스 (처음)', async () => { await hands.key('ctrl+shift+space'); await wait(500); st = await listening(); }, { least: 5000, quiet: 2500 }); book.say(`    누르고 0.5초 뒤 말로의 상태: ${st}`); await see(); book.shot('hotkey'); book.say(`    떠 있는 창: ${(await hands.do('windows')).slice(0, 5).join(' / ')}`);
+    await page.eval('mallo.stop(),1'); await calm();
+    await go(EDIT); await step('컨트롤, 옵션, 시프트, 스페이스 (보이스오버의 마우스 누르기)', async () => { await hands.key('ctrl+alt+shift+space'); await wait(500); st = await listening(); }, { least: 2000 }); book.say(`    말로의 상태: ${st}`);
+    await go(EDIT); const c0 = await at(); await step('텍스트 편집기가 앞에 있는 동안 "지금 몇 시야"의 답이 도착', () => page.eval('mallo.hear("지금 몇 시야"),1'), { least: 6000 }); await see(); book.shot('behind');
+    await step('텍스트 편집기가 앞에 있는 동안 되묻기가 도착', () => page.eval('mallo.hear("내일 부산 가는 기차 알아봐 줘"),1'), { least: 6000 }); await see();
+    for (const kind of ['done', 'ask']) { await step(`말로가 뒤에 있을 때 보내는 알림 (${kind})`, () => page.eval(`mallo.platform.notice.show("${kind}")`), { least: 7000 }); book.shot(`notice-${kind}`); }
+    book.say(`    텍스트 편집기의 커서: ${c0} -> ${await at()}`); await step('커맨드와 탭으로 말로에 돌아가기', () => hands.key('cmd+tab'), { least: 4000 }); await see(); await page.eval('mallo.stop(),1'); await calm({ quiet: 1500 });
+    await step('커맨드와 탭으로 텍스트 편집기에 돌아가기', () => hands.key('cmd+tab'), { least: 2500 }); book.say(`    텍스트 편집기의 커서: ${await at()}`);
+  });
+  if (page) await quit();
+  if (want('closed')) { book.head('말로를 끝낸 뒤'); await go(EDIT); await calm(); await step('텍스트 편집기에서 컨트롤, 시프트, 스페이스', () => hands.key('ctrl+shift+space'), { least: 3000 }); }
 } catch (e) { book.say(`✖ ${e.stack}`); process.exitCode = 1; book.shot('error'); } finally {
   await stopVO(hands); await sound.stop(); let w = null; try { w = arg('models') ? writer(arg('models')) : null; } catch (e) { book.say(`    소리를 글로 옮기지 못함: ${e.message}`); }
   try { book.finish(w); } catch (e) { console.log('공책을 마저 채우지 못함', e); }
