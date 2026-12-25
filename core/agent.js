@@ -283,9 +283,9 @@ export class Agent {
   #screen(where, snap) {
     if (!snap) throw new Error('화면을 읽지 못했습니다.');
     this.screens[where] = snap; if (where === 'web') this.own.saw(snap);
-    const flat = this.vault.redactAll(snap.items.flatMap((e) => [e.label ?? '', e.password ? '' : e.value ?? ''])); // 이름은 앞 글에, 번호는 입력란에 있기도 하다
+    const pub = where === 'web' && !this.own.mine, flat = this.vault.redactAll(snap.items.flatMap((e) => [e.label ?? '', e.password ? '' : e.value ?? '']), pub); // 이름은 앞 글에, 번호는 입력란에 있기도 하다
     const lines = snap.items.map((e, i) => `${e.id < 0 ? '' : `[${e.id}] `}${e.role}${e.label ? ` "${flat[i * 2]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : flat[i * 2 + 1]}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.ro ? ' (쓰지 못하고 눌러서 고르는 칸)' : ''}${e.col ? ` 칸="${e.col}"` : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.open != null ? (e.open ? ' 펼쳐짐' : ' 접힘') : ''}${e.focus ? ' 지금 자리' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}${e.id < 0 ? ANSWERED[snap.said?.[-1 - e.id]?.type]?.(snap.said[-1 - e.id].ok) ?? '' : ''}`);
-    const all = this.vault.redact(lines.join('\n')), body = all.slice(0, 14000), more = snap.more ||= all.length > body.length; this.screens.last = snap;
+    const all = this.vault.redact(lines.join('\n'), pub), body = all.slice(0, 14000), more = snap.more ||= all.length > body.length; this.screens.last = snap;
     const top = `${snap.kid ? '(홈페이지가 새 창으로 연 화면이다. 여기서 할 일을 마치거나 web_back으로 닫으면 앞 화면으로 돌아간다)\n' : ''}${more ? '(일부만 읽음: 넘기면 더 있음. 다 보기 전에는 없다거나 모두 몇 개라고 하지 않는다)\n' : ''}${snap.bad ? `(채워야 할 칸이 있어 넘어가지 못함: ${this.vault.redact(snap.bad)})\n` : ''}${snap.same ? '(방금 한 일로 화면에 달라진 것이 없음. 같은 것을 또 하지 말고 다른 길을 찾는다)\n' : ''}`;
     return `<화면 어디="${where}" 제목="${this.vault.redact(snap.title ?? '')}"${snap.url ? ` 주소="${this.vault.redact(cleanUrl(snap.url))}"` : ''}>\n${top}${body}${more ? '\n(더 있음: 화면을 넘기면 보임)' : snap.end ? '\n(끝까지 넘겼음)' : ''}${snap.locked ? '\n(관리자 권한으로 켜진 창이라 읽을 수 없음)' : ''}${snap.none ? '\n(열려 있는 창이 없음)' : ''}${snap.busy ? '\n(프로그램이 아직 바빠서 읽지 못함. 방금 한 일은 이미 했으니 또 누르지 말고, 화면을 다시 읽어 됐는지 확인)' : ''}${snap.noshot ? '\n(이 앱은 화면 찍기를 막아 두어 그림 속 글자는 읽을 수 없음)' : ''}\n</화면>`;
   }
