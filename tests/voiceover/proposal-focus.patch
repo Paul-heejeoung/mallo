@@ -1,5 +1,5 @@
 diff --git a/core/speaker.js b/core/speaker.js
-index 2b19754..067dff3 100644
+index f33b283..626dbc5 100644
 --- a/core/speaker.js
 +++ b/core/speaker.js
 @@ -48,3 +48,3 @@ export class Speaker {
@@ -8,7 +8,7 @@ index 2b19754..067dff3 100644
 +    const guess = this.platform.os === 'darwin' ? Math.min(20000, 700 + n * 125) : Math.min(15000, 700 + n * 95); // 맥 보이스오버의 처음 빠르기는 한 글자에 0.12초쯤이다
      let off = false; const over = (async () => { while (!off && !this.hush) await wait(40); })(); // 다음 부탁을 하시면 더 기다리지 않는다
 diff --git a/desktop/main.cjs b/desktop/main.cjs
-index ace2e0c..e03d0ed 100644
+index cb9cb03..f3cfc26 100644
 --- a/desktop/main.cjs
 +++ b/desktop/main.cjs
 @@ -66,3 +66,4 @@ const hand = (what, o, ms) => (testing && global.testHands ? Promise.resolve(glo
@@ -37,16 +37,16 @@ index ace2e0c..e03d0ed 100644
 -function step() { if (mac) { win.hide(); app.hide(); } else win.minimize(); }
 +function step() { if (mac) app.hide(); else win.minimize(); } // 맥에서 창까지 숨기면, 커맨드와 탭으로 돌아왔을 때 창이 없고 초점도 답에서 첫 버튼으로 옮겨진다
  /** 누르거나 쓰기 전에 그 창을 앞으로 보낸다. 말로가 앞에 있는 채로 누르면, 새로 뜬 창을 화면 낭독기가 알아채지 못한다 */
-@@ -288,3 +289,3 @@ app.whenReady().then(async () => {
+@@ -318,3 +319,3 @@ app.whenReady().then(async () => {
    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 -  win.on('close', stay); win.on('closed', () => app.quit()); win.on('focus', () => { seen = null; checkReader(); win.webContents.send('front'); }); win.on('blur', () => { if (Date.now() - upAt > 1500) from = null; }); setInterval(() => { if (win && !win.isDestroyed() && win.isFocused()) checkReader(); }, 15000).unref?.();
 +  win.on('close', stay); win.on('closed', () => app.quit()); win.on('focus', () => { seen = null; checkReader(); win.webContents.send('front'); }); win.on('blur', () => { if (Date.now() - upAt > 1500) { from = null; rose = false; } }); setInterval(() => { if (win && !win.isDestroyed() && win.isFocused()) checkReader(); }, 15000).unref?.();
    if (!mac && !testing) { try { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 32, height: 32 })); tray.setToolTip('말로'); tray.setContextMenu(Menu.buildFromTemplate([{ label: '말로 열기', click: () => { win.show(); win.focus(); } }, { label: '말로 끝내기', click: () => app.quit() }])); tray.on('click', () => { win.show(); win.focus(); }); } catch (e) { logLine(e); } }
 diff --git a/ui/main.js b/ui/main.js
-index 4dfdbee..5591001 100644
+index 11d501a..3a346f5 100644
 --- a/ui/main.js
 +++ b/ui/main.js
-@@ -67,5 +67,8 @@ async function focusOn(p, again, { call = false, away = false } = {}) {
+@@ -99,5 +99,8 @@ async function focusOn(p, again, { call = false, away = false } = {}) {
    if (!p) return; if (view !== 'chat') go('chat', false);
 -  const hear = platform.reader, pc = platform.kind === 'desktop';
 +  const hear = platform.reader, pc = platform.kind === 'desktop', mac = pc && platform.os === 'darwin', n = ++moves; if (!count && speaker.reader && mac) { await ripe(); if (n !== moves) return; }
@@ -56,18 +56,19 @@ index 4dfdbee..5591001 100644
 +  // 맥: 뒤에 있는 창에서 먼저 옮겨 둔 초점은 보이스오버가 읽지 않는다(창 이름만 말한다). 창이 앞에 온 조금 뒤에 초점을 옮겨야 답을 읽는다
 +  const late = mac && hear?.hold && !document.hasFocus(); if (late) { document.activeElement?.blur(); if (await up()) await new Promise((r) => setTimeout(r, 400)); if (n !== moves) return; }
    p.id = `a${++count}`; p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'nearest' });
-@@ -73,3 +76,3 @@ async function focusOn(p, again, { call = false, away = false } = {}) {
+@@ -105,3 +108,3 @@ async function focusOn(p, again, { call = false, away = false } = {}) {
    // 컴퓨터: 초점을 먼저 옮겨 두고 창을 앞으로 가져와야 답을 한 번만 읽는다. 짧은 답은 쓰시던 창에 그대로 계시게 하고, 화면 낭독기에게 바로 말하게 한다
 -  if (pc && hear?.hold) { const all = after(p), short = !app.pending && items.length < 2 && all.length <= 160; if (!(await hear.hold(away ? 'away' : call ? 'call' : app.pending ? 'ask' : 'done', away || short ? all : '', all))) waiting = away ? 'away' : 'missed'; }
 +  if (pc && hear?.hold && !late) await up();
  }
-@@ -77,5 +80,7 @@ async function focusOn(p, again, { call = false, away = false } = {}) {
+@@ -109,6 +112,8 @@ async function focusOn(p, again, { call = false, away = false } = {}) {
  const after = (p) => { const l = []; for (let x = p; x; x = x.nextElementSibling) l.push(x.textContent.trim()); return l.join('\n'); };
 -let count = 0;
 +/** 맥: 막 켜서 화면이 다 뜨기 전에 옮긴 초점은 보이스오버가 놓칠 때가 있다("말로 웹 콘텐츠"까지만 말한다). 첫 글은 창이 앞에 온 조금 뒤에 옮긴다 */
 +const ripe = async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.hasFocus(); i++) await w(100); await w(1500); };
 +let count = 0, moves = 0;
  let last = null; // 마지막 답의 첫 글
--window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop') { waiting = false; return; } if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
-+window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop' && platform.os !== 'darwin') { waiting = false; return; } if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
+ let kept = 0; // 119처럼 전화 화면이 덮어 버린 안내. 통화를 하고 한참 뒤에 돌아오신 분께는 되풀이하지 않는다
+-window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop') { waiting = false; return; } if (kept && Date.now() - kept > 60000) waiting = false; kept = 0; if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
++window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop' && platform.os !== 'darwin') { waiting = false; return; } if (kept && Date.now() - kept > 60000) waiting = false; kept = 0; if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
  /** 컴퓨터의 단축키. 다른 일을 하시느라 못 들으신 답이 있으면 그것부터 읽어 드린다 */
