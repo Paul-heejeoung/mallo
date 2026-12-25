@@ -123,11 +123,16 @@ func sounds() -> String {
     return "장치: \(l.map(\.1).joined(separator: ", ")) · 지금: \(on.joined(separator: ", "))"
 }
 /// 마이크로 쓸 수 있는지 (들어오는 줄기가 있는지)
-func hears(_ d: AudioDeviceID) -> Bool { var a = at(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeInput), n: UInt32 = 0; return AudioObjectGetPropertyDataSize(d, &a, 0, nil, &n) == noErr && n > 0 }
+func hears(_ d: AudioDeviceID, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeInput) -> Bool { var a = at(kAudioDevicePropertyStreams, scope), n: UInt32 = 0; return AudioObjectGetPropertyDataSize(d, &a, 0, nil, &n) == noErr && n > 0 }
 /// 마이크 자리만 바꾼다. name이 비면 블랙홀이 아닌 조용한 마이크로 (보이스오버의 말이 말로의 마이크로 들어가지 않게)
 func mic(_ name: String) -> Bool {
     guard var d = devices().first(where: { hears($0.0) && (name.isEmpty ? !$0.1.contains("BlackHole") : $0.1.contains(name)) })?.0 else { return false }
     var a = at(kAudioHardwarePropertyDefaultInputDevice); return AudioObjectSetPropertyData(SYS, &a, 0, nil, 4, &d) == noErr
+}
+/// 소리가 나가는 자리만 바꾼다. name이 비면 마이크를 겸하지 않는 장치로 (보통 맥의 스피커처럼)
+func out(_ name: String) -> Bool {
+    guard let d = devices().first(where: { hears($0.0, kAudioObjectPropertyScopeOutput) && (name.isEmpty ? !hears($0.0) : $0.1.contains(name)) })?.0 else { return false }
+    return ROLES.prefix(2).allSatisfy { var a = at($0.1), v = d; return AudioObjectSetPropertyData(SYS, &a, 0, nil, 4, &v) == noErr }
 }
 func route(_ name: String) -> Bool {
     guard let d = devices().first(where: { $0.1.contains(name) })?.0 else { return false }; var ok = true
@@ -186,6 +191,7 @@ let args = CommandLine.arguments
 if args.contains("--sounds") { print(sounds()); exit(0) }
 if let i = args.firstIndex(of: "--route"), i + 1 < args.count { let ok = route(args[i + 1]); usleep(300_000); print(sounds()); exit(ok ? 0 : 1) }
 if let i = args.firstIndex(of: "--mic") { let ok = mic(i + 1 < args.count ? args[i + 1] : ""); usleep(300_000); print(sounds()); exit(ok ? 0 : 1) }
+if let i = args.firstIndex(of: "--out") { let ok = out(i + 1 < args.count ? args[i + 1] : ""); usleep(300_000); print(sounds()); exit(ok ? 0 : 1) }
 if let i = args.firstIndex(of: "--record"), i + 1 < args.count { record(args[i + 1]) }
 Thread.detachNewThread { listen() }
 Thread.detachNewThread {

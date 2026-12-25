@@ -29,10 +29,12 @@ async function little(o = {}, title = '말로') {
 const front = (ms) => async (t, kind) => { await put(main, t, kind); await up(); if (ms) await wait(ms); return land(main); };
 const ways = {
   now: async (t) => { await put(main, t); return land(main); }, // 0.6.1: 뒤에 있는 창 안에서 초점만
-  front0: front(0), front150: front(150), front400: front(400), front700: front(700), front1200: front(1200),
+  front0: front(0), front150: front(150), front250: front(250), front400: front(400), front700: front(700), front1200: front(1200),
   before: async (t, kind) => { await put(main, t, kind); await land(main); return up(); }, // 뒤에서 초점을 먼저 두고 앞으로
   frontLive: async (t) => { await put(main, t); await up(); await wait(150); return live('alert', t); }, // 앞으로 온 뒤 초점 대신 aria-live assertive
   frontNotify: async (t) => { await put(main, t); await up(); await wait(150); return ways.notifyHigh(t); },
+  beforeNotify: async (t) => { await ways.before(t); await wait(150); return ways.notifyHigh(t); }, // 초점은 먼저 두고, 앞으로 온 뒤 알림말
+  beforeLive: async (t) => { await ways.before(t); await wait(150); return live('alert', t); },
   beforeAgain: async (t, kind) => { await put(main, t, kind); await land(main); await up(); await wait(700); return again(main); },
   noTitle: async (t) => { main.setTitle(' '); await js(main, 'document.title=" "'); return front(0)(t); }, // 창 이름을 비우고
   titleIs: async (t) => { await js(main, `document.title=${JSON.stringify(t)}`); main.setTitle(t); return up(); }, // 답을 창 이름으로

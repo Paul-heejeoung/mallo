@@ -12,7 +12,7 @@ export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_H
 note "$(sw_vers | tr '\n' ' ')· $(uname -mr) · $(csrutil status) · node $(node -v) · sox $(which sox || echo 없음)"
 
 ( swiftc -O -swift-version 5 tests/voiceover/hand.swift -o build/vo-hand >"$out/swift.log" 2>&1; note "손과 귀 만들기: $?" ) &
-( [ -f desktop/hands/mac/Hands.swift ] && { swiftc -O -swift-version 5 desktop/hands/mac/Hands.swift -o build/mallo-hands >"$out/swift-mallo.log" 2>&1; note "말로의 손(0.7부터): $?"; } ) &
+( [ -f desktop/hands/mac/Hands.swift ] && { mkdir -p build/hands; swiftc -O -swift-version 5 -suppress-warnings desktop/hands/mac/Hands.swift -o build/hands/mallo-hands >"$out/swift-mallo.log" 2>&1; note "말로의 손(0.7부터): $?"; } ) & # 소스로 켤 때만 쓴다
 ( limit 150 brew install --cask blackhole-2ch >"$out/brew.log" 2>&1; note "블랙홀: $?" ) &
 ( { npm ci --ignore-scripts && npx install-electron && npm run bundle; } >"$out/npm.log" 2>&1; note "소스 준비: $?" ) &
 ( mkdir -p build/dmg; curl -sfL -o build/mallo.dmg "https://github.com/Paul-heejeoung/mallo/releases/download/$tag/mallo-${tag#v}-mac-arm64.dmg" && hdiutil attach -nobrowse -quiet -mountpoint build/dmg build/mallo.dmg && cp -R build/dmg/Mallo.app /Applications/; r=$?; hdiutil detach -quiet build/dmg; note "공개된 앱 $tag: $r" ) &

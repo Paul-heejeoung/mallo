@@ -1,45 +1,40 @@
 # 깃허브의 맥에서 진짜 보이스오버를 켜고 말로를 써 보며, 들리는 말을 적는다 (tests/voiceover/README.md)
 name: 맥판을 보이스오버로 써 보기
 on:
-  push: { branches: [vo-lab], paths: ['tests/voiceover/**', '.github/workflows/voiceover-app.yml'] }
+  push: { branches: [vo-lab], paths: ['tests/voiceover/**', '!tests/voiceover/README.md', '.github/workflows/voiceover-app.yml'] }
   workflow_dispatch:
     inputs:
       branch: { description: '써 볼 소스의 가지. 비우면 공개된 앱을 받아서 쓴다', default: '' }
       tag: { description: '공개된 판', default: 'v0.6.1' }
-      only: { description: '써 보기에서 이 갈래만 (쉼표로). 비우면 넷으로 나눠 모두, no면 써 보기를 하지 않는다', default: '' }
-      compare: { description: '들려주는 방법 견주기에 줄 말. 예: --when key --times 3 --ways front400,output. 비우면 하지 않는다', default: '' }
+      sets: { description: '돌릴 묶음 (쉼표로). 이름은 tests/voiceover/plan.mjs에', default: 'new,own1,own2' }
+      run: { description: '묶음 대신 직접 적은 한 줄. 예: app.mjs --own --only missed', default: '' }
       os: { description: '맥 (xcode-27은 macOS 27, macos-26은 macOS 26)', default: 'xcode-27' }
 permissions: { contents: read }
+env:
+  SOURCE: ${{ github.event_name == 'push' && 'desk-07' || inputs.branch }} # 올렸을 때는 이 가지의 소스로
 jobs:
-  use: # 말로를 써 보기
-    if: inputs.only != 'no'
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(github.event_name == 'push' && '["ear,first,weather,again"]' || inputs.only && format('["{0}"]', inputs.only) || '["ear,first,weather,again", "front,ask,closed", "confirm,job,things", "settings,vo"]') }}
-        os: ["${{ inputs.os || 'xcode-27' }}"]
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { list: '${{ steps.plan.outputs.list }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: node tests/voiceover/plan.mjs | tee -a "$GITHUB_OUTPUT"
+        env: { SETS: "${{ github.event_name == 'push' && 'new,own1,own2,ways,own1@macos-26' || inputs.sets }}", RUN: '${{ inputs.run }}', OS: '${{ inputs.os }}' }
+  mac:
+    needs: plan
+    strategy: { fail-fast: false, matrix: { include: '${{ fromJSON(needs.plan.outputs.list) }}' } }
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ inputs.branch || github.ref }}' }
-      - if: inputs.branch
+        with: { ref: '${{ env.SOURCE || github.ref }}' }
+      - if: env.SOURCE # 시험 도구는 언제나 vo-lab의 것을 쓴다
         run: git fetch --depth 1 origin vo-lab && git checkout FETCH_HEAD -- tests/voiceover
       - run: bash tests/voiceover/ready.sh "${{ inputs.tag || 'v0.6.1' }}"
-      - run: node tests/voiceover/app.mjs ${{ inputs.branch && '--source' || '--app /Applications/Mallo.app' }} --only '${{ matrix.part }}' --models models/listen --out vo-out
+      - run: node tests/voiceover/${{ matrix.run }} --models models/listen --out vo-out
         timeout-minutes: 10
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: 'use-${{ matrix.os }}-${{ strategy.job-index }}', path: vo-out, if-no-files-found: ignore }
-  compare: # 다른 프로그램이 앞에 있을 때 답을 들려주는 방법 견주기
-    if: github.event_name == 'push' || inputs.compare
-    runs-on: ${{ inputs.os || 'xcode-27' }}
-    timeout-minutes: 14
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash tests/voiceover/ready.sh "${{ inputs.tag || 'v0.6.1' }}"
-      - run: node tests/voiceover/compare/compare.mjs ${{ inputs.compare || '--when key --times 3 --ways front400,output,front0,front700,announceWindow,announce,assertive,notifyHigh' }} --models models/listen --out vo-out
-        timeout-minutes: 11
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: "compare-${{ inputs.os || 'xcode-27' }}", path: vo-out, if-no-files-found: ignore }
+        with: { name: '${{ matrix.name }}', path: vo-out, if-no-files-found: ignore }

@@ -6,8 +6,8 @@ if (process.env.GITHUB_ACTIONS !== 'true') { console.error('깃허브의 맥에�
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const out = path.resolve(arg('out') || 'vo-out'); fs.mkdirSync(out, { recursive: true }); const EDIT = 'com.apple.TextEdit', ME = 'com.github.Electron', until = Date.now() + (+arg('sec') || 430) * 1000;
 const WAYS = {
-  now: '0.6.1 그대로: 뒤에 있는 창 안에서 초점만 옮김', front0: '가. 창을 앞으로, 바로 초점', front150: '가. 창을 앞으로, 0.15초 뒤 초점', front400: '가. 창을 앞으로, 0.4초 뒤 초점', front700: '가. 창을 앞으로, 0.7초 뒤 초점', front1200: '가. 창을 앞으로, 1.2초 뒤 초점',
-  before: '가. 뒤에서 초점을 먼저 두고 창을 앞으로', beforeAgain: '가. 초점을 먼저 두고 앞으로, 0.7초 뒤 다시 초점', noTitle: '가. 창 이름을 비우고 앞으로, 바로 초점', titleIs: '가. 답을 창 이름으로 넣고 앞으로', small: '가. 작은 새 창을 앞으로, 바로 초점', panel: '가. 앱은 그대로 두고 글쇠만 받는 판(NSPanel), 바로 초점', panelBefore: '가. 판(NSPanel), 초점을 먼저',
+  now: '0.6.1 그대로: 뒤에 있는 창 안에서 초점만 옮김', front0: '가. 창을 앞으로, 바로 초점', front150: '가. 창을 앞으로, 0.15초 뒤 초점', front250: '가. 창을 앞으로, 0.25초 뒤 초점', front400: '가. 창을 앞으로, 0.4초 뒤 초점', front700: '가. 창을 앞으로, 0.7초 뒤 초점', front1200: '가. 창을 앞으로, 1.2초 뒤 초점',
+  before: '가. 0.7의 방법: 뒤에서 초점을 먼저 두고 창을 앞으로', beforeAgain: '가. 초점을 먼저 두고 앞으로, 0.7초 뒤 다시 초점', beforeNotify: '가+다. 초점을 먼저 두고 앞으로, 0.15초 뒤 ariaNotify(high)', beforeLive: '가+나. 초점을 먼저 두고 앞으로, 0.15초 뒤 aria-live assertive', noTitle: '가. 창 이름을 비우고 앞으로, 바로 초점', titleIs: '가. 답을 창 이름으로 넣고 앞으로', small: '가. 작은 새 창을 앞으로, 바로 초점', panel: '가. 앱은 그대로 두고 글쇠만 받는 판(NSPanel), 바로 초점', panelBefore: '가. 판(NSPanel), 초점을 먼저',
   frontLive: '가+나. 창을 앞으로, 초점 대신 aria-live assertive', frontNotify: '가+다. 창을 앞으로, 초점 대신 ariaNotify(high)',
   polite: '나. 뒤 창의 aria-live polite', assertive: '나. 뒤 창의 aria-live assertive', notify: '다. 뒤 창의 ariaNotify()', notifyHigh: '다. 뒤 창의 ariaNotify(priority high)',
   announce: '라. 창 없는 도우미의 announcementRequested(high)', announceApp: '라. 창 없는 도우미(accessory)의 announcementRequested(high)', announceWindow: '라. 떠 있는 판에서 announcementRequested(high)', output: '마. 애플스크립트 output', toast: '바. macOS 알림(일렉트론)', toastScript: '바. macOS 알림(애플스크립트 display notification)', voice: '견줄 것: 말로 목소리로',

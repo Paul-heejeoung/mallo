@@ -69,16 +69,16 @@ export function writer(dir) {
 export class Ear {
   constructor(hands, sound) { Object.assign(this, { hands, sound }); }
   since(t) { return this.hands.all.filter((e) => e.t >= t); }
-  /** 말이 끝나고 quiet 동안 조용할 때까지 */
-  async settle(from, { least = 1200, quiet = 1800, most = 60000 } = {}) {
+  /** 말이 끝나고 quiet 동안 조용할 때까지. mute: 소리를 받지 못하는 때라, 내놓은 글의 길이로 어림한다 */
+  async settle(from, { least = 1200, quiet = 1800, most = 60000, mute = !this.sound.parts.length } = {}) {
     for (;;) {
-      const now = Date.now(), p = this.hands.all.findLast((e) => e.k === '말'), last = Math.max(from, this.sound.last(), p ? p.t + (this.sound.parts.length ? 0 : p.text.length * 110) : 0);
+      const now = Date.now(), p = this.hands.all.findLast((e) => e.k === '말'), last = Math.max(from, this.sound.last(), p ? p.t + (mute ? p.text.length * 110 : 0) : 0);
       if (now - from > most) return false; if (now - from >= least && now - last >= quiet) return true; await wait(60);
     }
   }
   heard(from, to = Infinity) {
     const typing = (e) => e.text.length <= 8 && this.hands.typed.some(([a, b]) => e.t >= a && e.t <= b); // 글자를 치는 동안 한 글자씩 읽는 말은 뺀다
-    return { out: this.since(from).filter((e) => e.t < to && e.k === '말' && flat(e.text) && !typing(e)).map((e) => ({ at: e.t - from, text: flat(e.text) })), apps: this.since(from).filter((e) => e.t < to && e.k === '앞').map((e) => ({ at: e.t - from, app: e.app })) };
+    return { out: this.since(from).filter((e) => e.t < to && e.k === '말' && flat(e.text) && !typing(e)).map((e) => ({ at: e.t - from, text: flat(e.text) })), apps: this.since(from).filter((e) => e.t < to && e.k === '앞').map((e) => ({ at: e.t - from, app: e.app, bundle: e.bundle })) };
   }
 }
 
