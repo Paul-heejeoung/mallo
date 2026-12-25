@@ -1,7 +1,7 @@
 # 컴퓨터 손(mallo-hands.exe)을 진짜 윈도우에서 만들고 시험한다
 name: 윈도우 손
 on:
-  push: { branches: [win-hands], paths-ignore: ['tests/probe.*', tools/probe.ps1, .github/workflows/probe.yml] }
+  push: { branches: [win-hands] }
   workflow_dispatch:
 permissions: { contents: read }
 concurrency: { group: win-hands, cancel-in-progress: true }

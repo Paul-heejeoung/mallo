@@ -229,20 +229,21 @@ static class Hands {
     static View Keep(View v) { v.Number(); lock (gate) if (job == turn) { view = v; shown = v.h; } else Log("late"); return v; }
     static View About(IntPtr h) { var v = new View { h = h }; if (h != IntPtr.Zero) { v.window = Title(h); v.box = Box(h); App(h, out v.app, out v.title); if (Back(h)) v.title = v.window = "바탕 화면"; } return v; }
 
-    static readonly HashSet<IntPtr> dull = new HashSet<IntPtr>(); // 기다려 봤지만 아무것도 내놓지 않던 창
+    static readonly HashSet<string> dull = new HashSet<string>(); // 기다려 봤지만 아무것도 내놓지 않던 창
+    static string Dull(IntPtr h) => h + Regex.Replace(Title(h), @"\d", ""); // 같은 인터넷 창이라도 제목이 달라지면 딴 화면이니 다시 기다린다. 제목 속의 시계나 새 소식 개수는 치지 않는다
     static View Read() => Keep(Scan());
     static View Scan() {
         var t = Stopwatch.StartNew(); View v; bool again = false;
         for (;;) {
             // 막 뜨는 창은 앞자리부터 차지하고 조금 있다가 보인다. 그사이에 뒤의 창이나 바탕 화면을 읽지 않는다
-            v = About(Target()); var f = GetForegroundWindow(); if (f != v.h && f != IntPtr.Zero && !Shown(f) && !IsIconic(f) && !Mine(f) && !SHELL.Contains(Class(f))) { bool wait; lock (dull) wait = !dull.Contains(f) && (t.ElapsedMilliseconds < 2500 && job.clock.ElapsedMilliseconds < 5000 || !dull.Add(f)); if (wait) { Thread.Sleep(100); continue; } }
+            v = About(Target()); var f = GetForegroundWindow(); if (f != v.h && f != IntPtr.Zero && !Shown(f) && !IsIconic(f) && !Mine(f) && !SHELL.Contains(Class(f))) { bool wait; string k = Dull(f); lock (dull) wait = !dull.Contains(k) && (t.ElapsedMilliseconds < 2500 && job.clock.ElapsedMilliseconds < 5000 || !dull.Add(k)); if (wait) { Thread.Sleep(100); continue; } }
             if (v.h == IntPtr.Zero) return v;
             if (Above(v.h)) { v.locked = true; return v; }
             if (!Alive(v.h)) throw new Say(MUTE);
             var r = new Reader(v); try { r.Go(); } catch (COMException e) when (e.HResult == SLOW && !again) { again = true; Log("again"); continue; } // 막 켜진 프로그램은 처음 묻는 말에 2초를 넘겨 답하기도 한다. 창이 살아 있으면 한 번 더 묻는다
             // 막 뜨는 창과, 처음 물어볼 때에야 속을 내놓는 인터넷 창은 조금 기다린다. 끝내 안 나오면 도구만 읽어 놓고 그것이 전부인 척하지 않고 아직 바쁘다고 한다. 정말 빈 화면일 수도 있어 다음부터는 기다리지 않는다
             bool late = r.Web ? r.docs == 0 : v.items.Count(o => !o.ContainsKey("bar")) == 0, soon = late && r.Web && r.webs == 0 && (r.page != IntPtr.Zero ? !Any(r.page) : Class(v.h) == "MozillaWindowClass"); // soon: 문서가 아직 나오지도 않았다
-            lock (dull) { if (!late) { dull.Remove(v.h); break; } if (dull.Contains(v.h)) break; if (soon ? job.clock.ElapsedMilliseconds > 6000 : t.ElapsedMilliseconds > (r.Web ? 2500 : 1200)) { dull.Add(v.h); if (soon) { v.busy = true; v.items.Clear(); v.nodes.Clear(); } break; } }
+            string key = Dull(v.h); lock (dull) { if (!late) { dull.Remove(key); break; } if (dull.Contains(key)) break; if (soon ? job.clock.ElapsedMilliseconds > 6000 : t.ElapsedMilliseconds > (r.Web ? 2500 : 1200)) { dull.Add(key); if (soon) { v.busy = true; v.items.Clear(); v.nodes.Clear(); } break; } }
             do Thread.Sleep(100); while (soon && r.page != IntPtr.Zero && job.clock.ElapsedMilliseconds <= 6000 && !Any(Page(v.h))); // 문서를 기다리는 동안은 거기에만 묻는다. 도구까지 되풀이해 읽으면 그만큼 늦는다
         }
         return v;
@@ -298,8 +299,8 @@ static class Hands {
     /** 창 하나를 차례대로 읽는다 */
     sealed class Reader {
         struct Way { public bool bar, only, head, web, pick, pop; public int deep; public IntPtr own; } // only: 이미 이름으로 합쳐 읽은 묶음 안이라 따로 누를 수 있는 것만 더한다
-        readonly View v; readonly Stopwatch clock = Stopwatch.StartNew(); readonly float k; readonly HashSet<string> once = new HashSet<string>(); int bars; bool top; public int docs, webs; public IntPtr page; public readonly bool Web;
-        public Reader(View v) { this.v = v; k = Scale(v.h); string c = Class(v.h); Web = c.StartsWith("Chrome_WidgetWin") || c == "MozillaWindowClass"; }
+        readonly View v; readonly Stopwatch clock = Stopwatch.StartNew(); readonly float k; readonly HashSet<string> once = new HashSet<string>(); int bars; bool top; public int docs, webs; public IntPtr page; public readonly bool Web; readonly bool ahead;
+        public Reader(View v) { this.v = v; ahead = Ahead(v.h); k = Scale(v.h); string c = Class(v.h); Web = c.StartsWith("Chrome_WidgetWin") || c == "MozillaWindowClass"; }
         bool Full => v.items.Count >= 260 || v.chars >= 9000 || clock.ElapsedMilliseconds > 3500;
 
         public void Go() {
@@ -320,8 +321,10 @@ static class Hands {
         }
         /** 칸이나 버튼 바로 앞의 글이 그 이름이면 두 번 읽지 않는다 */
         void Once(string label) { int i = v.items.Count - 1; if (i >= 0 && v.nodes[i].role == "글" && !v.nodes[i].multi && label != "" && ((string)v.items[i]["label"]).TrimEnd(':', '*', ' ') == label.TrimEnd(':', '*', ' ')) { v.items.RemoveAt(i); v.nodes.RemoveAt(i); } }
+        /** 초점이 정말 여기 있는지 */
+        bool Here(El n, Way c) { try { return n.focus && (c.pop || (Old(n.fw) ? Keyed(n.hwnd != IntPtr.Zero ? n.hwnd : c.own) : !ahead || Sure(n.e))); } catch (COMException) { return true; } }
         D Add(El n, string role, string label, Way c) {
-            var o = new D { ["id"] = 0, ["role"] = role, ["label"] = label }; if (n.focus && role != "글" && (c.pop || n.fw != "Win32" && n.fw != "WinForm" || Keyed(c.own))) o["focus"] = true; if (c.bar) { o["bar"] = true; bars++; }
+            var o = new D { ["id"] = 0, ["role"] = role, ["label"] = label }; if (role != "글" && Here(n, c)) o["focus"] = true; if (c.bar) { o["bar"] = true; bars++; }
             v.items.Add(o); v.nodes.Add(new Node { e = n.e, type = n.type, role = role, name = n.name, fw = n.fw, r = n.r, hwnd = n.hwnd, web = c.web, pop = c.pop }); v.chars += label.Length; return o;
         }
 
@@ -381,7 +384,7 @@ static class Hands {
             if (role == "선택 상자") { string s = Clean(n.value); if (s == "") s = Chosen(n); if (s == "") s = Inner(kids.Where(x => x.type == TEXT).ToList(), 0); if (s != "" && s != label) o["value"] = Cut(s, 200); }
             if (n.toggle >= 0) { if (n.toggle < 2) o["checked"] = n.toggle == 1; } else if (role == "라디오") o["checked"] = n.picked == true; else if (n.picked == true) o["checked"] = true;
             if (n.type == MENUITEM && n.toggle < 0 && !c.bar && Ticked(n.e)) o["checked"] = true;
-            if (n.open >= 0 && n.open < 3) o["open"] = n.open > 0; if (!n.on) o["disabled"] = true; if (kids.Any(x => x.type == EDIT && x.focus)) o["focus"] = true; // 숫자 칸과 고치는 상자는 속의 칸이 커서를 받는다
+            if (n.open >= 0 && n.open < 3) o["open"] = n.open > 0; if (!n.on) o["disabled"] = true; if (kids.Any(x => x.type == EDIT && Here(x, c))) o["focus"] = true; // 숫자 칸과 고치는 상자는 속의 칸이 커서를 받는다
             foreach (var x in kids) {
                 var w = c; w.only = true;
                 if (n.type == TREEITEM && x.type == TREEITEM) w.only = false; // 나무는 가지째 이어 읽는다
@@ -588,11 +591,14 @@ static class Hands {
     }
     static bool Held(IUIAutomationElement e) {
         if (e.CurrentHasKeyboardFocus == 0 && e.FindFirst(TreeScope.TreeScope_Descendants, uia.CreatePropertyCondition(FOCUS, true)) == null) return false; // 속의 칸이 받아도 된다
-        string fw = e.CurrentFrameworkId; if (fw != "Win32" && fw != "WinForm") return true;
-        var own = IntPtr.Zero; for (var x = e; x != null && own == IntPtr.Zero; x = uia.RawViewWalker.GetParentElement(x)) own = x.CurrentNativeWindowHandle; return Keyed(own);
+        if (!Old(e.CurrentFrameworkId)) return Sure(e); var own = IntPtr.Zero; for (var x = e; x != null && own == IntPtr.Zero; x = uia.RawViewWalker.GetParentElement(x)) own = x.CurrentNativeWindowHandle; return Keyed(own);
     }
-    /** 그 조각의 창이 정말 글쇠를 받고 있는지. 윈폼의 링크는 초점을 잃고도, 도구 버튼은 골라지기만 해도 초점이 제게 있다고 한다. 그 말을 믿고 됐다고 하면 쓰는 분이 누르신 스페이스가 다른 버튼으로 간다 */
+    /** 초점이 제게 있다는 말을 그대로 믿으면 안 된다. 믿고 됐다고 하면 쓰는 분이 누르신 스페이스가 다른 버튼으로 간다. 윈폼의 링크는 초점을 잃고도, 도구 버튼은 골라지기만 해도 제게 있다고 한다. 이런 옛 틀은 그 조각의 창이 정말 글쇠를 받고 있는지 본다 */
+    static bool Old(string fw) => fw == "" || fw == "Win32" || fw == "WinForm";
     static bool Keyed(IntPtr own) { var g = new GUI { size = Marshal.SizeOf(typeof(GUI)) }; return GetGUIThreadInfo(Tid(own), ref g) && g.focus != IntPtr.Zero && (g.focus == own || IsChild(own, g.focus)); }
+    /** 새 틀은 윈도우가 아는 초점과 맞대 본다. 엣지의 화면 속 칸은 도구 버튼으로 초점이 떠난 뒤에도 제게 있다고 한다 */
+    static bool Sure(IUIAutomationElement e) { try { var f = uia.GetFocusedElement(); return f != null && (Within(f, e) || Within(e, f)); } catch (COMException x) when (x.HResult != SLOW) { return false; } }
+    static bool Within(IUIAutomationElement e, IUIAutomationElement up) { for (int i = 0; e != null && i < 64; i++) { if (uia.CompareElements(e, up) != 0) return true; e = uia.RawViewWalker.GetParentElement(e); } return false; }
     /** 한 줄 칸은 통째로 바꾼다 */
     static void Replace(IUIAutomationElement e, Node n, View v, string text) {
         try {
