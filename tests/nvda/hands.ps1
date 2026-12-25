@@ -1,8 +1,9 @@
 # 시험용 손. 한 줄에 하나씩 받은 일(JSON)을 윈도우에 진짜 키 입력으로 넣고, 결과를 한 줄(JSON)로 돌려준다.
 # {"do":"key","key":"ctrl+shift+space"} {"do":"text","text":"안녕"} {"do":"front"} {"do":"windows"} {"do":"shot","file":"a.png"} {"do":"env"} {"do":"lock","ms":200000} {"do":"raise","app":"notepad"}
+# {"do":"written","app":"notepad"} 그 창의 입력란에 지금 적혀 있는 글  {"do":"nvda","dll":"...","text":"..."} NVDA에게 대신 말해 달라고 한다(공식 통로)
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false); [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Hands {
@@ -66,6 +67,19 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       'front' { about ([Hands]::Info([Hands]::GetForegroundWindow())) }
       'windows' { , @([Hands]::All() | ForEach-Object { about $_ } | Where-Object { $_.title }) }
       'raise' { $w = [Hands]::All() | Where-Object { $_[1] -and (about $_).app -match $c.app -and $_[1] -match $(if ($c.title) { $c.title } else { '.' }) } | Select-Object -First 1; if (-not $w) { throw "창이 없음: $($c.app)" }; [Hands]::Raise([IntPtr]$w[0]) }
+      'written' {
+        $w = [Hands]::All() | Where-Object { $_[1] -and (about $_).app -match $c.app } | Select-Object -First 1; if (-not $w) { throw "창이 없음: $($c.app)" }
+        $e = [Windows.Automation.AutomationElement]::FromHandle([IntPtr]$w[0]); $kind = [Windows.Automation.AutomationElement]::ControlTypeProperty; $all = [Windows.Automation.TreeScope]::Descendants
+        $t = $e.FindFirst($all, [Windows.Automation.PropertyCondition]::new($kind, [Windows.Automation.ControlType]::Document)); if (-not $t) { $t = $e.FindFirst($all, [Windows.Automation.PropertyCondition]::new($kind, [Windows.Automation.ControlType]::Edit)) }
+        $t.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange.GetText(2000)
+      }
+      'nvda' {
+        if (-not ('Nvda' -as [type])) {
+          [void][Runtime.InteropServices.NativeLibrary]::Load($c.dll)
+          Add-Type 'using System.Runtime.InteropServices; public static class Nvda { [DllImport("nvdaControllerClient")] public static extern int nvdaController_testIfRunning(); [DllImport("nvdaControllerClient", CharSet = CharSet.Unicode)] public static extern int nvdaController_speakText(string t); }'
+        }
+        @([Nvda]::nvdaController_testIfRunning(), [Nvda]::nvdaController_speakText($c.text))
+      }
       'shot' { $b = [System.Windows.Forms.SystemInformation]::VirtualScreen; $m = [System.Drawing.Bitmap]::new($b.Width, $b.Height); $g = [System.Drawing.Graphics]::FromImage($m); $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $m.Size); $m.Save($c.file); $g.Dispose(); $m.Dispose(); $true }
       'lock' { [Hands]::Lock([uint32]$c.ms) }
       'env' {

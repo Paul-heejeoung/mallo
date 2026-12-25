@@ -11,13 +11,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const answer = (w, t) => js(w, `new Promise((r)=>{const p=document.createElement('p');p.tabIndex=-1;p.textContent=${JSON.stringify(t)};document.getElementById('log').append(p);setTimeout(()=>{p.focus({preventScroll:true});r(document.hasFocus())},150)})`);
 const set = (id, t) => js(main, `{const e=document.getElementById('${id}');e.textContent='';setTimeout(()=>{e.textContent=${JSON.stringify(t)}},60)}`);
 /** 돌아가는 키(Esc). back: 창을 어떻게 비킬지 */
-function esc(w, back) { w.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'Escape') { e.preventDefault(); note('esc', back()); } }); }
+function esc(w, back) { w.webContents.on('before-input-event', (e, i) => { note('key', `${i.type} ${i.key}`); if (i.type === 'keyDown' && i.key === 'Escape') { e.preventDefault(); note('esc', back()); } }); }
 let leave = 'blur';
 const back = () => { if (leave === 'blur') main.blur(); if (leave === 'minimize') main.minimize(); if (leave === 'hide') main.hide(); return leave; };
 
 function little(o = {}, body = '<main id="log"></main>', title = '말로') {
   small?.destroy(); small = new BrowserWindow({ width: 520, height: 260, show: false, title, alwaysOnTop: true, skipTaskbar: false, minimizable: false, maximizable: false, autoHideMenuBar: true, ...o, webPreferences: { backgroundThrottling: false } });
-  esc(small, () => { small.hide(); return 'small.hide'; }); return small.loadURL(page(title, body)).then(() => small);
+  esc(small, () => { small.destroy(); return 'small.destroy'; }); return small.loadURL(page(title, body)).then(() => small);
 }
 
 const ways = {
@@ -30,8 +30,13 @@ const ways = {
   top: async (t) => { main.setAlwaysOnTop(true); main.show(); main.focus(); main.setAlwaysOnTop(false); return answer(main, t); },
   topTop: async (t) => { main.setAlwaysOnTop(true); main.moveTop(); main.show(); main.focus(); return answer(main, t); },
   restore: async (t) => { main.minimize(); await wait(50); main.restore(); main.focus(); return answer(main, t); },
+  answerThenShow: async (t) => { const r = await answer(main, t); main.show(); main.focus(); return r; },
+  showThenWait: async (t) => { main.show(); main.focus(); await wait(1500); return answer(main, t); },
+  answerThenRestore: async (t) => { const r = await answer(main, t); main.minimize(); await wait(50); main.restore(); main.focus(); return r; },
   // (나) 작은 새 창
   small: async (t) => { await little(); small.show(); small.focus(); return answer(small, t); },
+  smallPlain: async (t) => { await little({ alwaysOnTop: false }, '<div id="log"></div>', '말로'); small.show(); small.focus(); return answer(small, t); },
+  smallReady: async (t) => { await little({ alwaysOnTop: false }, `<div id="log"><p id="a" tabindex="-1">${t}</p></div><script>document.getElementById("a").focus()</script>`, '말로'); small.show(); small.focus(); return true; },
   smallDialog: async (t) => { await little({}, `<div id="log" role="alertdialog" aria-label="말로의 답" aria-describedby="d" tabindex="-1"><p id="d">${t}</p><button>닫기</button></div>`); small.show(); small.focus(); await js(small, 'document.getElementById("log").focus()'); return true; },
   // (다) 앞으로 나오지 않고 말하기
   live: (t) => set('polite', t),
@@ -46,6 +51,7 @@ const ways = {
 // 단축키를 누른 바로 그때 할 일
 const keys = {
   none: () => {}, show: () => { main.show(); main.focus(); },
+  showShort: () => { js(main, `{const b=document.querySelector('button');b.textContent='듣고 있어요';b.focus()}`); main.show(); main.focus(); },
   small: async () => { await little({}, '<main id="log"><p tabindex="-1" id="a">듣고 있어요.</p></main>'); small.show(); small.focus(); js(small, 'document.getElementById("a").focus()'); },
   smallQuiet: async () => { await little({}, '<main id="log" tabindex="-1"></main>', '말로'); small.show(); small.focus(); },
 };
@@ -61,7 +67,8 @@ app.whenReady().then(async () => {
       if (o.way) r = await ways[o.way](o.text);
       if (o.key) onKey = o.key; if (o.leave) leave = o.leave;
       if (o.small) r = await answer(small, o.small);
-      if (o.reset) { small?.destroy(); small = null; main.setAlwaysOnTop(false); onKey = null; leave = 'blur'; if (!main.isVisible()) main.showInactive(); await js(main, 'document.getElementById("polite").textContent=document.getElementById("alert").textContent=""'); }
+      if (o.min) main.minimize();
+      if (o.reset) { small?.destroy(); small = null; main.setAlwaysOnTop(false); onKey = null; leave = 'blur'; if (!main.isVisible() || main.isMinimized()) main.showInactive(); await js(main, 'document.querySelector("button").textContent="말하기";document.getElementById("polite").textContent=document.getElementById("alert").textContent=""'); }
     } catch (e) { error = String(e); }
     s.end(JSON.stringify({ r, error, ...state() }));
   }).listen(9444, '127.0.0.1');
