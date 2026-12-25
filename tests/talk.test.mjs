@@ -110,3 +110,18 @@ test('말이 너무 빠르다, 길다, 돈이 드냐는 말과 라면 3분', asy
   for (const t of ['무료야?', '이거 돈 나가?', '공짜예요?']) { const { m, p } = await mk(); await say(m, t); assert.match(p.all(), /기본 기능은 무료예요/, t); assert.doesNotMatch(p.all(), /연결할까요/, t); }
   { const { m } = await mk(); await say(m, '라면 3분 재 줘'); assert.match(asks(m), /오전 9시 15분에 알려 드릴까요/); await m.stop(); }
 });
+test('문을 여는지 묻는 말은 앱 열기로 듣지 않는다', async () => {
+  const { fits } = await import('../core/fits.js'), { appIn } = await import('../core/skills.js');
+  for (const t of ['국립중앙도서관 내일 열어?', '국립중앙도서관 내일 열어', '우체국 토요일에 열어?', '이마트 지금 열어?', '이마트 몇 시까지 열어', '은행 내일 열어요?', '은행 언제 열어', '수원역 약국 지금 열어', '이마트 아홉 시에 열어']) assert.equal(fits('open_app', t), false, t);
+  for (const t of ['유튜브 열어', '지금 유튜브 열어', '카카오톡 열어 줘', '유튜브 지금 열어 줘', '오늘의집 열어', '내일 배움 카드 열어 줘']) assert.equal(fits('open_app', t), true, t);
+  assert.equal(appIn('지금 유튜브 열어'), '유튜브'); assert.equal(appIn('유튜브 지금 열어 줘'), '유튜브'); assert.equal(appIn('유튜브 앱 좀 열어 줘'), '유튜브');
+  for (const t of ['국립중앙도서관 내일 열어?', '약국 열어?']) { const { m, sent, opened } = await mk({ ai: () => done('내일은 쉬어요.'), has: (n) => n === '유튜브' }); await say(m, t); assert.equal(sent.length, 1, t); assert.deepEqual(opened, []); }
+  { const { m, sent, opened } = await mk({ ai: () => done(), has: (n) => n === '유튜브' }); await say(m, '유튜브 열어'); assert.deepEqual(opened, ['유튜브']); assert.equal(sent.length, 0); }
+});
+test('받는 분 앞에 다른 부탁이 붙은 말, 때맞춰 보내 달라는 말', async () => {
+  const { parse } = await import('../core/messages.js');
+  for (const t of ['내일 부산 가는 기차 시간 찾아서 딸한테 카톡 보내 줘', '저녁 6시에 딸한테 카톡 보내 줘', '저녁 먹고 딸한테 카톡 보내 줘']) assert.equal(parse(t), null, t);
+  for (const [t, who, text] of [['민서 엄마한테 카톡 보내 줘', '민서 엄마', null], ['은서 아빠한테 늦는다고 카톡 보내 줘', '은서 아빠', '늦는다'], ['도착했다고 딸한테 카톡 보내 줘', '딸', '도착했다']]) { const r = parse(t); assert.equal(r.who, who, t); assert.equal(r.text, text, t); }
+  const { m, set } = await mk(); await say(m, '저녁 6시에 딸한테 밥 먹자고 카톡 보내 줘'); assert.match(asks(m), /^시간에 맞춰 보내는 것은 제가 하지 못해요\. 대신 오늘 오후 6시에 딸한테 밥 먹자고 카톡 보내라고 알려 드릴까요/); await say(m, '네'); assert.match(set[0].say, /딸한테 밥 먹자고 카톡 보내라고/);
+  { const { m: n, p } = await mk({ ai: () => done('했어요.') }); await say(n, '딸한테 여섯 시에 간다고 카톡 보내 줘'); assert.match(asks(n), /^여섯 시에 간다, 이 글을/, '글 속의 시각은 보낼 때가 아니다'); void p; await n.stop(); }
+});

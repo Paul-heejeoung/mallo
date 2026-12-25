@@ -109,4 +109,4 @@ export async function press(platform, text, ui) {
   // 눌러서 무엇이 바뀌었는지 말한다. 켜짐, 꺼짐처럼 눈으로만 알 수 있던 것이다
   return told(`${josa(e.label || '버튼', '을/를')} 눌렀어요.`, s, await dev.tap(e.id), { pc });
 }
-export const appIn = (t) => t.replace(/^(음|저기|말로야|그|어)\s/, '').replace(/\s찾아서?\s(?=\S+$|\S+\s\S+$)/, ' ').replace(/\s*(앱|어플)?\s*(을|를|으로|로)?\s*(좀\s*)?(열어|켜|실행|틀어|들어가|가)\s*.*$/, '').trim();
+export const appIn = (t) => t.replace(/^(음|저기|말로야|그|어)\s/, '').replace(/\s찾아서?\s(?=\S+$|\S+\s\S+$)/, ' ').replace(/\s*(앱|어플)?\s*(을|를|으로|로)?\s*(좀\s*)?(열어|켜|실행|틀어|들어가|가)\s*.*$/, '').trim().replace(/^((지금|빨리|얼른|바로|좀|다시|이제)\s)+(?=\S)|(\s(지금|빨리|얼른|바로|좀|다시|한번))+$/g, '');
