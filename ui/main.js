@@ -214,5 +214,5 @@ function oops() {
 }
 addEventListener('mallo-mute', () => { const p = el('p', '이 인터넷 앱에서는 말로 목소리가 나오지 않아요. 크롬이나 사파리에서 열거나, 설정에서 “화면 낭독기로 읽기”를 고르세요.', 'mute'); p.setAttribute('role', 'alert'); $('log').before(p); });
 if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); if (speaker.reader) oops(); } }); });
-await Promise.race([app.start({ quiet: !!(platform.lite && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
+await Promise.race([app.start({ quiet: !!((platform.lite || platform.kind === 'android') && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite || a.shared ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();

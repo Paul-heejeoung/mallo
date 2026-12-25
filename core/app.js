@@ -14,6 +14,7 @@ import * as eyes from './eyes.js';
 import * as update from './update.js';
 import * as photo from './photo.js';
 import * as outside from './outside.js';
+import * as share from './shared.js';
 import { denies, fits, more } from './fits.js';
 import { parse, told, trap, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
@@ -410,7 +411,7 @@ export class Mallo {
   /** 무엇을 하고 있든 멈춘다. quiet: 119처럼 바로 이어 할 일이 있어 멈췄다는 말을 하지 않는다 */
   async stop(quiet = false) {
     if (this.askedRing) { this.queue.push(this.askedRing); this.askedRing = null; }
-    this.stops = (this.stops ?? 0) + 1; const rung = this.queue.filter((q) => q.say), left = this.queue.filter((q) => q.text).length; this.queue = rung; // 이미 울린 알림은 버리지 않고, 멈춘 뒤에 말씀드린다
+    this.stops = (this.stops ?? 0) + 1; const rung = this.queue.filter((q) => q.say || q.do), left = this.queue.filter((q) => q.text).length; this.queue = rung; // 이미 울린 알림은 버리지 않고, 멈춘 뒤에 말씀드린다
     this.listenSeq = (this.listenSeq ?? 0) + 1; this.hearing = false;
     this.platform.stt.stop?.();
     this.platform.oauthCancel?.();
@@ -666,6 +667,7 @@ export class Mallo {
   }
   /** 전화, 문자, 택시, 버스와 길, 방의 밝기. 말과 차례는 outside.js에 있고, 여기서는 말하기와 여쭙기를 빌려준다 */
   #outside(w, text) { return outside.go(this.#lend(), w, text); }
+  #lendShared() { return { ...this.#lend(), confirm: async (q, aside) => (await this.#sure(q, aside)) === true, ai: () => this.ai, connect: async () => { await this.#connect(); return !!this.ai; }, tell: (t, o) => this.speaker.say(t, o), describe: (i, ask) => this.#describe(i, ask), paper: (r) => this.#paper(r, true), keep: (image) => { this.given = { at: this.now(), image }; }, drop: (i) => { if (this.given?.image === i) this.given = null; } }; }
   #lend() {
     return { pf: this.platform, now: this.now, ai: !!this.ai && !this.agent, snapMs: this.snapMs, say: (t) => this.#sayOrStop(t), tell: (t) => this.speaker.say(t), ask: (q, o) => this.ask(q, o), confirm: (q) => this.confirm(q),
       task: (t) => this.#task(t), alarms: (r) => this.#alarms(r), later: (t) => { this.queue.push({ text: t, at: this.now() }); }, link: (label, url) => this.emit({ type: 'link', label, url }), state: (t) => this.#state('working', t) };
@@ -686,12 +688,16 @@ export class Mallo {
 
   // ── 카메라로 종이 읽기 ─────────────────────
   async #see() {
-    const r = await this.#look(); if (!r) return;
+    const r = await this.#look(); if (r) return this.#paper(r);
+  }
+  /** 읽은 글을 들려드린다. given: 카메라가 아니라 공유하신 사진에서 읽었다 */
+  async #paper(r, given = false) {
     const all = r.lines.join(' '), p = eyes.pieces(r.lines), pay = eyes.bill(r.lines);
     if (pay) p.unshift(eyes.billSay(pay, r.doubt));
     const care = /(1일|하루)\s?\d\s?(회|번)|식후|식전|복용|투약|mg|밀리그램/i.test(all) && !this.toldPill;
-    const how = await this.speaker.present({ summary: `${r.cut ? '끝이 조금 잘렸을 수 있어요. ' : ''}${p[0]}`, details: p.slice(1), private: true });
+    const how = await this.speaker.present({ summary: `${given ? '공유하신 사진에 적힌 글이에요. ' : ''}${r.cut ? '끝이 조금 잘렸을 수 있어요. ' : ''}${p[0]}`, details: p.slice(1), private: true });
     if (care) { this.toldPill = true; await this.speaker.say((r.doubt?.length ? '숫자가 읽을 때마다 조금 달라요. ' : '') + '약 이름이나 먹는 양은 제가 잘못 읽을 수 있어요. 중요한 것은 약국에 한 번 더 확인해 주세요.', { remember: false }); }
+    if (given && !pay) return how;
     if (!pay?.due || !this.platform.calendar || pay.due <= this.now()) return;
     if (how === 'masked' || how === 'stopped') { this.bill = pay; return; } // 가리고 전했으면 내는 날도 소리 내지 않는다. 다 들으신 뒤에 여쭌다
     if (this.speaker.length !== 'short') await this.#billDay(pay);
@@ -735,11 +741,13 @@ export class Mallo {
   async #photo(kind, text) {
     const pf = this.platform, say = (t) => this.speaker.say(t);
     let ask = '이 사진을 설명해 줘.';
+    if (this.given && this.now() - this.given.at >= 600000) this.given = null; const g = this.given;
+    if (g && (kind === 'photo' || kind === 'more' && !(this.shot?.at >= g.at)) && await pf.front?.()) return share.show(this.#lendShared(), g.image, kind === 'more' ? { ask: text } : {}); // 방금 공유하신 사진
     if (kind === 'more') {
       if (!this.shot || this.now() - this.shot.at > 600000) return say('방금 본 사진이 없어요. 사진이 있는 화면에서 사진 설명해 줘라고 말씀해 주세요.');
       return this.#describe(this.shot.image, text);
     }
-    if (!pf.camera && (kind === 'scene' ? !pf.eyes?.snap : !pf.phone?.photo)) return say(pf.full === false && kind !== 'scene' ? '지금 쓰시는 것은 말로 기본판이라, 다른 앱의 사진은 보지 못해요. 앞에 뭐가 있어라고 하시면 카메라로 보고 설명해 드려요.' : kind === 'scene' ? '카메라로 보는 일은 휴대폰 말로에서 할 수 있어요.' : '이 컴퓨터에서는 화면의 사진을 볼 수 없어요. 휴대폰 말로에서는 할 수 있어요.');
+    if (!pf.camera && (kind === 'scene' ? !pf.eyes?.snap : !pf.phone?.photo)) return say(pf.full === false && kind !== 'scene' ? `말로 기본판은 다른 앱의 ${kind === 'screen' ? '화면을' : '사진을'} 바로 보지 못해요. ${kind === 'screen' ? '화면을 캡처한 뒤' : '그 사진을 크게 연 뒤'} 공유 버튼을 누르고, 목록에서 말로를 고르세요. 그러면 글자를 읽고 설명해 드려요.` : kind === 'scene' ? '카메라로 보는 일은 휴대폰 말로에서 할 수 있어요.' : '이 컴퓨터에서는 화면의 사진을 볼 수 없어요. 휴대폰 말로에서는 할 수 있어요.');
     if (!this.ai && pf.camera) { if (!(await this.confirm('사진 설명과 종이 읽기는 AI를 연결해야 쓰실 수 있어요. 지금 연결할까요?'))) return say('네, 하지 않을게요. 필요하실 때 AI 연결해 줘라고 말씀하세요.'); return this.#connect(); }
     if (!this.ai) {
       if (!(await this.confirm('사진 설명은 AI를 연결해야 쓰실 수 있어요. 지금 연결할까요?'))) return say(pf.pc ? '네. 그림에 적힌 글자는 AI 없이도 읽어 드려요. 그림에 있는 글자 읽어 줘라고 말씀해 보세요.' : '네. 종이에 적힌 글은 AI 없이도 읽어 드려요. 종이 읽어 줘라고 말씀해 보세요.');
@@ -760,8 +768,8 @@ export class Mallo {
       image = r.image; what = r.whole ? (pf.pc ? `${r.title} 창을 찍은 그림` : '지금 화면 전체') : '화면에 있는 사진';
       ask = r.whole ? `${pf.pc ? '컴퓨터 창' : '휴대폰 화면'}을 찍은 그림이다. 메뉴나 버튼, 시계 같은 것은 빼고, 사진이나 그림이 있으면 그것을 설명해 줘. 부탁: ${text}` : `부탁: ${text}`;
     }
-    const by = { openrouter: '오픈라우터를 거쳐 AI 회사', custom: '직접 연결하신 AI' }[this.ai.provider] ?? `${this.ai.p.name} 회사`;
-    if (!(await this.confirm(`${josa(what, '을/를')} ${by}로 보낼까요? 얼굴과 글자도 함께 가요.${this.ai.provider === 'openrouter' ? '' : ' 그 회사의 규칙에 따라 AI 학습에 쓰일 수도 있어요.'}`))) return say('네, 보내지 않고 지웠어요.');
+    const { by, learn } = photo.to(this.ai);
+    if (!(await this.confirm(`${josa(what, '을/를')} ${by}로 보낼까요? 얼굴과 글자도 함께 가요.${learn}`))) return say('네, 보내지 않고 지웠어요.');
     return this.#describe(image, ask);
   }
   async #describe(image, ask) {
@@ -795,6 +803,8 @@ export class Mallo {
   }
   /** 브라우저를 열었을 때: 로그인하고 돌아오셨거나, 다른 앱에서 공유하셨으면 이어서 한다 */
   async arrive({ back, shared } = {}) {
+    if (shared && this.agent) { this.queue.push({ do: () => this.arrive({ shared }) }); return this.speaker.say(`공유하신 것은 하던 일이 끝나면 볼게요.${this.pending ? ` ${this.pending.question}` : ''}`, { remember: false }); }
+    if (shared && !back && (this.pending || this.busy || this.hearing)) await this.stop(true); // 다른 앱에서 막 공유하셨다. 앞에 여쭙던 것보다 이것이 먼저다
     if (back) await this.#guard(async () => {
       const c = { platform: this.platform, say: (t, last) => this.#sayOrStop(t, last), ask: (q, o) => this.ask(q, o), confirm: (q) => this.confirm(q) };
       if (!back.code || back.got !== back.state) return this.speaker.say('로그인이 끝나지 않았어요. 괜찮아요, 언제든 AI 연결해 줘라고 말씀하시면 다시 해 드릴게요.');
@@ -803,6 +813,7 @@ export class Mallo {
     if (!shared) return undefined;
     const kept = this.platform.shared;
     if (shared.image === 'bad') return this.#guard(() => this.speaker.say('공유하신 사진을 열 수 없었어요. 화면을 캡처한 사진이나 다른 사진으로 다시 공유해 주세요.'));
+    if (shared.image && !this.platform.lite) return this.#guard(() => share.go(this.#lendShared(), shared)); // 휴대폰: 적힌 글자는 이미 읽어 왔다
     if (shared.image) return this.#guard(async () => {
       if (!this.ai) { // 로그인하러 다녀오시는 동안 사진을 맡아 둔다. 다시 공유하시게 하지 않는다
         if (back) { await kept?.drop(); return this.speaker.say('AI가 연결되지 않아서, 공유하신 사진은 보지 않고 지웠어요.'); }
@@ -817,7 +828,7 @@ export class Mallo {
     });
     if (shared.text) return this.#guard(async () => {
       if (!(await this.confirm('밖에서 온 글이 있어요. 직접 공유하신 것이 아니면 믿지 마세요. 읽어 드릴까요?'))) return this.speaker.say('네, 읽지 않고 지웠어요.');
-      const s = photo.split(shared.text); return this.speaker.present({ summary: `밖에서 온 글이에요. ${s.summary}`, details: s.details, private: true });
+      return this.speaker.present({ ...share.letter(shared.text), private: true });
     });
     return this.#guard(() => this.speaker.say('공유하신 것을 받지 못했어요. 한 번 더 공유해 주세요.'));
   }
@@ -1046,7 +1057,7 @@ export class Mallo {
   #drain() {
     if (this.askedRing && !this.agent) { const a = this.askedRing; this.askedRing = null; if (!this.queue.some((x) => x.text === a.text)) this.queue.push(a); }
     if (!this.queue.length || this.busy || this.pending || this.agent || this.speaker.hush) return; // 소리를 막아 둔 틈에 꺼내면 알림이 말없이 사라진다
-    setTimeout(async () => { await this.speaker.settled(); /* 앞의 답을 다 들으신 뒤에 꺼낸다 */ if (this.speaker.hush || this.busy || this.pending || this.agent || !this.queue.length) return; const q = this.queue.shift(); if (q.show) await this.#guard(() => this.speaker.present(q.show)); else if (q.say) await this.#guard(() => this.speaker.say(q.say)); else await this.hear(q.text, undefined, { later: true, at: q.at }); this.#drain(); }, 0);
+    setTimeout(async () => { await this.speaker.settled(); /* 앞의 답을 다 들으신 뒤에 꺼낸다 */ if (this.speaker.hush || this.busy || this.pending || this.agent || !this.queue.length) return; const q = this.queue.shift(); if (q.show) await this.#guard(() => this.speaker.present(q.show)); else if (q.say) await this.#guard(() => this.speaker.say(q.say)); else if (q.do) await q.do(); else await this.hear(q.text, undefined, { later: true, at: q.at }); this.#drain(); }, 0);
   }
 
   // ── 기억하기 ──────────────────────────────

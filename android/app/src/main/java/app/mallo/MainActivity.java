@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private void handle(Intent i) {
         String a = i == null ? null : i.getAction();
         if (Alarm.OPEN.equals(a)) { org.json.JSONObject o = Alarm.shown(this, i.getIntExtra("n", -1)); i.setAction(Intent.ACTION_MAIN); if (o != null) App.core().alarm(o.toString()); return; }
+        if (Intent.ACTION_SEND.equals(a)) { if (Shared.is(i)) Shared.take(App.core(), i); i.setAction(Intent.ACTION_MAIN); return; }
         if (Intent.ACTION_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)) App.core().listenNow();
     }
 

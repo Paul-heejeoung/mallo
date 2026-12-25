@@ -50,7 +50,7 @@ final class Eyes {
             default -> re.fail("없는 기능");
         }
     }
-    private static Bitmap turned(Bitmap b, int deg) { if (deg == 0) return b; Matrix m = new Matrix(); m.postRotate(deg); return Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true); }
+    static Bitmap turned(Bitmap b, int deg) { if (deg == 0) return b; Matrix m = new Matrix(); m.postRotate(deg); return Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true); }
     private static int light(Bitmap b) { int c = b.getPixel(b.getWidth() / 2, b.getHeight() / 2); return c & 255; }
 
     @SuppressLint("MissingPermission")
@@ -115,10 +115,18 @@ final class Eyes {
             if (!r.isSuccessful()) { re.fail("글자를 읽지 못했습니다."); return; }
             try {
                 JSONArray l = new JSONArray();
-                for (Text.TextBlock b : r.getResult().getTextBlocks()) for (Text.Line x : b.getLines()) { Rect q = x.getBoundingBox(); if (q == null) continue; l.put(new JSONObject().put("t", x.getText()).put("x", q.left / w).put("y", q.top / t).put("w", q.width() / w).put("h", q.height() / t).put("a", x.getAngle()).put("c", x.getConfidence())); }
+                for (Text.TextBlock b : r.getResult().getTextBlocks()) for (Text.Line x : b.getLines()) put(l, x, w, t);
                 re.ok(new JSONObject().put("light", light).put("lines", l));
             } catch (Exception e) { re.fail("글자를 읽지 못했습니다."); }
         });
+    }
+    private static void put(JSONArray l, Text.Line x, double w, double t) throws org.json.JSONException { Rect q = x.getBoundingBox(); if (q != null) l.put(new JSONObject().put("t", x.getText()).put("x", q.left / w).put("y", q.top / t).put("w", q.width() / w).put("h", q.height() / t).put("a", x.getAngle()).put("c", x.getConfidence())); }
+    /** 공유로 받은 사진. pic: 글이 똑바로 서게 돌린 사진, lines: 카메라로 읽을 때와 같은 모양의 글자들 */
+    static final class Seen { Bitmap pic; JSONArray lines; }
+    Seen seen(Bitmap b) throws Exception {
+        List<Text.Line> l = lines(b); double c = 0, s = 0; for (Text.Line x : l) { double r = Math.toRadians(x.getAngle()); int n = x.getText().length(); c += Math.cos(r) * n; s += Math.sin(r) * n; }
+        int a = (int) Math.round(Math.atan2(s, c) * 2 / Math.PI) * 90; if (a != 0) { b = turned(b, -a); l = lines(b); } // 종이를 옆으로 놓고 찍은 사진
+        Seen o = new Seen(); o.pic = b; o.lines = new JSONArray(); for (Text.Line x : l) put(o.lines, x, b.getWidth(), b.getHeight()); return o;
     }
     /** 화면을 찍은 그림의 글자와 자리. 기기 안에서만 읽는다 */
     List<Text.Line> lines(Bitmap b) throws Exception {

@@ -28,6 +28,8 @@ export const messages = (jpeg, ask) => [
   { role: 'system', content: HOW },
   { role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${jpeg}` } }] },
 ];
+/** 사진이 어디로 가는지, 학습에 쓰일 수 있는지. 보내도 되는지 여쭐 때 함께 말한다 */
+export const to = (ai) => ({ by: { openrouter: '오픈라우터를 거쳐 AI 회사', custom: '직접 연결하신 AI' }[ai.provider] ?? `${ai.p.name} 회사`, learn: ai.provider === 'openrouter' ? '' : ' 그 회사의 규칙에 따라 AI 학습에 쓰일 수도 있어요.' });
 /** 긴 답을 결론과 나머지로 나눈다 */
 export function split(text) {
   const s = String(text ?? '').replace(/[*#_`]+/g, '').replace(/\s+/g, ' ').trim().match(/[^.!?。]+(?:[.!?。]+(?=\s|$)|$)|[^.!?。]+[.!?。]+/g)?.map((x) => x.trim()).filter(Boolean) ?? [];

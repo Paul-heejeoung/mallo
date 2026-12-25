@@ -114,5 +114,5 @@ export function billSay(b, doubt) { return `돈 내라는 종이 같아요. ${[b
 /** 숫자를 얼마나 믿어도 되는지. 여러 번 같아도 틀릴 수 있으니 확실하다고 말하지 않는다 */
 export function doubtSay(doubt, b) {
   const key = b ? [b.amount && String(b.amount), b.due && String(b.due.getFullYear())].filter(Boolean) : null, bad = (doubt ?? []).filter((x) => !key || key.includes(x) || b.due && [b.due.getMonth() + 1, b.due.getDate()].some((v) => +x === v));
-  return bad.length ? '숫자가 읽을 때마다 조금 달라요. 맞는지 다시 봐 줘라고 하시거나, 다른 분께 확인해 주세요.' : '여러 번 읽어도 숫자가 같았어요. 그래도 잘못 읽을 수 있어요.';
+  return bad.length ? '숫자가 읽을 때마다 조금 달라요. 맞는지 다시 봐 줘라고 하시거나, 다른 분께 확인해 주세요.' : doubt ? '여러 번 읽어도 숫자가 같았어요. 그래도 잘못 읽을 수 있어요.' : '한 번만 읽은 것이라 숫자가 틀릴 수 있어요. 다른 분께도 확인해 주세요.';
 }
