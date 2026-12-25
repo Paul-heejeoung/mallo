@@ -75,9 +75,9 @@ test("앞부분만 보고 '없어요', '다섯 편이에요'라고 하면 한 �
 });
 
 test('지침: 기기에서 되는 것만 권하고, 찾는 법과 시각장애인용 제도를 알린다', () => {
-  const at = new Date(2026, 11, 26, 10).getTime(), web = {}, mac = systemPrompt({ web }, at), phone = systemPrompt({ web, eyes: {}, kind: 'android' }, at), lite = systemPrompt({ lite: {}, camera: {} }, at);
+  const at = new Date(2026, 11, 26, 10).getTime(), web = {}, mac = systemPrompt({ web }, at), phone = systemPrompt({ web, eyes: {}, kind: 'android' }, at), lens = systemPrompt({ web, camera: {} }, at), lite = systemPrompt({ lite: {}, camera: {} }, at);
   for (const t of [mac, phone]) { assert.match(t, /서울역 대전역 기차 시간표처럼 역 이름으로/); assert.match(t, /시각장애인이 쓰는 곳이 따로 있는지 먼저/); assert.match(t, /장애인 콜택시라고 하셔도 검색말에 시각장애인을 넣어/); assert.match(t, /때를 말씀하셨으면 출발 시각도 고른/); assert.match(t, /제가 골랐어요라고 밝힌다/); }
-  assert.match(mac, /종이는 여기서 읽지 못한다[^\n]*휴대폰 말로에서 종이 읽어 줘라고/); assert.ok(!/종이는/.test(phone)); assert.match(lite, /종이 읽어 줘라고 하면 사진을 찍어/); assert.ok(!/기차 조회 칸|알림창/.test(lite)); assert.match(mac, /web_look을 또 부르지 않는다/);
+  assert.match(mac, /종이는 여기서 읽지 못한다[^\n]*휴대폰 말로에서 종이 읽어 줘라고/); assert.ok(!/종이는/.test(phone)); assert.match(lens, /종이 읽어 줘라고 하면 사진을 찍어/); assert.ok(!/종이는 여기서 읽지 못한다/.test(lens + lite)); assert.ok(!/기차 조회 칸|알림창/.test(lite)); assert.match(mac, /web_look을 또 부르지 않는다/);
   const names = (p) => toolsFor(p).map((x) => x.function.name); assert.ok(names({ web }).includes('web_look')); assert.ok(!names({ lite: {} }).includes('web_look'));
   const f = toolsFor({ web }).find((x) => x.function.name === 'finish'); assert.ok(!/다섯 편/.test(JSON.stringify(f))); // 좋은 예가 개수를 말하게 부추기지 않는다
   assert.match(f.function.parameters.properties.summary.description, /여럿이면 셋까지만/); assert.match(toolsFor({ web }).find((x) => x.function.name === 'web_search').function.parameters.properties.query.description, /서울 시각장애인 콜택시/);
@@ -89,7 +89,7 @@ test('네이버 지도는 글로 읽을 수 있는 주소로 바꿔 연다', () 
   for (const u of ['https://pt.map.naver.com/end-train/bridges/schedule-board/pc/home?dsId=1', 'https://map.naver.com/p/train/?trainPath=//evil.example/x', 'https://m.place.naver.com/place/38291391/home', 'https://search.naver.com/search.naver?query=a', '주소 아님']) assert.equal(easy(u), u);
 });
 test('휴대폰 앱의 검색칸: 쓰고 바로 검색을 누른다. 메시지 칸이면 보내기 전에 여쭌다', async () => {
-  const did = [], items = [{ id: 1, role: '입력칸', label: '노선 검색' }, { id: 2, role: '입력칸', label: '메시지 입력' }], snap = () => ({ title: '버스 앱', items }), phone = { look: async () => snap(), type: async (...a) => { did.push(a); return snap(); } };
+  const did = [], items = [{ id: 1, role: '입력칸', label: '노선 검색' }, { id: 2, role: '입력칸', label: '메시지 입력' }], snap = () => ({ title: '버스 앱', items }), phone = { look: async () => snap(), tap: async () => snap(), type: async (...a) => { did.push(a); return snap(); } };
   assert.match(JSON.stringify(toolsFor({ kind: 'android', phone }).find((x) => x.function.name === 'phone_type').function.parameters.properties.submit), /키보드의 검색/);
   let r = await play({}, [['phone_look'], ['phone_type', { id: 1, text: '720-2', submit: true }], ['phone_type', { id: 1, text: '13' }]], { kind: 'android', phone }); assert.deepEqual(did, [[1, '720-2', true], [1, '13', false]]); assert.deepEqual(r.asked, []);
   did.length = 0; r = await play({}, [['phone_look'], ['phone_type', { id: 2, text: '지금 가요', submit: true }]], { kind: 'android', phone, answer: false }); assert.deepEqual(r.asked, ["'메시지 입력' 칸의 내용을 보낼까요?"]); assert.deepEqual(did, []);
