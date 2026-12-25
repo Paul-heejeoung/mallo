@@ -219,6 +219,8 @@ static class Hands {
     }
     static readonly IUIAutomationCacheRequest one = Want(TreeScope.TreeScope_Element), under = Want(TreeScope.TreeScope_Children);
 
+    static T Pat<T>(IUIAutomationElement e, int id) where T : class { object o = e.GetCurrentPattern(id); return o as T; } // 없는 기능이면 null
+
     /** 화면의 한 조각. 값은 한꺼번에 받아 온 것에서만 꺼낸다 */
     sealed class El {
         public readonly IUIAutomationElement e; public readonly int type, toggle, open, level; public readonly Rectangle r; public readonly string raw, name, cls, aid, help, fw, aria, value; public readonly IntPtr hwnd;
@@ -351,7 +353,7 @@ static class Hands {
             return b.ToString();
         }
         static string By(El n) { try { var by = n.e.CurrentLabeledBy; return by == null ? "" : Clean(by.CurrentName); } catch (Exception) { return ""; } }
-        static string Chosen(El n) { try { var s = ((IUIAutomationSelectionPattern)n.e.GetCurrentPattern(10001)).GetCurrentSelection(); return s.Length > 0 ? Clean(s.GetElement(0).CurrentName) : ""; } catch (Exception) { return ""; } }
+        static string Chosen(El n) { try { var s = Pat<IUIAutomationSelectionPattern>(n.e, 10001).GetCurrentSelection(); return s.Length > 0 ? Clean(s.GetElement(0).CurrentName) : ""; } catch (Exception) { return ""; } }
         static void Hint(D o, El n) { string s = Clean(n.aid); if (s != "" && !s.All(char.IsDigit)) o["hint"] = Cut(s, 60); } // 숫자뿐인 속 이름은 알려 주는 것이 없다
         void Spot(D o, Rectangle r) { if (v.box.Width < 1 || v.box.Height < 1) return; o["x"] = Math.Max(0, Math.Min(100, (r.X + r.Width / 2 - v.box.X) * 100 / v.box.Width)); o["y"] = Math.Max(0, Math.Min(100, (r.Y + r.Height / 2 - v.box.Y) * 100 / v.box.Height)); }
 
@@ -376,7 +378,7 @@ static class Hands {
         void Paragraphs(El n, Way c) {
             string s = null;
             try {
-                var p = (IUIAutomationTextPattern)n.e.GetCurrentPattern(10014); var all = p.DocumentRange; var see = p.GetVisibleRanges();
+                var p = Pat<IUIAutomationTextPattern>(n.e, 10014); var all = p.DocumentRange; var see = p.GetVisibleRanges();
                 if (see != null && see.Length > 0) {
                     var r = see.GetElement(0).Clone(); r.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, see.GetElement(see.Length - 1), TextPatternRangeEndpoint.TextPatternRangeEndpoint_End);
                     if (r.CompareEndpoints(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, all, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End) < 0) v.more = true; all = r;
@@ -427,7 +429,7 @@ static class Hands {
     }
     /** 접근성 명령으로 누른다. 그런 명령이 없으면 false */
     static bool Press(Node n, View v) {
-        var e = n.e; T Has<T>(int id) where T : class { try { return e.GetCurrentPattern(id) as T; } catch (Exception) { return null; } }
+        var e = n.e; T Has<T>(int id) where T : class { try { return Pat<T>(e, id); } catch (Exception) { return null; } }
         var pick = Has<IUIAutomationSelectionItemPattern>(10010); var call = Has<IUIAutomationInvokePattern>(10000); var flip = Has<IUIAutomationTogglePattern>(10015); var fold = Has<IUIAutomationExpandCollapsePattern>(10005); var old = Has<IUIAutomationLegacyIAccessiblePattern>(10018);
         Func<bool> Fold = fold == null ? (Func<bool>)null : () => { int s = (int)fold.CurrentExpandCollapseState; if (s == 3) return false; if (s == 0) fold.Expand(); else fold.Collapse(); return true; };
         Func<bool> Pick = pick == null ? (Func<bool>)null : () => { pick.Select(); return true; }, Call = call == null ? (Func<bool>)null : () => { call.Invoke(); return true; }, Flip = flip == null ? (Func<bool>)null : () => { flip.Toggle(); return true; };
@@ -470,7 +472,7 @@ static class Hands {
     static object Type(int item, string text, bool enter) {
         var n = Get(item); var v = view; if (n.pass || !n.spot && n.e.CurrentIsPassword != 0) throw new Say("비밀번호 칸에는 쓰지 않습니다."); if (n.role != "입력칸" && n.role != "선택 상자") throw new Say("쓸 수 있는 칸이 아닙니다. 먼저 눌러 보세요.");
         if (n.e.CurrentIsEnabled == 0) throw new Say("지금은 쓸 수 없는 칸입니다."); Check(); text = text.Replace("\r\n", "\n").Replace('\r', '\n');
-        if (n.range) { if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)) throw new Say("이 칸에는 숫자만 쓸 수 있습니다."); ((IUIAutomationRangeValuePattern)n.e.GetCurrentPattern(10003)).SetValue(d); }
+        if (n.range) { if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)) throw new Say("이 칸에는 숫자만 쓸 수 있습니다."); Pat<IUIAutomationRangeValuePattern>(n.e, 10003).SetValue(d); }
         else if (n.role == "선택 상자") Choose(n, v, text);
         else if (n.multi) Insert(n, v, text);
         else Replace(n.e, v, text.Replace('\n', ' '));
@@ -480,7 +482,7 @@ static class Hands {
     static void Focus(IUIAutomationElement e, View v) { if (!Front(v.h)) throw new Say("그 프로그램을 앞으로 가져오지 못했습니다."); if (e.CurrentHasKeyboardFocus == 0) { e.SetFocus(); for (int i = 0; i < 10 && e.CurrentHasKeyboardFocus == 0; i++) Thread.Sleep(30); } }
     /** 한 줄 칸은 통째로 바꾼다 */
     static void Replace(IUIAutomationElement e, View v, string text) {
-        try { if (e.GetCurrentPattern(10002) is IUIAutomationValuePattern p) { if (p.CurrentIsReadOnly != 0) throw new Say("지금은 쓸 수 없는 칸입니다."); string was = p.CurrentValue; p.SetValue(text); if (p.CurrentValue != was || was == text) return; } }
+        try { if (Pat<IUIAutomationValuePattern>(e, 10002) is IUIAutomationValuePattern p) { if (p.CurrentIsReadOnly != 0) throw new Say("지금은 쓸 수 없는 칸입니다."); string was = p.CurrentValue; p.SetValue(text); if (p.CurrentValue != was || was == text) return; } }
         catch (Exception x) when (!(x is Say) && x.HResult != SLOW && !Dead(x.HResult)) { Log($"value 0x{x.HResult:X8}"); }
         Focus(e, v); Send(K(17, false), K('A', false), K('A', true), K(17, true)); if (text == "") Send(K(46, false), K(46, true)); else Write(text); // 값을 바로 넣지 못하는 칸은 모두 고르고 덮어쓴다
     }
@@ -490,7 +492,7 @@ static class Hands {
             long was = Msg(h, 14); Msg(h, 0xB1, -1, 0); SendMessageTimeoutW(h, 0xC2, new IntPtr(1), text.Replace("\n", "\r\n"), 2, 3000, out _); Msg(h, 0xB7); if (text == "" || Msg(h, 14) != was) return;
         }
         Focus(n.e, v);
-        try { var s = ((IUIAutomationTextPattern)n.e.GetCurrentPattern(10014)).GetSelection(); if (s.Length > 0 && s.GetElement(0).GetText(1) != "") { var r = s.GetElement(0); r.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, r, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End); r.Select(); } } catch (Exception e) { Log($"caret 0x{e.HResult:X8}"); }
+        try { var s = Pat<IUIAutomationTextPattern>(n.e, 10014).GetSelection(); if (s.Length > 0 && s.GetElement(0).GetText(1) != "") { var r = s.GetElement(0); r.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, r, TextPatternRangeEndpoint.TextPatternRangeEndpoint_End); r.Select(); } } catch (Exception e) { Log($"caret 0x{e.HResult:X8}"); }
         Write(text);
     }
     /** 선택 상자에서 이름으로 고른다 */
@@ -506,10 +508,10 @@ static class Hands {
             if (edit == null) throw None(l);
         }
         if (edit != null) { Replace(edit, v, want); return; }
-        var fold = n.e.GetCurrentPattern(10005) as IUIAutomationExpandCollapsePattern; bool opened = false; IUIAutomationElementArray a = null; var some = uia.CreatePropertyCondition(KIND, LISTITEM);
+        var fold = Pat<IUIAutomationExpandCollapsePattern>(n.e, 10005); bool opened = false; IUIAutomationElementArray a = null; var some = uia.CreatePropertyCondition(KIND, LISTITEM);
         for (int i = 0; i < 12; i++) { a = n.e.FindAll(TreeScope.TreeScope_Descendants, some); if (a != null && a.Length > 0 || fold == null) break; if (!opened) { opened = true; Check(); fold.Expand(); } Thread.Sleep(100); }
         var names = new List<string>(); for (int i = 0; a != null && i < a.Length; i++) names.Add(a.GetElement(i).CurrentName ?? ""); int k = Best(names);
-        if (k >= 0) Try(() => { ((IUIAutomationSelectionItemPattern)a.GetElement(k).GetCurrentPattern(10010)).Select(); return true; }, () => { ((IUIAutomationInvokePattern)a.GetElement(k).GetCurrentPattern(10000)).Invoke(); return true; });
+        if (k >= 0) Try(() => { Pat<IUIAutomationSelectionItemPattern>(a.GetElement(k), 10010).Select(); return true; }, () => { Pat<IUIAutomationInvokePattern>(a.GetElement(k), 10000).Invoke(); return true; });
         try { if (fold != null && (int)fold.CurrentExpandCollapseState == 1) fold.Collapse(); } catch (Exception e) { Log($"fold 0x{e.HResult:X8}"); }
         if (k < 0) throw None(names);
     }
@@ -548,7 +550,7 @@ static class Hands {
         int side = dir == "left" ? 0 : dir == "right" ? 3 : 2, tall = dir == "up" ? 0 : dir == "down" ? 3 : 2; if (side == 2 && tall == 2) throw new Say("어느 쪽으로 넘길지 알 수 없습니다.");
         var v = view; if (v == null || v.h != Target()) { if (on > 0) throw new Say(GONE); v = Read(); } if (v.h == IntPtr.Zero) throw new Say("열려 있는 창이 없습니다."); if (v.locked) throw new Say(HIGH);
         var n = on > 0 ? Get(on) : v.nodes.Where(x => x.scroll).OrderByDescending(x => (long)x.r.Width * x.r.Height).FirstOrDefault();
-        if (n == null || !Try(() => { var e = n.e; for (int i = 0; e != null && i < 8; i++) { if (e.GetCurrentPattern(10004) is IUIAutomationScrollPattern s && (side == 2 ? s.CurrentVerticallyScrollable : s.CurrentHorizontallyScrollable) != 0) { s.Scroll((ScrollAmount)side, (ScrollAmount)tall); return true; } e = uia.ControlViewWalker.GetParentElement(e); } return false; })) {
+        if (n == null || !Try(() => { var e = n.e; for (int i = 0; e != null && i < 8; i++) { if (Pat<IUIAutomationScrollPattern>(e, 10004) is IUIAutomationScrollPattern s && (side == 2 ? s.CurrentVerticallyScrollable : s.CurrentHorizontallyScrollable) != 0) { s.Scroll((ScrollAmount)side, (ScrollAmount)tall); return true; } e = uia.ControlViewWalker.GetParentElement(e); } return false; })) {
             var r = n?.r ?? v.box; r.Intersect(Box(v.h)); // 넘기는 명령이 없는 프로그램은 바퀴를 돌린다
             Mouse(v.h, new Point(r.X + r.Width / 2, r.Y + r.Height / 2), () => Send(new INPUT { type = 0, mflags = side == 2 ? 0x800u : 0x1000u, data = (dir == "down" || dir == "left" ? -1 : 1) * 480 }));
         }
