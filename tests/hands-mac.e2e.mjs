@@ -42,6 +42,10 @@ try {
     await assert.rejects(h.ask({ do: 'type', item: id('입력칸', '비밀번호'), text: 'x' }), /비밀번호 칸에는/);
     v = await h.ask({ do: 'type', item: id('입력칸', '소리 크기'), text: '70' }); assert.equal(find(v, '입력칸', '소리 크기').value, '70');
   });
+  await step('쓰기: 대화 칸에서 줄을 바꿔도 보내지지 않는다', async () => {
+    v = await h.ask({ do: 'look' }); v = await h.ask({ do: 'type', item: id('입력칸', '대화'), text: '첫 말\n둘째\t말' }); print(v); await wait(300); assert.ok(!w.log.some((x) => /^보냄/.test(x)), w.log.join('\n')); const t = v.items.map((x) => `${x.label} ${x.value ?? ''}`).join(' '); assert.ok(t.includes('첫 말') && t.includes('둘째 말'), t);
+    v = await h.ask({ do: 'key', keys: 'enter' }); await w.said(/^보냄 첫 말\/둘째 말$/);
+  });
   await step('고르는 상자: 이름으로 고르기와 열어서 누르기', async () => {
     v = await h.ask({ do: 'type', item: id('선택 상자', '떠나는 곳'), text: '부산' }); await w.said(/누름 부산/); assert.equal(find(v, '선택 상자', '떠나는 곳').value, '부산'); await assert.rejects(h.ask({ do: 'type', item: id('선택 상자', '떠나는 곳'), text: '평양' }), /고를 수 있는 것: .*제주/);
     v = await h.ask({ do: 'look' }); await tap('선택 상자', '떠나는 곳'); print(v); await tap('선택지', '제주'); await w.said(/누름 제주/); assert.equal(find(v, '선택 상자', '떠나는 곳').value, '제주');

@@ -2,7 +2,7 @@ name: 맥에서 다른 프로그램 읽고 누르기
 on:
   workflow_dispatch:
     inputs: { os: { description: '맥 판', required: false, default: 'macos-26' } }
-  push: { branches: [desk-07], paths: ['desktop/hands/mac/**', 'tests/hands-mac.e2e.mjs', 'tests/hands/**', '.github/workflows/mac-hands.yml'] }
+  push: { branches: [desk-07, main], paths: ['desktop/hands/mac/**', 'tests/hands-mac.e2e.mjs', 'tests/hands/**', '.github/workflows/mac-hands.yml'] }
 concurrency: { group: mac-hands, cancel-in-progress: true }
 jobs:
   hands:

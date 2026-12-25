@@ -480,13 +480,16 @@ func type(_ id: Int, _ text: String, _ enter: Bool) throws -> Screen {
     if n.role == "AXPopUpButton" { try choose(n, text); return try after() }
     guard s.role(id) == "입력칸" || n.role == "AXTextArea" else { throw Oops("쓸 수 있는 칸이 아닙니다. 먼저 눌러 보세요.") }
     if n.role == "AXSlider" || n.role == "AXIncrementor" { guard let v = Double(text.filter { "0123456789.-".contains($0) }), set(n.e, "AXValue", v as NSNumber) else { throw Oops("숫자로 정하지 못했습니다.") }; return try after() }
+    let many = n.role == "AXTextArea", flat = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n") // 탭을 치면 다음 칸으로 넘어가 나머지를 딴 데에 쓰게 된다. 한 줄 칸에서는 줄 바꿈도 빈칸으로
+    var plain = String.UnicodeScalarView(); for c in flat.unicodeScalars { plain.append(c == "\n" && many ? c : c.value < 32 || c.value == 127 ? " " : c) }; let text = String(plain)
     set(n.e, "AXFocused", true as CFBoolean)
     if !write(n, text) {
         guard bring(s.pid, s.win), set(n.e, "AXFocused", true as CFBoolean) || get(n.e, "AXFocused") as? Bool == true else { throw Oops("쓰지 못했습니다.") }
+        for i in 0... { if spot(s.pid, n.e) != false { break }; if i > 5 { throw Oops("그 칸으로 커서를 옮기지 못했습니다.") }; pause(0.1) }
         if n.role != "AXTextArea" { try press("cmd+a") }
         try keys(text)
     }
-    if enter { guard bring(s.pid, s.win) else { throw Oops("썼지만 엔터는 누르지 못했습니다.") }; set(n.e, "AXFocused", true as CFBoolean); pause(0.1); try press("enter") }
+    if enter { guard bring(s.pid, s.win) else { throw Oops("썼지만 엔터는 누르지 못했습니다.") }; set(n.e, "AXFocused", true as CFBoolean); pause(0.1); if spot(s.pid, n.e) == false { throw Oops("썼지만 엔터는 누르지 못했습니다.") }; try press("enter") }
     return try after()
 }
 /// 접근성 길로 쓰고, 정말 들어갔는지 다시 읽어 본다. 여러 줄 칸은 있던 글을 두고 커서 자리에 넣는다
@@ -526,18 +529,18 @@ func press(_ combo: String) throws {
     guard let code else { throw Oops("모르는 키입니다: \(combo)") }
     for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: d); e?.flags = flags; e?.post(tap: .cghidEventTap); pause(0.03) }
 }
-/// 글쇠로 쓰기. 한글 입력기가 끼어들지 않게 잠깐 영문으로 바꾼다
+/// 글쇠로 쓰기. 한글 입력기가 끼어들지 않게 잠깐 영문으로 바꾼다. 줄은 Shift+Enter로 바꾼다. 대화 칸에서 Enter는 보내기라, 여쭙지도 않은 말이 첫 줄에서 나가 버린다
 func keys(_ text: String) throws {
-    if locked() { throw Oops(LOCKED) }; try mine()
+    if locked() { throw Oops(LOCKED) }; try mine(); let at = frontPid()
     var was: TISInputSource?
     DispatchQueue.main.sync { was = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(); if let a = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue() { TISSelectInputSource(a) } }
+    defer { pause(0.15); DispatchQueue.main.sync { if let was { TISSelectInputSource(was) } } }
     pause(0.1)
     for (i, l) in text.components(separatedBy: "\n").enumerated() {
-        if i > 0 { try press("enter") }
-        let u = Array(l.utf16); var at = 0
-        while at < u.count { var end = min(at + 18, u.count); if end < u.count, UTF16.isLeadSurrogate(u[end - 1]) { end -= 1 }; let part = Array(u[at..<end]); for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d); e?.flags = []; e?.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part); e?.post(tap: .cghidEventTap) }; pause(0.03); at = end }
+        if i > 0 { try press("shift+enter") }
+        let u = Array(l.utf16); var n = 0
+        while n < u.count { if frontPid() != at { throw Oops("쓰는 사이에 다른 창이 떠서 멈췄습니다. 화면을 다시 읽으세요.") }; var end = min(n + 18, u.count); if end < u.count, UTF16.isLeadSurrogate(u[end - 1]) { end -= 1 }; let part = Array(u[n..<end]); for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: d); e?.flags = []; e?.keyboardSetUnicodeString(stringLength: part.count, unicodeString: part); e?.post(tap: .cghidEventTap) }; pause(0.03); n = end }
     }
-    pause(0.15); DispatchQueue.main.sync { if let was { TISSelectInputSource(was) } }
 }
 /// 인터넷 화면 넘기기. 마우스 바퀴로는 브라우저마다 넘어가는 만큼이 달라 글을 건너뛰거나 아예 안 넘어간다.
 /// 그래서 화면 바로 밖에 있는 글을 보이게 해 달라고 부탁하고, 끝에 보이던 글이 아직 보이는지 확인한다. 마우스도 건드리지 않는다
@@ -617,6 +620,12 @@ func inner(_ a: Node, _ side: Bool) -> Double {
     let own = side ? a.box.width : a.box.height, all = a.kids.prefix(12).compactMap { try? Node($0) }.map { side ? $0.box.width : $0.box.height }.max() ?? 0
     return all > own * 1.02 && own > 1 ? min(1, own / (all - own)) : 0.2
 }
+func within(_ a: AXUIElement, _ up: AXUIElement) -> Bool { var x: AXUIElement? = a; for _ in 0..<40 { guard let y = x else { return false }; if CFEqual(y, up) { return true }; x = child(y, "AXParent") }; return false }
+/// 키보드의 자리가 그 항목에 있는지. 초점을 잃고도 제게 있다고 하는 프로그램이 있어, 프로그램이 알려 주는 지금 자리와 맞대 본다. 알 수 없으면 nil
+func spot(_ pid: pid_t, _ e: AXUIElement) -> Bool? {
+    guard let f = child(AXUIElementCreateApplication(pid), "AXFocusedUIElement") else { return nil }
+    return within(f, e) ? true : within(e, f) ? nil : false
+}
 /// 키보드의 자리만 그 항목으로 옮긴다. 누르지 않는다. 거기서 무슨 키로 누르는지도 알려 준다
 func aim(_ id: Int) throws -> Obj {
     let no = Oops("그 자리로 옮기지 못했습니다."); if cur?.spots[id] != nil { throw no }
@@ -624,11 +633,7 @@ func aim(_ id: Int) throws -> Obj {
     let key: Any = ["입력칸", "글", "제목", "목록"].contains(kind) ? NSNull() : ["링크", "항목", "메뉴", "선택지"].contains(kind) ? "enter" : "space"
     guard bring(s.pid, s.win) else { throw Oops("그 프로그램을 앞으로 가져오지 못했습니다.") }; try mine()
     if s.web != nil { _ = act(n.e, "AXScrollToVisible") }
-    func held() -> Bool {
-        if get(n.e, "AXFocused") as? Bool == true { return true }
-        guard let f = child(AXUIElementCreateApplication(s.pid), "AXFocusedUIElement") else { return false }
-        return CFEqual(f, n.e)
-    }
+    func held() -> Bool { spot(s.pid, n.e) ?? (get(n.e, "AXFocused") as? Bool == true) }
     for _ in 0..<3 { set(n.e, "AXFocused", true as CFBoolean); pause(0.15); try mine(); if held(), frontPid() == s.pid { return ["ok": true, "key": key] } } // 잠깐 갔다가 빼앗기는 화면이 있어 조금 뒤에 다시 본다
     throw no
 }

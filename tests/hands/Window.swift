@@ -15,6 +15,16 @@ final class Drawn: NSView {
     override func mouseDown(with e: NSEvent) { on.toggle(); needsDisplay = true; say("그림 \(on ? "켜짐" : "꺼짐")") }
     override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
 }
+/// 대화창의 쓰는 칸. 엔터면 보내고 시프트 엔터면 줄을 바꾼다. 접근성으로는 값을 넣지 못해 글쇠로 써야 한다
+final class Chat: NSTextView {
+    override func doCommand(by s: Selector) {
+        guard [#selector(insertNewline(_:)), #selector(insertLineBreak(_:)), #selector(insertNewlineIgnoringFieldEditor(_:))].contains(s) else { return super.doCommand(by: s) }
+        if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { insertText("\n", replacementRange: selectedRange()) } else { say("보냄 \(string.replacingOccurrences(of: "\n", with: "/"))"); string = "" }
+    }
+    override func isAccessibilitySelectorAllowed(_ s: Selector) -> Bool { [#selector(setAccessibilityValue(_:)), #selector(setAccessibilitySelectedText(_:))].contains(s) ? false : super.isAccessibilitySelectorAllowed(s) }
+    override func setAccessibilityValue(_ v: Any?) {}
+    override func setAccessibilitySelectedText(_ t: String?) {}
+}
 final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTableViewDelegate, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTextFieldDelegate {
     var win: NSWindow!; let table = NSTableView(), tree = NSOutlineView(), text = NSTextView(), status = NSTextField(labelWithString: "준비됨")
     let places = ["서울": ["종로구", "마포구"], "부산": ["해운대구"]]
@@ -41,6 +51,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         let bar = NSProgressIndicator(); bar.isIndeterminate = false; bar.doubleValue = 40; bar.setAccessibilityLabel("받는 중")
         func scroll(_ v: NSView, _ h: CGFloat) -> NSScrollView { let s = NSScrollView(); s.documentView = v; s.hasVerticalScroller = true; s.heightAnchor.constraint(equalToConstant: h).isActive = true; s.widthAnchor.constraint(greaterThanOrEqualToConstant: 220).isActive = true; return s }
         text.string = "첫 줄입니다.\n둘째 줄입니다."; text.isEditable = true; text.setAccessibilityLabel("메모"); text.isVerticallyResizable = true; text.autoresizingMask = [.width]; text.frame = NSRect(x: 0, y: 0, width: 220, height: 90)
+        let chat = Chat(frame: NSRect(x: 0, y: 0, width: 220, height: 40)); chat.isEditable = true; chat.isRichText = false; chat.setAccessibilityLabel("대화"); chat.isVerticallyResizable = true; chat.autoresizingMask = [.width]
         for (n, w) in [("이름", 120.0), ("날짜", 90.0)] { let c = NSTableColumn(identifier: .init(n)); c.title = n; c.width = w; table.addTableColumn(c) }
         table.dataSource = self; table.delegate = self; table.doubleAction = #selector(openRow); table.target = self; table.setAccessibilityLabel("받은 편지")
         let c = NSTableColumn(identifier: .init("곳")); tree.addTableColumn(c); tree.outlineTableColumn = c; tree.headerView = nil; tree.dataSource = self; tree.delegate = self
@@ -48,7 +59,7 @@ final class App: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTable
         let drawn = Drawn(); drawn.widthAnchor.constraint(equalToConstant: 240).isActive = true; drawn.heightAnchor.constraint(equalToConstant: 80).isActive = true
         let all = NSStackView(views: [NSTextField(labelWithString: "안녕하세요. 시험 창입니다."), status,
             row([b("저장", #selector(tap(_:))), b("지우기", #selector(ask)), b("종이 붙이기", #selector(sheet)), b("멈추기", #selector(hang)), off, nameless]),
-            row([check, sw, r1, r2, pop]), row([name, find, pw] + (CommandLine.arguments.contains("--nopw") ? [] : [])), row([slide, bar]),
+            row([check, sw, r1, r2, pop]), row([name, find, pw] + (CommandLine.arguments.contains("--nopw") ? [] : [])), row([slide, bar, scroll(chat, 40)]),
             row([scroll(text, 90), scroll(tree, 90)]), scroll(table, 110), tabs, drawn])
         if CommandLine.arguments.contains("--nopw") { pw.removeFromSuperview() }
         all.orientation = .vertical; all.alignment = .leading; all.spacing = 10; all.edgeInsets = NSEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
