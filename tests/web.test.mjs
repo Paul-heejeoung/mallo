@@ -120,3 +120,17 @@ test('웹의 AI에게는 여기서 되는 일만 시킨다. 찾아볼 것은 버
   const y = await web({ lite: L }); y.task = (msgs, n) => (n === 1 ? call('handoff', { what: '코레일에 로그인해 주세요' }) : done('여기서는 예매해 드릴 수 없어요.')); await say(y.m, '코레일 표를 어떻게 하면 좋을까'); assert.equal(y.m.pending, null); assert.match(y.sent[1].msgs.at(-1).content, /넘겨 드릴 화면이 없습니다/); assert.doesNotMatch(heard(y.p), /로그인해 주세요/);
   const z = await web({ lite: L }); z.task = () => done('찾아볼 수 없어요.', { search: '[가림:전화번호1] 누구' }); await say(z.m, '이 번호 누구 것인지 궁금해'); assert.deepEqual(links(z.p), []);
 });
+// ── 이어폰을 알 수 없는 기기
+test('이어폰이 꽂혔는지 알 수 없는 웹에서는 끼셨다고 하셔도 연결되지 않았다고 하지 않고, 소리가 이어폰으로만 들리는지 여쭌 뒤에 두 시간까지만 믿는다', async () => {
+  const x = await web({ route: { headphones: null, name: '' } }); await say(x.m, '이어폰 꼈어'); assert.equal(x.m.pending?.question, '이 기기로는 이어폰이 꽂혔는지 알 수 없어요. 소리가 이어폰으로만 들리시나요?'); assert.equal(x.m.gate.trust, null, '여쭙기 전에는 믿지 않는다');
+  await say(x.m, '네'); assert.match(heard(x.p), /이제 개인정보도 읽어 드릴 수 있어요/); assert.equal(x.m.gate.trust.how, 'earphones'); assert.equal(x.m.gate.trust.until - x.t, 2 * 3600000, '빠진 것을 알 수 없으니 길게 믿지 않는다'); assert.doesNotMatch(heard(x.p), /연결되지 않았어요/);
+  const y = await web({ route: { headphones: null, name: '' } }); await all(y.m, '이어폰 꼈어', '아니요'); assert.match(heard(y.p), /개인정보는 가리고 읽을게요/); assert.equal(y.m.gate.trust.how, 'company');
+  const known = await web({ route: { headphones: true, name: '버즈' } }); await say(known.m, '이어폰 꼈어'); assert.equal(known.m.pending, null); assert.equal(known.m.gate.trust.until - known.t, 5 * 3600000, '빠지면 알 수 있는 기기는 전과 같다');
+  const off = await web({ route: { headphones: false, name: '' } }); await say(off.m, '이어폰 꼈어'); assert.match(heard(off.p), /아직 이어폰이 연결되지 않았어요/);
+});
+test('이어폰을 알 수 없으면 소리가 밖으로 나간다고 단정하지 않고, 이어폰이 빠지면 여쭙겠다고 약속하지도 않는다', async () => {
+  const x = await web({ route: { headphones: null, name: '' }, lite: L }); x.photo = '안내문이에요. 전화번호는 010-1234-5678이에요.'; await all(x.m, '사진 설명해 줘', '네'); assert.match(x.m.pending?.question ?? '', /혼자, 아니면 다른 분과 같이 있어요/); assert.doesNotMatch(x.m.pending.question, /밖으로 나가요/);
+  await say(x.m, '이어폰 꼈어'); assert.match(x.m.pending?.question ?? '', /이어폰으로만 들리시나요/); await say(x.m, '네'); assert.match(heard(x.p), /0 1 0, 1 2 3 4, 5 6 7 8/, '부탁하신 번호를 들으신다'); assert.equal(x.m.gate.trust.until - x.t, 2 * 3600000);
+  const y = await web({ route: { headphones: null, name: '' } }); await say(y.m, '개인정보 다섯 시간마다 물어봐'); assert.match(heard(y.p), /이 기기로는 이어폰이 빠진 것을 알 수 없어요\. 그래서 길어도 두 시간에 한 번은 여쭤볼게요\.$/); assert.doesNotMatch(heard(y.p), /그때는 바로/); await say(y.m, '개인정보 두 시간마다 물어봐'); assert.match(heard(y.p), /두 시간에 한 번 여쭤볼게요\.$/);
+  const z = await web({ route: { headphones: false, name: '' } }); await say(z.m, '개인정보 다섯 시간마다 물어봐'); assert.match(heard(z.p), /다섯 시간에 한 번 여쭤볼게요\. 이어폰이 빠지면 그때는 바로 다시 여쭤봐요/);
+});

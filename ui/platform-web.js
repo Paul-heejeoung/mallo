@@ -47,7 +47,7 @@ export function web() {
     store: { get: async (k) => (k === 'welcomed' ? true : mem.get(k) ?? (k === 'look' ? chosen() : undefined)), set: async (k, v) => { mem.set(k, v); } }, // 아무것도 남기지 않는다
     secret: { get: async () => null, set: async () => {} },
     async http(r) { const x = await fetch(r.url, { method: r.method ?? 'GET' }); return { status: x.status, text: await x.text(), headers: {} }; },
-    audioRoute: async () => ({ headphones: false, name: '스피커' }), onRoute() {},
+    audioRoute: async () => ({ headphones: null, name: '' }), onRoute() {}, // 인터넷 앱은 이어폰이 꽂혔는지 알 수 없다. 모른다고 해야 틀린 말을 하지 않는다
     messages: { ready: async () => true, openSettings: async () => {}, list: async () => talks, async reply(id, text) { talks.find((t) => t.id === id).items.push({ from: '나', text, time: Date.now() }); setTimeout(() => dispatchEvent(new Event('mallo-replied')), 1500); } },
     async battery() { const b = await navigator.getBattery?.(); return b ? { percent: Math.round(b.level * 100), charging: b.charging } : null; },
     log() {},

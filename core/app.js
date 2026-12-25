@@ -493,7 +493,7 @@ export class Mallo {
       if (r !== 'say-ear') return r;
       const now = await this.platform.audioRoute();
       if (now.headphones) return 'earphones';
-      if (now.headphones === null) return (await this.confirm('이 기기로는 이어폰이 꽂혔는지 알 수 없어요. 소리가 이어폰으로만 들리시나요?')) ? 'earphones' : 'company';
+      if (now.headphones === null) return (await this.confirm(NOEAR)) ? 'earphones' : 'company';
       await this.speaker.say('아직 이어폰이 이어지지 않아서, 가리고 읽을게요.', { remember: false });
       return 'company';
     } catch { return null; } finally { this.pending ??= outer; }
@@ -1391,6 +1391,10 @@ export class Mallo {
     if (i === 'yes' || i === 'no') return this.speaker.say('무엇을 도와드릴까요?');
     const route = await this.platform.audioRoute();
     if (i === 'earphones' && route.headphones === false) return this.speaker.say('아직 이어폰이 연결되지 않았어요. 이어폰을 꽂거나 켠 뒤 다시 말씀해 주세요.');
+    if (i === 'earphones' && route.headphones == null) { // 꽂혔는지 모르는 기기(웹 버전)에서는 여쭌 뒤에만 믿는다
+      if (this.agent) return this.speaker.say('네, 알겠어요. 개인정보가 나오면 한 번 더 여쭤볼게요.', { remember: false });
+      if (!(await this.confirm(NOEAR))) i = 'company';
+    }
     await this.gate.confirm(i, route);
     if (i === 'company') { this.speaker.cover(); return this.speaker.say('네, 개인정보는 가리고 읽을게요.'); }
     return this.speaker.say(`네, 이제 개인정보도 읽어 드릴 수 있어요.${this.speaker.held.length ? ' 가려 둔 내용이 있어요. 가린 것 읽어 줘라고 말씀해 보세요.' : ''}`);
@@ -1403,6 +1407,7 @@ export class Mallo {
     let h = /스물네|24|하루/.test(text) ? 24 : /두\s?시간|2/.test(text) ? 2 : /다섯|5/.test(text) ? 5 : null;
     h ??= await this.ask('개인정보를 읽기 전에 얼마마다 여쭤볼까요? 두 시간, 다섯 시간, 하루 가운데 하나로 말씀해 주세요.', { hint: '두 시간, 다섯 시간, 하루' }).then((t) => (/스물네|24|하루/.test(t) ? 24 : /두|2/.test(t) ? 2 : 5));
     await this.gate.setHours(h);
+    if ((await this.platform.audioRoute()).headphones == null) return this.speaker.say(h === 2 ? '두 시간에 한 번 여쭤볼게요.' : '이 기기로는 이어폰이 빠진 것을 알 수 없어요. 그래서 길어도 두 시간에 한 번은 여쭤볼게요.');
     return this.speaker.say(`${h === 24 ? '하루' : h === 2 ? '두 시간' : '다섯 시간'}에 한 번 여쭤볼게요. 이어폰이 빠지면 그때는 바로 다시 여쭤봐요.`);
   }
   async #settings(text) {
@@ -1424,6 +1429,7 @@ export class Mallo {
   }
 }
 
+const NOEAR = '이 기기로는 이어폰이 꽂혔는지 알 수 없어요. 소리가 이어폰으로만 들리시나요?';
 const BY_READER = '지금은 화면 낭독기가 읽고 있어요. 목소리와 빠르기는 톡백 같은 화면 낭독기의 설정에서 바꾸실 수 있어요.';
 const clamp = (v, a, b) => Math.round(Math.min(b, Math.max(a, v)) * 100) / 100;
 /** 네/아니요 질문에 풀어서 한 대답. 묻는 일과 같은 일을 하라는 말만 승낙으로 본다 */
