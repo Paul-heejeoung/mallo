@@ -1,0 +1,6 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>보건소 진료</title><h1>진료 시간</h1>
+<table><thead><tr><th rowspan=2>과</th><th colspan=2>평일</th><th rowspan=2>토요일</th></tr><tr><th>오전</th><th>오후</th></tr></thead>
+<tbody><tr><td>내과</td><td>진료</td><td></td><td rowspan=2>휴진</td></tr><tr><td>안과</td><td colspan=2>예약한 분만</td></tr>
+<tr><td>치과</td><td><button onclick="o.textContent='치과 오전을 골랐습니다'">예약</button></td><td><button onclick="o.textContent='치과 오후를 골랐습니다'">예약</button></td><td>휴진</td></tr>
+<tr><td>영상과</td><td><img src="/o.gif" alt="진료함" width=20 height=20></td><td><img src="/x.gif" width=20 height=20></td><td>휴진</td></tr></tbody></table>
+<p id=o>아직</p><h2>예약자</h2><table><tr><th>성명</th><td><input name=userNm></td></tr><tr><th>연락처</th><td><input name=tel1 size=3> - <input name=tel2 size=4></td></tr></table></html>

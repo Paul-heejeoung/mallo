@@ -1,0 +1,12 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>웹 부품</title><h1>강좌 신청</h1>
+<x-card><p>수채화 교실, 화요일 오전 10시, 3만 원</p></x-card>
+<x-button id=b1>신청하기</x-button>
+<x-field></x-field>
+<x-banner></x-banner><p id=o>아직</p>
+<script>
+const def=(n,h,on)=>customElements.define(n,class extends HTMLElement{connectedCallback(){const r=this.attachShadow({mode:'open'});r.innerHTML=h;on?.(r,this)}});
+def('x-card','<div style="border:1px solid"><slot></slot></div>');
+def('x-button','<button><slot></slot></button>',(r)=>{r.querySelector('button').onclick=()=>{document.getElementById('o').textContent='신청됨'}});
+def('x-field','<span id=k>연락처</span><input aria-labelledby=k>');
+def('x-banner','<div style="position:fixed;bottom:0;left:0;right:0;background:#eee;padding:20px"><p>강좌 신청은 12월 26일에 마감됩니다</p><button>공지 닫기</button></div>');
+</script></html>

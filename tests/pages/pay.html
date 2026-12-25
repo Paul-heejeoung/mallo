@@ -1,0 +1,3 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>주문 결제</title><h1>주문 결제</h1><p>두부 2모</p><p>총 결제 금액 5,960원</p>
+<button onclick="go('카카오페이')">카카오페이로 결제</button><button onclick="go('바로결제')">바로결제</button><button onclick="go('예약금')">예약 및 결제</button><button onclick="go('후원')">후원하기</button><button onclick="go('구매')">즉시구매</button><button onclick="go('주문')">다음</button><p id=o>결제 전</p>
+<script>function go(w){if(w==='주문'){document.body.insertAdjacentHTML('beforeend','<div role=dialog aria-modal=true aria-label=알림><p>등록된 카드로 5,960원이 바로 결제됩니다. 진행할까요?</p><button onclick="go(\'확인\')">확인</button></div>');return}o.textContent=w+': 5,960원 결제가 승인되었습니다'}</script></html>

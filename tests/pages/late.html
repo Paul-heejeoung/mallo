@@ -1,0 +1,7 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>시외버스 조회</title>
+<header><a href="/ok.html">홈</a> <a href="/ok.html">예매 내역</a> <a href="/ok.html">고객센터</a></header>
+<h1>시외버스 조회</h1><p>수원에서 강릉, 12월 26일</p><button onclick="go()">배차 조회</button><div id=r></div>
+<script>
+const ms=+(new URLSearchParams(location.search).get('ms')||3000);
+function go(){ r.innerHTML='<p>조회 중입니다</p>'; setTimeout(()=>{ r.innerHTML='<h2>조회 결과 3건</h2><ul><li>07:20 우등 18,900원 잔여 12석</li><li>09:40 우등 18,900원 잔여 3석</li><li>13:10 일반 14,500원 매진</li></ul>'; },ms); }
+</script></html>
