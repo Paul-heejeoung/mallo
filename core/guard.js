@@ -27,15 +27,15 @@ export function checkTap(el, appName = '', near = '') {
   if (/\d\s?(원|명|매|장|개)\s?(예약|예매|구매|주문)(하기)?\s*($|,)/.test(name)) all.push('confirm');
   if (SEND_WON.test(name)) all.push('handoff');
   if (near && l.every(unsure)) all.push(around(l.some((x) => VAGUE.test(x)), near));
-  return all.includes('handoff') ? 'handoff' : all.includes('confirm') ? 'confirm' : 'ok';
+  return all.includes('handoff') ? (/^(라디오|체크|선택지)$/.test(el.role) ? 'confirm' : 'handoff') : all.includes('confirm') ? 'confirm' : 'ok'; // '계좌이체' 라디오는 고르기만 하는 것이다. 돈은 그 뒤의 버튼에서 나간다
 }
 const unsure = (x) => VAGUE.test(x) || ON.test(x);
 /** 이름만으로는 무슨 일인지 모르는 버튼인가 */
 export const vague = (el) => pieces(el.label).every(unsure);
-/** 그 버튼 바로 앞에 적힌 글. '확인'이 무엇을 확인하는지가 여기에 있다. 제목을 만나면 거기까지만 본다 */
+/** 그 버튼 바로 앞에 적힌 글. '확인'이 무엇을 확인하는지가 여기에 있다. 제목이나 뜬 창의 처음을 만나면 거기까지만 본다 */
 export function before(items, el, max = 3) {
   const at = items?.indexOf(el) ?? -1, out = [];
-  for (let i = at - 1; i >= 0 && at - i < 14 && out.length < max; i--) { if (!/^(글|제목|이미지 글자)$/.test(items[i].role)) continue; out.unshift(items[i].label); if (items[i].role === '제목') break; }
+  for (let i = at - 1; i >= 0 && at - i < 14 && out.length < max; i--) { if (/^(창|알림창|확인창|입력창)$/.test(items[i].role)) { const t = items[i].label.match(/^위에 뜬 창: (.+)/); if (t) out.unshift(t[1]); break; } if (!/^(글|제목|이미지 글자)$/.test(items[i].role)) continue; out.unshift(items[i].label); if (items[i].role === '제목') break; }
   return out.join(' ').replace(/\s+/g, ' ').slice(-240);
 }
 /** 같은 이름의 버튼이 여럿일 때 그 버튼 앞에 적힌 글. "예매"가 세 개면 어느 기차의 것인지 여기에 있다 */
