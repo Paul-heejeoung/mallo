@@ -16,10 +16,10 @@ import * as update from './update.js';
 import * as photo from './photo.js';
 import * as outside from './outside.js';
 import * as share from './shared.js';
-import { urgent, advice, cross } from './urgent.js';
+import { urgent, advice, cross, eased } from './urgent.js';
 import * as basic from './basic.js';
 import * as lite from './lite.js';
-import { detect, isHealth } from './privacy.js';
+import { detect, isHealth, mask } from './privacy.js';
 import { denies, fits, more } from './fits.js';
 import { parse, told, trap, leak, scam, verdict, CALL, ASK1394, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
@@ -735,7 +735,7 @@ export class Mallo {
   async #urgent(u, text) {
     const pf = this.platform;
     if (pf.pc || !pf.phone && !pf.eyes) { await this.speaker.say(advice(u)); return this.#call(u.to); } // 여쭙는 동안 시간만 간다
-    if (await this.#sure(`${advice(u)} 전화 앱을 열어 드릴까요?`, (t) => (urgent(t) ? { as: 'yes' } : null)) === true) return this.#call(u.to);
+    if (await this.#sure(`${advice(u)} 전화 앱을 열어 드릴까요?`, (t) => (eased(t) ? { as: 'no' } : urgent(t) ? { as: 'yes' } : null)) === true) return this.#call(u.to);
     if (u.why === 'sad') return this.speaker.say('네. 힘드실 때 언제든 다시 말씀해 주세요.');
     await this.speaker.say(`네, 열지 않을게요. 급해지면 ${u.to.split('').join(' ')} 불러 줘라고 말씀하세요.`, { remember: false });
     return this.ai ? this.#task(text) : undefined; // 급하지 않으시면 물어보신 것으로 듣는다
@@ -1370,7 +1370,7 @@ export class Mallo {
 
   #progress(t) {
     this.lastProgress = t;
-    this.#state('working', t);
+    this.#state('working', mask(t).text); // 화면 낭독기가 이 글도 읽는다
     if (Date.now() - this.lastSpoke > (this.early ? this.firstMs - 50 : 9000) && !this.pending) { this.early = false; this.lastSpoke = Date.now(); this.speaker.say(t, { remember: false, show: false }); }
   }
   async #handoff(what, where = 'phone', spot = null) { // 아직 본 화면이 없으면 열어 드릴 창도 없다
