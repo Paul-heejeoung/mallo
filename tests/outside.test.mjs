@@ -127,7 +127,7 @@ test('이름으로 문자: 기본판에서도, 온 문자가 없어도 쓸 수 �
 test('택시: 서울과 경기의 확인한 번호만 말하고, 모르는 곳은 모른다고 한다', async () => {
   const { p, m, did } = await mk(); await all(m, '복지콜 불러 줘'); assert.deepEqual(did, [['dial', '16004477']]); assert.equal(p.before, '서울 시각장애인 복지콜은 1 6 0 0, 4 4 7 7번이에요. 먼저 등록하신 분만 부를 수 있어요. 전화 화면을 열게요. 통화 버튼을 누르시면 걸려요.');
   did.length = 0; p.clear(); await all(m, '택시 불러 줘'); assert.match(m.pending.question, /어디에 사세요/); await all(m, '수원이요'); assert.deepEqual(did, [['dial', '16660420']]); assert.match(p.before, /^경기도 교통약자 콜택시는 1 6 6 6, 0 4 2 0번이에요\. 전화 화면을/);
-  const x = await mk(); await all(x.m, '콜택시 불러 줘', '부산'); assert.deepEqual(x.did, []); assert.match(x.p.all(), /부산의 장애인 콜택시 번호는 제가 아직 몰라요/); x.p.clear(); await all(x.m, '복지콜 번호 알려 줘'); assert.deepEqual(x.did, []); assert.match(x.p.all(), /1 6 0 0, 4 4 7 7번이에요/);
+  const x = await mk(); await all(x.m, '콜택시 불러 줘', '부산'); assert.deepEqual(x.did, []); assert.match(x.p.all(), /부산의 장애인 콜택시 번호는 제가 아직 몰라요/); await say(x.m, '아니요'); assert.deepEqual(x.did, []); x.p.clear(); await all(x.m, '복지콜 번호 알려 줘'); assert.deepEqual(x.did, []); assert.match(x.p.all(), /1 6 0 0, 4 4 7 7번이에요/);
 });
 test('버스와 길: 계신 곳이 그 홈페이지로 간다고 처음 한 번 여쭙고, 할 일을 다 말한 뒤 연다', async () => {
   const { p, m, did } = await mk(); await all(m, '버스 언제 와'); assert.match(m.pending.question, /계신 곳의 위치와 찾으시는 곳 이름이 그 홈페이지로 가요\. 열어 드릴까요/); await all(m, '네'); assert.deepEqual(did, [['url', gil(null)]]); assert.equal(p.before, '길동무를 열게요. 위치를 물으면 허용을 누르고, 내 주변 버스 도착 정보 버튼을 누르세요. 말로로 돌아오시려면 뒤로 가세요.');
@@ -243,4 +243,12 @@ test('도움말이 전화, 문자, 가는 길, 복지콜, 공유를 알려 주�
     assert.ok(h.includes(t), t); const x = await mk(); await all(x.m, t, ...more); if (x.m.pending) assert.fail(`${t}: ${x.m.pending.question}`); assert.deepEqual(x.did.filter(([k]) => k !== 'pick').at(-1), want, t);
   }
   const c = await boot(fake({ kind: 'desktop', phone: undefined, messages: undefined, eyes: undefined, alarms: undefined })); assert.doesNotMatch(await help(c), /전화해 줘|공유 버튼/);
+});
+test('번호를 모르는 지역의 콜택시: 여쭌 뒤 찾은 화면을 연다. AI가 있으면 AI가 찾고, 웹에서는 찾는 버튼을 드린다. 모르는 번호를 지어내지 않는다', async () => {
+  const url = `https://search.naver.com/search.naver?query=${encodeURIComponent('부산 장애인 콜택시 전화번호')}`;
+  const a = await mk(); await all(a.m, '장애인 콜택시 불러 줘', '부산'); assert.match(a.m.pending.question, /부산의 장애인 콜택시 번호는 제가 아직 몰라요\. 네이버에서 찾은 화면을 열어 드릴까요/); assert.deepEqual(a.did, []); await say(a.m, '네'); assert.deepEqual(a.did, [['url', url]]); assert.match(a.p.before, /네이버 화면이 열려요/, '연 다음이 아니라 열기 전에 말한다');
+  const b = await mk(); await all(b.m, '장애인 콜택시 불러 줘', '부산', '아니요'); assert.deepEqual(b.did, []); assert.match(b.p.all(), /네, 하지 않을게요/);
+  const e = await mk({ openUrl: async () => { throw Error('없음'); } }); await all(e.m, '장애인 콜택시 불러 줘', '부산', '네'); assert.match(e.p.spoken.at(-1), /인터넷 앱을 열지 못했어요/);
+  const c = await mk(), got = brain(c.m, ['open_outside', { what: 'call', to: '051-123-4567', who: '부산 콜택시' }]); await all(c.m, '장애인 콜택시 불러 줘', '부산'); assert.match(c.m.pending.question, /인터넷에서 찾아볼까요/); await say(c.m, '네'); assert.match(c.m.pending.question, /0 5 1, 1 2 3, 4 5 6 7번으로 전화 화면을 열까요/); await say(c.m, '네'); assert.deepEqual(c.did, [['dial', '0511234567']]); assert.ok(got.length);
+  const w = await mk({ kind: 'web', lite: true, link: true, eyes: null, alarms: null, outside: { tel: true } }); brain(w.m, ['finish', { summary: '없음' }]); await all(w.m, '장애인 콜택시 불러 줘', '부산'); assert.equal(w.m.pending, null, '웹의 AI는 찾지 못하므로 여쭙지 않는다'); assert.deepEqual(w.p.events.filter((e) => e.type === 'link').map((e) => [e.label, e.url]), [['네이버에서 부산 장애인 콜택시 전화번호 찾기', url]]); assert.match(w.p.all(), /화면의 네이버에서 부산 장애인 콜택시 전화번호 찾기 버튼을 누르시면/); assert.doesNotMatch(w.p.all(), /전화 화면/);
 });

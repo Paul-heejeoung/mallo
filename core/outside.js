@@ -236,12 +236,21 @@ async function cab(c, w) {
     const a = await c.ask(n ? '서울, 수원, 부산처럼 도시 이름만 말씀해 주세요.' : '콜택시 번호는 지역마다 달라요. 어디에 사세요? 도시 이름만 말씀해 주세요.'); if (NO.test(clean(a)) || n === 2) return c.tell('네, 다음에 다시 말씀해 주세요.');
     city = cityIn(a) ?? (taxi(a) ? a.replace(/[.!?]+$/, '').replace(/(이에요|예요|이요|요)$/, '').trim() : null); if (cityIn(a)) await st.set('city', city);
   }
-  p ??= taxi(city); if (!p) return c.tell(`${city}의 장애인 콜택시 번호는 제가 아직 몰라요. 시청이나 군청에 물어보시고 번호를 말씀해 주시면, 전화 화면에 채워 드려요.`);
+  p ??= taxi(city); if (!p) return hunt(c, `${city} 장애인 콜택시 전화번호`, `${city}의 장애인 콜택시 번호는 제가 아직 몰라요.`);
   const first = !(await st.get('out.taxi')), about = `${p.where} ${josa(p.name, '은/는')} ${spell(p.num)}번이에요.${first || w.tell ? ' 먼저 등록하신 분만 부를 수 있어요.' : ''}`; if (first) await st.set('out.taxi', true);
   if (w.tell) return c.tell(`${about} 전화하시려면 ${p === BOK ? '복지콜' : '콜택시'} 불러 줘라고 하세요.`);
   if (!pf.outside.dial) { c.link(`${p.name}에 전화 걸기`, `tel:${p.num}`); return c.tell(`${about} 화면의 전화 걸기 버튼을 누르시면 걸려요.`); }
   await c.say(`${about} 전화 화면을 열게요. ${PRESS}`);
   return (await pf.outside.dial(p.num)) ? 'open' : c.tell(`전화 화면을 열지 못했어요. 휴대폰의 전화 앱에서 ${spell(p.num)}번을 누르세요.`);
+}
+async function net(c, url) { try { await c.pf.openUrl(url); return 'open'; } catch (e) { if (e instanceof Cancelled) throw e; c.pf.log?.(String(e)); return c.tell('인터넷 앱을 열지 못했어요.'); } }
+/** 모르는 번호는 지어내지 않고 찾는 길을 드린다. AI가 있으면 AI가 찾아 전화 화면까지 잇고, 없으면 찾은 화면을 연다. 웹에서는 AI도 찾지 못해서 누르실 버튼을 드린다 */
+async function hunt(c, q, no) {
+  const { pf } = c, url = `https://search.naver.com/search.naver?query=${encodeURIComponent(q)}`;
+  if (!pf.outside.dial) { c.link(`네이버에서 ${q} 찾기`, url); return c.tell(`${no} 화면의 네이버에서 ${q} 찾기 버튼을 누르시면, 찾은 화면이 새로 열려요.`); }
+  if (!(await c.confirm(`${no} ${c.ai ? '인터넷에서 찾아볼까요?' : '네이버에서 찾은 화면을 열어 드릴까요?'}`))) return c.tell('네, 하지 않을게요. 번호를 아시면 번호로 전화해 달라고 말씀하셔도 돼요.');
+  if (c.ai) return c.task(`${q} 찾아서 전화 화면을 열어 줘`);
+  await c.say('네이버 화면이 열려요. 번호를 들으신 뒤 말로로 돌아와 번호를 말씀하시면, 전화 화면에 채워 드려요.'); return net(c, url);
 }
 /** 버스와 지하철이 언제 오는지, 가는 길. 계신 곳을 그 홈페이지가 알게 되므로 처음 한 번은 여쭌다 */
 async function road(c, w, text) {
@@ -251,7 +260,7 @@ async function road(c, w, text) {
   const how = to ? `위치를 물으면 허용을 누르세요. 목록에서 ${josa(to, '을/를')} 고르고, 여기까지 길찾기 버튼을 누르면 가는 길이 나와요.` : `위치를 물으면 허용을 누르고, 내 주변 ${/지하철|전철/.test(text ?? '') ? '지하철' : '버스'} 도착 정보 버튼을 누르세요.`;
   if (pf.link) { c.link('길동무 열기', gil(to)); await c.tell(`화면의 길동무 열기 버튼을 누르세요. ${how}`); return 'open'; }
   await c.say(`길동무를 열게요. ${how} 말로로 돌아오시려면 뒤로 가세요.`);
-  try { await pf.openUrl(gil(to)); return 'open'; } catch (e) { if (e instanceof Cancelled) throw e; pf.log?.(String(e)); return c.tell('인터넷 앱을 열지 못했어요.'); }
+  return net(c, gil(to));
 }
 async function lamp(c) {
   const { pf } = c, E = pf.eyes, st = pf.store;
