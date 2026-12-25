@@ -149,7 +149,7 @@ static class App {
             b.Append(' ', deep).Append($"{e.CurrentControlType - 50000} \"{name.Substring(0, Math.Min(80, name.Length))}\" [{e.CurrentClassName}] #{e.CurrentAutomationId} {e.CurrentFrameworkId} h={e.CurrentNativeWindowHandle} {r.left},{r.top},{r.right},{r.bottom}{(e.CurrentIsOffscreen != 0 ? " 안보임" : "")}{(e.CurrentIsEnabled == 0 ? " 못누름" : "")}{(e.CurrentIsControlElement == 0 ? " 날것" : "")}");
             foreach (var (what, id) in kinds) { object has = e.GetCurrentPropertyValue(id); if (has is bool y && y) b.Append(' ').Append(what); }
             if (old != null) b.Append($" 옛:{old.CurrentRole}/{old.CurrentDefaultAction}/{(pass ? "***" : (old.CurrentValue ?? "").Replace("\r", " ").Replace("\n", " "))}"); b.Append('\n');
-            for (var c = u.RawViewWalker.GetFirstChildElement(e); c != null; c = u.RawViewWalker.GetNextSiblingElement(c)) Go(c, deep + 1);
+            int m = 0; for (var c = u.RawViewWalker.GetFirstChildElement(e); c != null && m++ < 40; c = u.RawViewWalker.GetNextSiblingElement(c)) Go(c, deep + 1); // 긴 목록은 앞의 마흔 줄만
         }
         try { Go(u.ElementFromHandle(h), 0); } catch (Exception e) { b.Append(e.Message); } return b.ToString();
     }
@@ -157,7 +157,7 @@ static class App {
     /** 깃허브의 윈도우는 관리자 권한으로 돈다. 실제로 쓰는 것과 같게 보통 권한으로 내려서 띄운다 */
     static int Medium(string[] a) {
         // 보통 권한인 시험이 이 파일을 만들면 관리자 권한 창을 띄우고, 지우면 닫는다
-        var flag = Path.GetFullPath("high.flag"); File.Delete(flag); var t2 = new Thread(() => { for (;;) { while (!File.Exists(flag)) Thread.Sleep(100); var f = new Form { Text = "관리자 창", Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(240, 160) }; f.Controls.Add(new Button { Text = "관리자 단추", Bounds = new Rectangle(20, 20, 120, 28) }); var w = new System.Windows.Forms.Timer { Interval = 100, Enabled = true }; w.Tick += (s, e) => { if (!File.Exists(flag)) f.Close(); }; Application.Run(f); w.Dispose(); } }) { IsBackground = true }; t2.SetApartmentState(ApartmentState.STA); t2.Start();
+        var flag = Path.GetFullPath("high.flag"); File.Delete(flag); var t2 = new Thread(() => { for (;;) { while (!File.Exists(flag)) Thread.Sleep(100); var f = new Form { Text = "관리자 창", Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(240, 160) }; f.Controls.Add(new Button { Text = "관리자 단추", Bounds = new Rectangle(20, 20, 120, 28) }); var w = new System.Windows.Forms.Timer { Interval = 100, Enabled = true }; w.Tick += (s, e) => { if (!File.Exists(flag)) f.Close(); }; f.Shown += (s, e) => { keybd_event(18, 0, 0, IntPtr.Zero); SetForegroundWindow(f.Handle); keybd_event(18, 0, 2, IntPtr.Zero); }; Application.Run(f); w.Dispose(); } }) { IsBackground = true }; t2.SetApartmentState(ApartmentState.STA); t2.Start();
         OpenProcessToken(Process.GetCurrentProcess().Handle, 0xF01FF, out var t); DuplicateTokenEx(t, 0x2000000, IntPtr.Zero, 2, 1, out var low); ConvertStringSidToSidW("S-1-16-8192", out var sid);
         var label = Marshal.AllocHGlobal(16); Marshal.WriteIntPtr(label, sid); Marshal.WriteInt32(label, 8, 0x20); if (!SetTokenInformation(low, 25, label, 16)) throw new System.ComponentModel.Win32Exception();
         var s = new STARTUP { cb = Marshal.SizeOf(typeof(STARTUP)), flags = 0x100, i = GetStdHandle(-10), o = GetStdHandle(-11), e = GetStdHandle(-12) }; foreach (var h in new[] { s.i, s.o, s.e }) SetHandleInformation(h, 1, 1);
@@ -169,6 +169,7 @@ static class App {
     delegate bool Each(IntPtr h, IntPtr l);
     [DllImport("user32")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
     [DllImport("user32")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32")] static extern bool GetCursorPos(out Point p);
     [DllImport("user32")] static extern bool EnumWindows(Each f, IntPtr l);
     [DllImport("user32")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
