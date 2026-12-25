@@ -18,6 +18,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 
 /** 휴대폰이 이미 가진 화면으로 이어 준다: 전화, 문자, 연락처 고르기, 시계 앱의 알람, 방의 밝기. 걸고 보내는 마지막 버튼은 언제나 본인이 누르신다. */
 final class Outside {
@@ -85,9 +86,13 @@ final class Outside {
     private void light(Core.Reply re) {
         SensorManager m = (SensorManager) core.app.getSystemService(Context.SENSOR_SERVICE); Sensor s = m == null ? null : m.getDefaultSensor(Sensor.TYPE_LIGHT);
         if (s == null) { re.ok(null); return; }
-        float[] v = {-1};
-        SensorEventListener l = new SensorEventListener() { @Override public void onSensorChanged(SensorEvent e) { v[0] = Math.max(v[0], e.values[0]); } @Override public void onAccuracyChanged(Sensor x, int n) { } }; // 손이 스치는 순간의 어두움에 속지 않게 가장 밝은 값을 쓴다
+        float[] v = {-1}; ArrayList<Float> seen = new ArrayList<>();
+        SensorEventListener l = new SensorEventListener() { @Override public void onSensorChanged(SensorEvent e) { v[0] = e.values[0]; } @Override public void onAccuracyChanged(Sensor x, int n) { } };
         if (!m.registerListener(l, s, SensorManager.SENSOR_DELAY_UI)) { re.ok(null); return; }
-        core.main.postDelayed(() -> { m.unregisterListener(l); re.ok(v[0] < 0 ? null : (double) v[0]); }, 1200);
+        // 값이 바뀔 때만 오므로 0.1초마다 적어 가운데 값을 쓴다. 처음에 따라오는 지난번 값이나, 손이 스치는 순간의 어두움에 속지 않는다
+        core.main.postDelayed(new Runnable() { int n; @Override public void run() {
+            if (v[0] >= 0) seen.add(v[0]); if (++n < 12) { core.main.postDelayed(this, 100); return; }
+            m.unregisterListener(l); Collections.sort(seen); re.ok(seen.isEmpty() ? null : (double) seen.get(seen.size() / 2));
+        } }, 100);
     }
 }
