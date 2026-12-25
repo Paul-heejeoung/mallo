@@ -233,14 +233,15 @@ static class Hands {
     static string Dull(IntPtr h) => h + Regex.Replace(Title(h), @"\d", ""); // 같은 인터넷 창이라도 제목이 달라지면 딴 화면이니 다시 기다린다. 제목 속의 시계나 새 소식 개수는 치지 않는다
     static View Read() => Keep(Scan());
     static View Scan() {
-        var t = Stopwatch.StartNew(); View v; bool again = false;
+        var t = Stopwatch.StartNew(); View v;
+        bool Again() { if (job.clock.ElapsedMilliseconds > 4500) return false; Log("again"); return true; } // 막 켜진 프로그램은 창을 띄워 놓고도 몇 초 동안 대답하지 못한다. 아주 멈춘 것이 아니면 더 물어본다
         for (;;) {
             // 막 뜨는 창은 앞자리부터 차지하고 조금 있다가 보인다. 그사이에 뒤의 창이나 바탕 화면을 읽지 않는다
             v = About(Target()); var f = GetForegroundWindow(); if (f != v.h && f != IntPtr.Zero && !Shown(f) && !IsIconic(f) && !Mine(f) && !SHELL.Contains(Class(f))) { bool wait; string k = Dull(f); lock (dull) wait = !dull.Contains(k) && (t.ElapsedMilliseconds < 2500 && job.clock.ElapsedMilliseconds < 5000 || !dull.Add(k)); if (wait) { Thread.Sleep(100); continue; } }
             if (v.h == IntPtr.Zero) return v;
             if (Above(v.h)) { v.locked = true; return v; }
-            if (!Alive(v.h)) throw new Say(MUTE);
-            var r = new Reader(v); try { r.Go(); } catch (COMException e) when (e.HResult == SLOW && !again) { again = true; Log("again"); continue; } // 막 켜진 프로그램은 처음 묻는 말에 2초를 넘겨 답하기도 한다. 창이 살아 있으면 한 번 더 묻는다
+            if (!Alive(v.h)) { if (!IsHungAppWindow(v.h) && Again()) continue; throw new Say(MUTE); }
+            var r = new Reader(v); try { r.Go(); } catch (COMException e) when (e.HResult == SLOW && Again()) { continue; }
             // 막 뜨는 창과, 처음 물어볼 때에야 속을 내놓는 인터넷 창은 조금 기다린다. 끝내 안 나오면 도구만 읽어 놓고 그것이 전부인 척하지 않고 아직 바쁘다고 한다. 정말 빈 화면일 수도 있어 다음부터는 기다리지 않는다
             bool late = r.Web ? r.docs == 0 : v.items.Count(o => !o.ContainsKey("bar")) == 0, soon = late && r.Web && r.webs == 0 && (r.page != IntPtr.Zero ? !Any(r.page) : Class(v.h) == "MozillaWindowClass"); // soon: 문서가 아직 나오지도 않았다
             string key = Dull(v.h); lock (dull) { if (!late) { dull.Remove(key); break; } if (dull.Contains(key)) break; if (soon ? job.clock.ElapsedMilliseconds > 6000 : t.ElapsedMilliseconds > (r.Web ? 2500 : 1200)) { dull.Add(key); if (soon) { v.busy = true; v.items.Clear(); v.nodes.Clear(); } break; } }
@@ -486,19 +487,21 @@ static class Hands {
     }
     /** 누르지 않고 초점만 그 항목에 대 놓는다. 화면 낭독기가 그 자리를 읽어 드리고, 누르는 것은 쓰는 분이 key로 직접 하신다. 누르는 명령도 마우스도 쓰지 않는다 */
     static object Rest(int item) {
-        var n = Get(item); var v = view; var e = n.e; bool mild = n.fw == "Chrome" || n.fw == "Gecko" || n.fw == "XAML", typed = n.role == "입력칸" || n.multi; var no = new Say("그 자리로 옮기지 못했습니다.");
-        // 글 쓰는 칸에는 누르는 키가 없다. 거기서 스페이스를 치면 빈칸이 들어간다. 옛 선택 상자도 스페이스로 펼쳐지지 않는다
-        job.key = !n.tap || typed || n.role == "선택 상자" && !mild ? null : n.role == "링크" || n.role == "메뉴" || n.role == "항목" || n.role == "선택지" ? "enter" : "space";
+        var n = Get(item); var v = view; var e = n.e; bool mild = n.fw == "Chrome" || n.fw == "Gecko" || n.fw == "XAML", typed = n.role == "입력칸" || n.multi, row = n.role == "항목" && n.type != TREEITEM && !mild && n.fw != "WPF"; var no = new Say("그 자리로 옮기지 못했습니다.");
+        // 글 쓰는 칸에는 누르는 키가 없다. 거기서 스페이스를 치면 빈칸이 들어간다. 옛 선택 상자는 스페이스로 펼쳐지지 않고, 옛 나무와 WPF의 줄은 엔터로 열린다는 보장이 없다
+        job.key = !n.tap || typed || !mild && (n.role == "선택 상자" || n.role == "항목" && !row) ? null : n.role == "링크" || n.role == "메뉴" || n.role == "항목" || n.role == "선택지" ? "enter" : "space";
         if (n.spot || n.type == GROUP || e.CurrentIsEnabled == 0 || e.CurrentIsKeyboardFocusable == 0) throw no; // 묶음은 초점을 받는다고 해 놓고 속의 라디오에 넘긴다
-        // 초점만 가도 골라져 버리는 것이 있다. 옛 윈도우의 라디오에는 그러지 말라고 미리 일러두고, 말릴 길이 없는 것(탭, 윈폼의 라디오, 옛 목록의 선택지)은 옮기지 않는다
-        bool hush = n.type == RADIO && n.fw == "Win32" && Is(n.hwnd, "button"); if (!hush && !mild && (n.role == "탭" || n.fw != "WPF" && (n.type == RADIO || n.role == "선택지")) && Pat<IUIAutomationSelectionItemPattern>(e, 10010) is IUIAutomationSelectionItemPattern p && p.CurrentIsSelected == 0) throw no;
+        // 초점만 가도 골라져 버리는 것이 있다. 옛 윈도우의 라디오에는 그러지 말라고 미리 일러두고, 말릴 길이 없는 것(탭, 나무, 윈폼의 라디오, 옛 목록의 선택지)은 옮기지 않는다
+        var pick = Pat<IUIAutomationSelectionItemPattern>(e, 10010); bool Picked() => pick == null || pick.CurrentIsSelected != 0;
+        bool hush = n.type == RADIO && n.fw == "Win32" && Is(n.hwnd, "button"); if (!hush && !mild && (n.role == "탭" || n.type == TREEITEM || n.fw != "WPF" && (n.type == RADIO || n.role == "선택지")) && !Picked()) throw no;
         if (!Front(v.h)) throw new Say("그 프로그램을 앞으로 가져오지 못했습니다."); Check(false);
         try { if (e.CurrentIsOffscreen != 0) { Pat<IUIAutomationScrollItemPattern>(e, 10017)?.ScrollIntoView(); Thread.Sleep(200); } } catch (COMException x) when (x.HResult != SLOW) { Log($"scroll 0x{x.HResult:X8}"); }
         if (hush) Msg(n.hwnd, 0xF8, 1);
         try {
             for (int i = 0; i < 3; i++) {
                 Check(false); if (!Focus(e) && n.role == "링크" && !mild && uia.ControlViewWalker.GetParentElement(e) is IUIAutomationElement up) Focus(up); // 윈폼의 링크는 글 덩이가 초점을 받아 속의 링크로 넘긴다
-                Thread.Sleep(150); if (Ahead(v.h) && Held(e)) return new D { ["ok"] = true, ["key"] = job.key }; // 잠깐 갔다가 빼앗기는 화면이 있어 조금 뒤에 다시 본다
+                try { if (row && !Picked() && Held(e)) pick.Select(); } catch (COMException x) when (x.HResult != SLOW) { Log($"pick 0x{x.HResult:X8}"); } // 탐색기와 옛 목록에서 엔터는 초점이 간 것이 아니라 골라 둔 것을 연다. 화살표로 옮겨 가면 저절로 골라지는 것과 같게 한다
+                Thread.Sleep(150); if (Ahead(v.h) && Held(e) && (!row || Picked())) return new D { ["ok"] = true, ["key"] = job.key }; // 잠깐 갔다가 빼앗기는 화면이 있어 조금 뒤에 다시 본다
             }
         } finally { if (hush) Msg(n.hwnd, 0xF8, 0); }
         throw no;
