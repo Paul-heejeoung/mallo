@@ -274,6 +274,7 @@ export class Mallo {
     if (mem) { this.platform.signal('heard'); return this.#guard(() => this.#memory(mem)); }
     const by = !forced && !this.pending && !this.agent && !this.busy && text.match(/^(?:(화면\s?낭독기|톡백|보이스\s?오버|센스\s?리더|엔브이디에이|NVDA)|(말로|네|니)?\s?(?:목소리|음성))(?:으로|로)\s?(?:만\s?)?(?:읽어|말해|들려|들을래|듣기|답해|바꿔)\s?(?:줘|줘요|주세요|줄래)?[.!?]?$/i);
     if (by && (by[1] || by[2])) { this.platform.signal('heard'); return this.#guard(async () => { await this.setVoice(by[1] ? 'reader' : 'mallo'); return this.speaker.say(by[1] ? '네, 이제 답은 화면 낭독기가 읽어요. 되돌리시려면 말로 목소리로 읽어 줘라고 하세요.' : '네, 이제 제 목소리로 읽을게요.'); }); }
+    const by2 = !forced && !this.pending && !this.agent && !this.busy && sound.ofReader(text); if (by2) { this.platform.signal('heard'); return this.#guard(() => this.#readerVoice(by2)); } // 톡백의 빠르기와 목소리
     const din = !forced && !this.pending && !this.agent && !this.busy && sound.twice(text); if (din) { this.platform.signal('heard'); return this.#guard(() => this.#din(din)); } // 말로 목소리와 톡백이 함께 들리신다
     if (this.platform.callKey && !forced && !this.pending && !this.agent && !this.busy) { const d = desk.wants(text) ?? desk.wants(text.split(/(?<=[.?!])\s+/).at(-1)); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#desk(d)); } }
     const idle = !forced && !this.pending && !this.agent && !this.busy, dk = this.speaker.deck, held = this.worker?.held;
@@ -1635,6 +1636,13 @@ export class Mallo {
   async #gone() {
     if (this.gate.trust?.how !== 'company' && !this.speaker.held.length) return this.speaker.say('네, 알겠어요.');
     return (await this.confirm('이제 혼자 계세요?')) ? this.#stateChange('alone') : this.speaker.say('네, 개인정보는 계속 가릴게요.');
+  }
+  /** 화면 낭독기의 빠르기·목소리·크기. 크기는 휴대폰에서 바로 바꾸고, 목소리는 그 설정을 열고, 빠르기는 어느 화면에서든 쓰실 수 있는 손짓을 알려 드린다 */
+  async #readerVoice(w) {
+    const pf = this.platform, tell = sound.howReader(w, pf.kind, pf.os), phone = pf.kind === 'android' && !/보이스오버/.test(w.name);
+    if (phone && /er$/.test(w.k) && pf.setVolume) { await pf.setVolume(w.k === 'louder' ? 1 : -1); return this.speaker.say(`${w.k === 'louder' ? '키웠어요' : '줄였어요'}. 더 ${w.k === 'louder' ? '키우시려면' : '줄이시려면'} 한 번 더 말씀하세요.`, { remember: false }); }
+    if (phone && w.k === 'voice' && pf.direct?.setting) { await this.speaker.say('톡백의 목소리는 휴대폰에서 글자를 읽어 주는 목소리를 따라가요. 그 설정 화면을 열게요.'); await this.speaker.settled(); return (await pf.direct.setting('voice', null)) ? undefined : this.speaker.say('설정 화면을 열지 못했어요.'); }
+    return this.speaker.say(tell);
   }
   /** 화면 낭독기 이름을 말씀하지 않으셨으면 여쭌 뒤에 바꾼다. 꺼져 있는데 바꾸면 아무 소리도 나지 않는다 */
   async #din(how) {

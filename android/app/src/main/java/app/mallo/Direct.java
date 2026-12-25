@@ -25,7 +25,7 @@ import java.util.Map;
 /** 따로 허락받지 않고도 휴대폰이 바로 할 수 있는 일: 다른 앱의 소리 멈추기, 손전등, 진동과 벨소리, 꼭 맞는 설정 화면, 통화 기록. 하고 나서 정말 그렇게 되었는지 다시 보고 알려 준다. */
 final class Direct {
     private static final Map<String, String> PAGE = Map.ofEntries(
-            Map.entry("notify", "android.settings.NOTIFICATION_SETTINGS"), Map.entry("wifi", Settings.ACTION_WIFI_SETTINGS), Map.entry("bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS), Map.entry("data", "android.settings.DATA_USAGE_SETTINGS"), Map.entry("network", Settings.ACTION_WIRELESS_SETTINGS),
+            Map.entry("notify", "android.settings.NOTIFICATION_SETTINGS"), Map.entry("voice", "com.android.settings.TTS_SETTINGS"), Map.entry("wifi", Settings.ACTION_WIFI_SETTINGS), Map.entry("bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS), Map.entry("data", "android.settings.DATA_USAGE_SETTINGS"), Map.entry("network", Settings.ACTION_WIRELESS_SETTINGS),
             Map.entry("airplane", Settings.ACTION_AIRPLANE_MODE_SETTINGS), Map.entry("display", Settings.ACTION_DISPLAY_SETTINGS), Map.entry("sound", Settings.ACTION_SOUND_SETTINGS), Map.entry("access", Settings.ACTION_ACCESSIBILITY_SETTINGS),
             Map.entry("location", Settings.ACTION_LOCATION_SOURCE_SETTINGS), Map.entry("dnd", "android.settings.ZEN_MODE_SETTINGS"), Map.entry("battery", Settings.ACTION_BATTERY_SAVER_SETTINGS), Map.entry("security", Settings.ACTION_SECURITY_SETTINGS));
     private final Core core;
