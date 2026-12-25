@@ -116,6 +116,29 @@ button:active{transform:translateY(2px)}
 #easy button{min-height:3.8rem;text-align:left}
 :root[data-reader] .own{display:none!important}
 
+/* 가전 버튼판: 화면 한 장이 기계의 버튼판이다. 넘기지 않고 손가락으로 짚어 볼 수 있어야 하므로, 글자를 아주 크게 쓰셔도 한 화면에 들어오게 한다.
+   누르는 자리는 빈틈없이 맞닿고, 눈에는 버튼 모양이 떨어져 보인다 */
+#pad{display:flex;flex-direction:column;gap:min(.6rem,12px);min-height:100vh;min-height:100dvh;padding:min(.6rem,12px) 0 max(min(.6rem,12px),env(safe-area-inset-bottom))}
+:root[data-width=slim] main:has(#pad:not([hidden])){max-width:20rem} /* 칸이 손가락보다 좁아지지 않게 */
+#pad h1{flex:none;margin:0;font-size:min(1.3rem,6.4vw,34px);line-height:1.25}
+#pad-rows{flex:1 1 0;min-height:calc(var(--n,3)*48px);display:grid;grid-template-rows:repeat(var(--n,3),minmax(48px,1fr));margin:0 -3px}
+.keys{display:flex}.keys i{flex:1 1 0}
+.keys button{position:relative;flex:1 1 0;min-width:0;min-height:0;padding:0;border:0;border-radius:0;background:none}
+@media (hover:hover){.keys button:hover{background:none!important}.keys button:hover span{border-color:var(--ink)}}
+.keys button:active{transform:none}.keys button:active span{background:var(--soft)}
+.keys span{position:absolute;inset:3px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15em;padding:2px;border:2px solid var(--edge);border-radius:min(1rem,16px);background:var(--panel);font-size:min(1.3rem,5.6vw,34px);line-height:1.15;font-weight:800;text-align:center}
+.keys small{font-size:.72em;font-weight:600;color:var(--ink2)}
+.keys .blank span{border-style:dashed;background:none}
+.keys .mark span{border-width:4px;border-color:var(--go-edge)}
+.keys .here span{background:var(--go);color:var(--go-ink);border-color:var(--go-edge);border-width:4px}.keys .here small{color:inherit}
+.keys button:focus-visible{outline-offset:-4px;z-index:1}
+#pad-note{flex:none;margin:0;font-size:min(.95rem,4.4vw,24px);line-height:1.4}
+.pad-bar{flex:none;display:flex;gap:min(.6rem,12px)}
+.pad-bar button{flex:1 1 0;min-width:0;min-height:min(3.4rem,72px);padding:.3rem min(.6rem,12px);font-size:min(1.1rem,4.8vw,30px)}
+#pad-ask{background:var(--go);color:var(--go-ink);border-color:var(--go-edge)}
+@media (hover:hover){#pad-ask:hover{background:var(--go)!important;text-decoration:underline}}
+:root[data-state=listening] #pad-ask{box-shadow:0 0 0 3px var(--panel),0 0 0 7px var(--ink)}
+
 .row{display:flex;gap:.5rem;min-width:0}.wrap{flex-wrap:wrap}
 label{display:block;font-weight:700;margin-bottom:.35rem}
 input,select,textarea{width:100%;min-height:3rem;padding:.55rem min(.85rem,16px);border:2px solid var(--edge);border-radius:.8rem;background:var(--panel)}

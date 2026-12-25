@@ -10,7 +10,7 @@ import * as skills from './skills.js'; import * as screen from './screen.js'; im
 import * as desk from './desk.js';
 import { PEOPLE } from './names.js'; import { finishLogin, connectAi, loadAi, forgetAi, saveAi, ANSWERS, GUIDE } from './connect.js';
 import { josa } from './text.js';
-import * as eyes from './eyes.js';
+import * as eyes from './eyes.js'; import * as board from './board.js';
 import * as update from './update.js';
 import * as photo from './photo.js';
 import { denies, fits, more } from './fits.js';
@@ -262,6 +262,7 @@ export class Mallo {
     if (!forced && !this.pending && LENGTH(text)) return this.setLength(LENGTH(text));
     const letter = this.platform.messages && !forced && !this.pending && !this.agent ? parse(text) : null;
     if (letter && !this.busy) { this.platform.signal('heard'); return this.#guard(() => this.#letters(letter, text)); }
+    const plate = !forced && !this.pending && !this.agent && !this.busy && board.wants(text, { open: this.#plate() }); if (plate) { this.platform.signal('heard'); return this.#guard(() => this.#gear(plate, text)); }
     const on = this.platform.phone && !forced && !this.pending && !this.agent && !this.busy && seen(text, this.platform);
     if (on && on.sure !== false && !on.into) { this.platform.signal('heard'); return this.#guard(() => this.#onScreen(on, text)); }
     if (this.platform.eyes && this.paper && this.now() - this.paper.at < 600000 && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsCheck(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeAgain()); }
@@ -723,6 +724,64 @@ export class Mallo {
     this.platform.signal('done'); this.paper = { at: this.now(), lines: r.lines }; return r;
   }
 
+  // ── 가전 버튼판: 기계의 버튼 이름을 휴대폰 화면에 같은 자리로 ────
+  /** 방금 보신 버튼판. 조금 지나면 이어지는 말로 듣지 않는다 */
+  #plate() { return this.pad && this.now() - this.pad.at < 300000 ? this.pad.b : null; }
+  async #boards() { const v = await this.platform.store.get('boards'); return Array.isArray(v) ? v.filter((b) => b?.name && Array.isArray(b.rows)) : []; }
+  async #keep(b) { const l = (await this.#boards()).filter((x) => x.name !== b.name); await this.platform.store.set('boards', [b, ...l]); }
+  /** 다 들으신 뒤에 화면을 버튼판으로 바꾼다. at: 톡백을 대 놓을 칸 */
+  async #lift(b, at) { const n = this.stops; await this.speaker.settled(); if (this.stops !== n) return; this.pad = { b, at: this.now() }; this.emit({ type: 'pad', board: b, at }); }
+  async #gear(w, text) {
+    const pf = this.platform, say = (t) => this.speaker.say(t), l = await this.#boards(), open = this.#plate(), key = (s) => s.replace(/\s/g, '');
+    if (w.risk === 'never') return say('비밀번호를 누르는 기계나 몸에 쓰는 의료기기는 제가 잘못 알려 드리면 위험해서 버튼판을 만들지 않아요. 제조사 고객센터나 믿을 수 있는 분께 물어봐 주세요.');
+    if (w.risk === 'hot') { // 손으로 더듬다 데거나 켜질 수 있다
+      if (!pf.eyes) return say(`${josa(w.gear, '은/는')} 손으로 버튼을 찾다가 데거나 켜질 수 있어서 버튼판을 만들지 않아요.`);
+      return (await this.confirm(`${josa(w.gear, '은/는')} 손으로 버튼을 찾다가 데거나 켜질 수 있어서, 자리는 알려 드리지 않아요. 적힌 글자만 읽어 드릴까요?`)) ? this.#see() : say('네. 자주 쓰시는 버튼에는 볼록 스티커를 붙여 두시는 것이 안전해요. 가전 회사 고객센터에 점자 스티커가 있는지 물어보세요.');
+    }
+    if (w.do === 'list') return say(l.length ? `저장한 버튼판이 ${l.length}개 있어요. ${josa(l.map((b) => b.name).join(', '), '이에요/예요')}. ${l[0].name} 버튼판 열어 줘라고 하시면 열어요.` : pf.eyes ? '저장한 버튼판이 없어요. 기계 앞에서 세탁기 버튼 읽어 줘라고 하시면 만들어 드려요.' : '저장한 버튼판이 없어요.');
+    // 기계 이름을 안 부르셨으면 방금 보신 것, 하나뿐이면 그것
+    let name = w.gear ?? open?.name ?? (l.length === 1 ? l[0].name : null);
+    if (!pf.eyes && !(w.do === 'drop' && l.length)) return this.#sample(w, open);
+    if (!name && l.length) { const a = await this.ask(`어느 버튼판이요? ${josa(l.map((b) => b.name).join(', '), '이/가')} 있어요.`, { hint: l.map((b) => b.name).join(', ') }); name = l.find((b) => key(a).includes(key(b.name)))?.name; if (!name) return say('그런 버튼판은 없어요.'); }
+    if (!name) return say('저장한 버튼판이 없어요. 기계 앞에서 세탁기 버튼 읽어 줘라고 말씀해 주세요.');
+    const had = l.find((b) => key(b.name) === key(name)) ?? (open && key(open.name) === key(name) ? open : null);
+    if (w.do === 'drop') { if (!had) return say(`${name} 버튼판은 저장한 적이 없어요.`); if (!(await this.confirm(`${name} 버튼판을 지울까요?`))) return say('네, 그대로 둘게요.'); await pf.store.set('boards', l.filter((b) => b !== had)); if (this.pad?.b.name === had.name) this.pad = null; return say(`${name} 버튼판을 지웠어요.`); }
+    // "세탁기 전원 버튼"은 스마트홈 앱의 버튼일 수도 있다. 저장한 것이 없으면 지금 화면부터 본다
+    if (w.do === 'where' && !had && pf.phone) { const s = seen(text, pf); if (s?.sure === false && await pf.phone.ready().catch(() => false) && await this.#onScreen(s, text)) return; }
+    let b = had; if (w.do === 'read' && had && !w.again) { if (!(await this.confirm(`저장해 둔 ${name} 버튼판이 있어요. 그것을 열까요?`))) b = null; }
+    else if (w.do === 'read') b = null; else if (!had && !(await this.confirm(`${name} 버튼은 아직 본 적이 없어요. 지금 카메라로 볼까요?`))) return say(`네, ${name} 앞에서 ${name} 버튼 읽어 줘라고 말씀해 주세요.`);
+    if (!b) { b = await this.#readBoard(name, had); if (!b) return; if (w.do === 'read' || w.do === 'open') return this.#lift(b); }
+    if (w.do === 'mark') {
+      const g = board.find(b, w.name); if (!g) return say(`${name} 버튼판에 ${josa(w.name, '이라는/라는')} 버튼은 없어요. 버튼 이름을 다시 말씀해 주세요.`);
+      b = { ...b, mark: g.c.t }; await this.#keep(b); this.pad = { b, at: this.now() }; return say(`네, ${g.c.t} 버튼에 스티커를 붙이셨다고 기억할게요. 이제 다른 버튼을 물으시면 거기서 몇 칸인지도 알려 드려요.`);
+    }
+    if (w.do === 'where') { const r = board.where(b, w.name); this.pad = { b, at: this.now() }; await this.speaker.present(r); return r.at ? this.#lift(b, r.at) : undefined; }
+    if (had && l[0] !== had && !had.sample) await this.#keep(had);
+    await say(`${name} 버튼판을 열게요. 화면을 손가락으로 짚어 보세요. 여기서는 눌러도 기계가 돌아가지 않아요.`); return this.#lift(b);
+  }
+  /** 카메라로 기계의 버튼을 읽어 저장한다 */
+  async #readBoard(name, had) {
+    const pf = this.platform, stops = this.stops, say = (t) => this.speaker.say(t, { remember: false }), first = !(await pf.store.get('board.told')); this.#state('working', '카메라로 보고 있어요');
+    await say(first ? `${name} 버튼을 볼게요. 휴대폰 뒷면을 버튼이 있는 쪽에 댔다가, 두 뼘쯤 천천히 떼어 주세요. 몇 초 그대로 계시면 제가 알아서 읽어요. 사진은 저장하지 않아요.` : `${name} 버튼을 볼게요. 휴대폰을 댔다가 두 뼘쯤 천천히 떼어 주세요.`);
+    let rows; try { rows = await board.scan({ eyes: pf.eyes, say: (t) => { say(t); }, tick: () => pf.signal('work'), stopped: () => this.stops !== stops, limit: this.seeLimit }); }
+    catch (e) { pf.signal('error'); await say(/권한/.test(e.message) ? '카메라 권한이 필요해요. 다시 말씀하시면 권한을 묻는 창이 나와요. 허용을 눌러 주세요.' : '카메라를 켜지 못했어요. 다른 앱이 카메라를 쓰고 있으면 닫고 다시 말씀해 주세요.'); return null; }
+    if (this.stops !== stops) throw new Cancelled();
+    const b = { name, at: this.now(), rows: rows ?? [], ...(had?.mark ? { mark: had.mark } : {}) }, n = board.count(b);
+    if (n < 3) { pf.signal('error'); await say(`${n ? `버튼 이름을 ${n === 1 ? '하나' : '둘'}밖에 읽지 못했어요.` : '버튼 이름을 읽지 못했어요.'} 밝은 곳에서 다시 해 보세요. 버튼에 그림만 있거나, 전원을 켜야 글자가 나오는 기계일 수도 있어요.`); return null; }
+    await pf.store.set('board.told', true); await this.#keep(b); pf.signal('done'); this.pad = { b, at: this.now() };
+    // 화면 낭독기로 들으시면 곧 버튼판을 짚어 보실 것이라, 줄마다의 이름을 여기서 늘어놓지 않는다
+    const summary = `${name}에서 버튼 이름 ${n}개를 읽고 저장했어요. 그림만 있는 버튼은 빠졌을 수 있어요. 이제 화면이 ${name} 버튼판으로 바뀌어요. 손가락으로 짚으면 이름을 읽어요. 여기서는 눌러도 기계가 돌아가지 않아요.`;
+    if (this.speaker.reader) await this.speaker.say(summary); else await this.speaker.present({ summary, details: [...board.lines(b), `손으로 세어 보신 것과 다르면 ${name} 버튼 다시 읽어 줘라고 하세요.`, `다음부터는 ${name} ${board.names(b)[1] ?? board.names(b)[0]} 어디 있어처럼 물어보세요.`] });
+    return b;
+  }
+  /** 카메라가 없는 곳. 휴대폰의 체험판에서는 연습용 세탁기를 짚어 보실 수 있다 */
+  async #sample(w, open) {
+    const pf = this.platform, say = (t) => this.speaker.say(t); if (pf.pc) return say('가전 버튼 읽기는 카메라로 하는 일이라, 휴대폰 말로에서 할 수 있어요.');
+    const b = open ?? board.SAMPLE; if (w.do === 'where' && board.find(b, w.name)) { const r = board.where(b, w.name); this.pad = { b, at: this.now() }; await this.speaker.present(open ? r : { ...r, summary: `여기서는 카메라로 읽지 않아서, 연습 세탁기로 보여 드릴게요. ${r.summary}` }); return this.#lift(b, r.at); }
+    if (w.do === 'mark' && open) { const g = board.find(b, w.name); if (g) { this.pad = { b: { ...b, mark: g.c.t }, at: this.now() }; return say(`네, ${g.c.t} 버튼에 스티커를 붙이셨다고 기억할게요. 이제 다른 버튼을 물어보세요.`); } }
+    await say('여기서는 카메라로 읽지 않아서, 연습 세탁기를 보여 드릴게요. 이제 화면이 버튼판으로 바뀌어요. 손가락으로 짚으면 이름을 읽어요. 마음껏 눌러 보세요.'); return this.#lift(b);
+  }
+
   // ── 사진과 눈앞의 모습 풀어 주기 ──────────────
   async #photo(kind, text) {
     const pf = this.platform, say = (t) => this.speaker.say(t);
@@ -1036,12 +1095,12 @@ export class Mallo {
   async setAbout(t) { this.about = t; await this.platform.store.set('about', t); if (this.worker) this.worker.about = t; this.emit({ type: 'settings' }); }
   async #memory({ do: what, text }) {
     const l = memory.lines(this.about);
-    const ways = this.recipes.list.length ? `해 보신 일을 빨리 하려고, 앱에서 누른 버튼 순서도 ${this.recipes.list.length}개 기억하고 있어요.` : '';
+    const plates = await this.#boards(), ways = [this.recipes.list.length && `해 보신 일을 빨리 하려고, 앱에서 누른 버튼 순서도 ${this.recipes.list.length}개 기억하고 있어요.`, plates.length && `가전 버튼판도 ${plates.length}개 있어요. ${josa(plates.map((b) => b.name).join(', '), '이에요/예요')}.`].filter(Boolean).join(' ');
     if (what === 'list') return l.length ? this.speaker.present({ summary: `${l.length}가지를 기억하고 있어요.`, details: ways ? [...l, ways] : l, private: true }) : this.speaker.say(ways ? `말씀해 주신 것은 아직 없어요. ${ways}` : '아직 기억해 둔 것이 없어요. 기차는 늘 창가 자리로 기억해 줘처럼 말씀해 보세요.');
     if (what === 'clear') {
-      if (!l.length && !this.recipes.list.length) return this.speaker.say('기억해 둔 것이 없어요.');
+      if (!l.length && !this.recipes.list.length && !plates.length) return this.speaker.say('기억해 둔 것이 없어요.');
       if (!(await this.confirm('기억해 둔 것을 모두 지울까요?'))) return this.speaker.say('네, 그대로 둘게요.');
-      await this.setAbout(''); await this.recipes.forget(); if (this.worker) this.worker.history = []; return this.speaker.say('모두 지웠어요.');
+      await this.setAbout(''); await this.recipes.forget(); await this.platform.store.set('boards', null); this.pad = null; if (this.worker) this.worker.history = []; return this.speaker.say('모두 지웠어요.');
     }
     if (what === 'drop') {
       const key = (s) => s.replace(/[\s.,]/g, ''), hit = l.filter((x) => key(x).includes(key(text)));

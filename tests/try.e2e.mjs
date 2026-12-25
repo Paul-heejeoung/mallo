@@ -14,6 +14,10 @@ await Promise.all([['phone', 390, 844, 'light'], ['dark', 390, 844, 'dark'], ['p
   if (n === 'pc') { await p.waitForTimeout(1500); await tell('옆에 사람 있어'); await said(/가리고 읽을게요/); await p.waitForTimeout(1200); await tell('은행 문자 읽어 줘'); await said(/행복은행/); assert.doesNotMatch((await p.evaluate(() => window.__said)).join(' '), /612,000|61만/); await p.waitForTimeout(1500); await tell('이제 혼자야'); await said(/개인정보도 읽어/); await p.waitForTimeout(1200); await tell('가린 것 읽어 줘'); await said(/612,000|61만/); } // 수업안에 적은 순서
   for (const [q, re] of [['약 봉투 읽어 줘', /카메라를 쓰지 않아요/], ['부산 가는 기차표 찾아 줘', /체험판에서 하지 못해요/], ['AI 연결해 줘', /AI 연결은/], ['업데이트해 줘', /최신 버전/], ['연금 들어왔는지 문자 좀 봐 줘', /국민연금/]]) { await p.waitForTimeout(300); await tell(q); await said(re); }
   if (n === 'phone') { await tell('오늘 서울 날씨'); await said(/서울.*도/); }
+  // 가전 버튼판: 화면 한 장에 다 들어오고, 칸은 손가락보다 넓고, 사이에 틈이 없다
+  await tell('세탁기 버튼 읽어 줘'); await said(/연습 세탁기를 보여 드릴게요/); await p.waitForSelector('#pad:not([hidden])', { timeout: 25000 }); await p.waitForTimeout(200); await check('pad'); if (SH) await p.screenshot({ path: `${SH}/try-pad-${n}.png` });
+  const g = await p.evaluate(() => { const l = [...document.querySelectorAll('.keys')].map((r) => [...r.children].map((x) => x.getBoundingClientRect())), all = l.flat(); return { w: Math.min(...all.map((x) => x.width)), h: Math.min(...all.map((x) => x.height)), top: all[0].top, end: l.at(-1)[0].bottom, gap: Math.max(...l.flatMap((r) => r.slice(1).map((x, i) => Math.abs(x.left - r[i].right)))), page: innerHeight }; });
+  assert.ok(g.w >= 44 && g.h >= 44 && g.gap < 1 && g.top >= 0 && g.end <= g.page, `${n} 버튼판 ${JSON.stringify(g)}`); await p.locator('.keys button', { hasText: '탈수' }).click(); await said(/탈수\. 헹굼과 예약 사이에 있어요/); await p.click('#pad .back'); assert.equal(await p.isVisible('#chat'), true);
   assert.deepEqual(er, [], n);
 }));
 // 화면 낭독기로 듣기: 말로는 소리를 내지 않고, 답마다 초점이 그 답으로 간다
