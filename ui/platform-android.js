@@ -25,7 +25,7 @@ export function android() {
   // 화면이 바뀔 때까지 잠깐 기다렸다가 읽는다
   phone.share = async (pkg, text) => { if (!(await call('phone.share', pkg, text))) return null; let s; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 400)); s = await phone.look(); if (s.app === pkg && s.items.some((e) => e.tap)) return s; } return { ...s, self: true }; };
   // 측면 버튼으로 불려 다른 앱 위에 떠 있을 때(Peek.java). 부르신 때의 화면을 읽기만 하고 누르지는 못한다
-  const peek = { up: () => A.up(), ...Object.fromEntries(['ready', 'openSettings', 'allow', 'front', 'hide', 'picture'].map((k) => [k, () => call(`peek.${k}`)])), see: async () => named(await call('peek.see')), photo: (whole) => call('peek.photo', !!whole) };
+  const peek = { up: () => A.up(), ...Object.fromEntries(['ready', 'openSettings', 'allow', 'front', 'hide', 'picture', 'focused'].map((k) => [k, () => call(`peek.${k}`)])), see: async () => named(await call('peek.see')), photo: (whole) => call('peek.photo', !!whole) };
   peek.look = async () => { // 이름표나 자리가 없는 화면이면 그림에서 글자와 자리를 읽어 보탠다
     const s = named(await call('peek.look')); if (s.blocked || s.off || s.none || !poor(s) && s.items.some((e) => e.x != null)) return s;
     try { return await peek.see(); } catch (e) { return /막아/.test(e.message) ? { ...s, noshot: true } : s; }

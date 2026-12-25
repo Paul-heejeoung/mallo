@@ -641,8 +641,8 @@ export class Mallo {
   /** 측면 버튼으로 불려 다른 앱 위에 떠 있을 때의 화면 부탁과, 어디서든 부르기(peek.js). 이 부탁이 아니면 false */
   async #peek(w) {
     const pf = this.platform, n = this.stops, live = () => { if (this.stops !== n) throw new Cancelled(); }, turn = ['on', 'off', 'way', 'status'].includes(w.do);
-    const hands = !turn && !pf.peek.up() && !!pf.phone && await pf.phone.ready().catch(() => false); if (hands || !turn && pf.peek.up()) this.#state('working', '화면을 보고 있어요');
-    const p = peek.run(w, { platform: pf, ai: !!this.ai, reader: this.speaker.reader, hands, memo: (this.peeked ??= {}), confirm: (q) => this.confirm(q), say: (t) => this.#sayOrStop(t), present: (r) => this.speaker.present(r), settled: () => this.speaker.settled(),
+    if (!turn && pf.peek.up()) this.#state('working', '화면을 보고 있어요');
+    const p = peek.run(w, { platform: pf, ai: !!this.ai, reader: this.speaker.reader, memo: (this.peeked ??= {}), confirm: (q) => this.confirm(q), say: (t) => this.#sayOrStop(t), present: (r) => this.speaker.present(r), settled: () => this.speaker.settled(),
       until: async (f, max = 180) => { for (let i = 0; i < max; i++) { await wait(this.pollMs ?? 1000); live(); if (await f()) return true; } return false; } });
     const r = await (turn ? p : this.#slowly(p)); live(); if (r) await this.speaker.present(r); return r !== false;
   }
