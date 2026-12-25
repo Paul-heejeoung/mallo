@@ -1,5 +1,6 @@
 // 시험용 작은 앱. 다른 프로그램이 앞에 있을 때 답을 들려주는 방법을 하나씩 해 본다. 시키는 일은 HTTP로 받는다(compare.mjs).
-const { app, BrowserWindow, globalShortcut, Notification, ipcMain } = require('electron'); const http = require('node:http'), path = require('node:path');
+const { app, BrowserWindow, globalShortcut, Notification } = require('electron'); const http = require('node:http'), path = require('node:path');
+process.on('uncaughtException', (e) => { console.error('시험용 앱 오류', e); app.exit(1); });
 app.setPath('userData', path.join(require('node:os').tmpdir(), `mallo-compare-${process.pid}`));
 const page = (title, body) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`)}`;
 let main, small, onKey = null; const events = [];
@@ -65,4 +66,3 @@ app.whenReady().then(async () => {
     s.end(JSON.stringify({ r, error, ...state() }));
   }).listen(9444, '127.0.0.1');
 });
-void ipcMain;

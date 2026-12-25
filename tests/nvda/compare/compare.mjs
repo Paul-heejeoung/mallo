@@ -6,7 +6,7 @@ const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? un
 const out = path.resolve(arg('out') ?? 'nvda-compare'); fs.mkdirSync(out, { recursive: true });
 const hands = new Hands(); await hands.ready; const env = await hands.do('env'); await hands.do('lock', { ms: 200000 });
 const ear = await startNvda(path.resolve(arg('nvda')), out), book = new Book(out, ear, hands), rows = [];
-const app = spawn(path.resolve(arg('electron')), [path.dirname(fileURLToPath(import.meta.url))], { stdio: 'inherit' }); app.on('error', (e) => console.log('시험용 앱이 켜지지 않음', e));
+const app = spawn(path.resolve(arg('electron')), [path.join(path.dirname(fileURLToPath(import.meta.url)), 'main.cjs')], { stdio: 'inherit' }); app.on('error', (e) => console.log('시험용 앱이 켜지지 않음', e));
 const tell = async (o) => (await fetch('http://127.0.0.1:9444', { method: 'POST', body: JSON.stringify(o) })).json();
 const notepad = async () => { for (let i = 0; i < 5; i++) { await hands.do('raise', { app: 'notepad' }); await wait(700); if (/notepad/i.test((await hands.front()).app)) return; } throw new Error('메모장을 앞으로 가져오지 못함'); };
 const calm = () => ear.settle(Date.now(), { least: 300, quiet: 1200 });
