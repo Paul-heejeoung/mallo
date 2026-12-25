@@ -264,10 +264,11 @@ export class Mallo {
     if (!forced && !this.pending && LENGTH(text)) return this.setLength(LENGTH(text));
     const letter = this.platform.messages && !forced && !this.pending && !this.agent ? parse(text) : null;
     if (letter && !this.busy) { this.platform.signal('heard'); return this.#guard(() => this.#letters(letter, text)); }
-    const plate = !forced && !this.pending && !this.agent && !this.busy && board.wants(text, { open: this.#plate() }); if (plate) { this.platform.signal('heard'); return this.#guard(() => this.#gear(plate, text)); }
+    const plate = !forced && !this.pending && !this.agent && !this.busy && board.wants(text, { open: this.#plate() }), app = plate && !plate.gear && plate.do === 'where' && !!this.platform.peek?.up(); if (plate && !app) { this.platform.signal('heard'); return this.#guard(() => this.#gear(plate, text)); } // app: 다른 앱 위에서 기계 이름 없이 물으셨다. 그 앱의 화면에 없으면 방금 보신 버튼판에서 찾는다
     // 다른 앱 위에 떠 있을 때의 "여기"와 "이거"는 그 앱의 화면이다. 119를 부르는 말과 "다음" 같은 짧은 말은 가로채지 않는다
     const pk = this.platform.peek && !forced && !this.pending && !this.agent && !this.busy && [null, 'press', 'read_screen'].includes(quick(text)) && !calls(text) && peek.wants(text, this.platform.peek.up(), !this.platform.phone);
-    if (pk) { const n = this.stops; let mine = true; if (pk.sure !== false) this.platform.signal('heard'); await this.#guard(async () => { mine = await this.#peek(pk); }); if (mine || n !== this.stops) return undefined; this.unseen = text; }
+    if (pk) { const n = this.stops; let mine = true; if (pk.sure !== false) this.platform.signal('heard'); await this.#guard(async () => { mine = await this.#peek(app ? { ...pk, sure: false } : pk); }); if (mine || n !== this.stops) return undefined; this.unseen = text; }
+    if (app) return this.#guard(() => this.#gear(plate, text));
     const on = this.platform.phone && !forced && !this.pending && !this.agent && !this.busy && seen(text, this.platform);
     if (on && on.sure !== false && !on.into) { this.platform.signal('heard'); return this.#guard(() => this.#onScreen(on, text)); }
     if (this.platform.eyes && this.paper && this.now() - this.paper.at < 600000 && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsCheck(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeAgain()); }
@@ -747,7 +748,7 @@ export class Mallo {
   async #boards() { const v = await this.platform.store.get('boards'); return Array.isArray(v) ? v.filter((b) => b?.name && Array.isArray(b.rows)) : []; }
   async #keep(b) { const l = (await this.#boards()).filter((x) => x.name !== b.name); await this.platform.store.set('boards', [b, ...l]); }
   /** 다 들으신 뒤에 화면을 버튼판으로 바꾼다. at: 톡백을 대 놓을 칸 */
-  async #lift(b, at) { const n = this.stops; await this.speaker.settled(); if (this.stops !== n) return; this.pad = { b, at: this.now() }; this.emit({ type: 'pad', board: b, at }); }
+  async #lift(b, at) { const n = this.stops; await this.speaker.settled(); if (this.stops !== n) return; if (this.platform.peek) await peek.front(this.platform); if (this.stops !== n) return; this.pad = { b, at: this.now() }; this.emit({ type: 'pad', board: b, at }); }
   async #gear(w, text) {
     const pf = this.platform, say = (t) => this.speaker.say(t), l = await this.#boards(), open = this.#plate(), key = (s) => s.replace(/\s/g, '');
     if (w.risk === 'never') return say('비밀번호를 누르는 기계나 몸에 쓰는 의료기기는 제가 잘못 알려 드리면 위험해서 버튼판을 만들지 않아요. 제조사 고객센터나 믿을 수 있는 분께 물어봐 주세요.');
@@ -765,6 +766,7 @@ export class Mallo {
     if (w.do === 'drop') { if (!had) return say(`${name} 버튼판은 저장한 적이 없어요.`); if (!(await this.confirm(`${name} 버튼판을 지울까요?`))) return say('네, 그대로 둘게요.'); await pf.store.set('boards', l.filter((b) => b !== had)); if (this.pad?.b.name === had.name) this.pad = null; return say(`${name} 버튼판을 지웠어요.`); }
     // "세탁기 전원 버튼"은 스마트홈 앱의 버튼일 수도 있다. 저장한 것이 없으면 지금 화면부터 본다
     if (w.do === 'where' && !had && pf.phone) { const s = seen(text, pf); if (s?.sure === false && await pf.phone.ready().catch(() => false) && await this.#onScreen(s, text)) return; }
+    if (w.do === 'where' && !had && pf.peek?.up()) { const k = peek.wants(text, true); if (k && await this.#peek({ ...k, sure: false })) return; }
     let b = had; if (w.do === 'read' && had && !w.again) { if (!(await this.confirm(`저장해 둔 ${name} 버튼판이 있어요. 그것을 열까요?`))) b = null; }
     else if (w.do === 'read') b = null; else if (!had && !(await this.confirm(`${name} 버튼은 아직 본 적이 없어요. 지금 카메라로 볼까요?`))) return say(`네, ${name} 앞에서 ${name} 버튼 읽어 줘라고 말씀해 주세요.`);
     if (!b) { b = await this.#readBoard(name, had); if (!b) return; if (w.do === 'read' || w.do === 'open') return this.#lift(b); }

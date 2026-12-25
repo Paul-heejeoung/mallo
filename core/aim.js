@@ -123,7 +123,7 @@ export function seek(items, want, noun = '') {
   return null;
 }
 /** 더 맞는 것이 아래에 있을 수 있는 것: 버튼을 찾으시는데 고르는 항목이거나, 돈이 나가는 버튼을 찾으시는데 이름의 일부만 맞는 것 */
-const soso = (h, name, noun = '') => { const buy = BUY.test(name), r = h.e.role ?? ''; return buy && h.how === 'part' || PICK.test(r) && !/^(?:탭|스위치|체크)/.test(noun) && (buy || h.how !== 'name' && r !== '탭'); };
+export const soso = (h, name, noun = '') => { const buy = BUY.test(name), r = h.e.role ?? ''; return buy && h.how === 'part' || PICK.test(r) && !/^(?:탭|스위치|체크)/.test(noun) && (buy || h.how !== 'name' && r !== '탭'); };
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 /** 그 버튼 바로 앞에 적힌 글들. 가까운 것부터 */
 function around(items, e, n) { const i = items.indexOf(e), out = []; for (let k = i - 1; k >= 0 && out.length < n; k--) { const x = items[k]; if (x.tap && x.role !== '링크' && x.role !== '항목' && bare(x.label) === bare(e.label)) break; if (x.label && !x.password) out.push(x.label); } return out; }

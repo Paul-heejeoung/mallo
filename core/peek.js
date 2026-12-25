@@ -3,6 +3,7 @@
 import { josa } from './text.js';
 import * as screen from './screen.js';
 import * as aim from './aim.js';
+import { wait } from './speaker.js';
 
 // ── 알아듣기 ─────────────────────────────
 const GIVE = '(?: ?(?:줘|줘요|주세요|줄래|줄래요|주라|봐|봐요|줘 봐))?';
@@ -108,14 +109,14 @@ function reach(s, e, io) {
 const NTH = ['첫 번째는', '두 번째는', '세 번째는', '네 번째는'], at = (e) => aim.place(e) || '이 화면';
 /** 찾은 것이 어디쯤인지. 같은 이름이 여럿이면 차례로, 돈이 나가는 버튼이면 금액도 말한다 */
 function spots(s, l, how, w, io, priv) {
-  const e = l.find((x) => !x.disabled) ?? l[0], names = l.map((x) => called(x, w.name, priv && how !== 'edge')), n = names[l.indexOf(e)], go = reach(s, e, io), won = l.length < 2 && aim.BUY.test(`${n} ${w.name}`) ? aim.money(aim.price(s.items, e)) : '';
+  const e = l.find((x) => !x.disabled) ?? l[0], names = l.map((x) => called(x, w.name, priv && how !== 'edge')), n = names[l.indexOf(e)], go = reach(s, e, io), won = l.length < 2 && how !== 'weak' && aim.BUY.test(`${n} ${w.name}`) ? aim.money(aim.price(s.items, e)) : '';
   if (l.length > 1 && names.some((x) => x !== n)) return `이름에 ${josa(w.name, '이/가')} 들어간 것이 ${l.length}개예요. ${l.slice(0, 4).map((x, i) => `${josa(names[i], '은/는')} ${at(x)}`).join(', ')}에 있어요.${go}`;
   if (l.length > 1 && l.every((x) => aim.place(x))) {
     const few = l.slice(0, 4), side = priv ? [] : few.map((x) => beside(s, x)), tells = side.every(Boolean) && new Set(side).size === few.length, one = new Set(few.map(at)).size === 1;
     return `${josa(n, '이/가')} ${l.length}개예요. ${tells ? (one ? `차례로 ${side.map((x) => `${x} 옆`).join(', ')}이고, ${at(e)}에 있어요.` : `${few.map((x, i) => `${side[i]} 옆은 ${at(x)}`).join(', ')}에 있어요.`) : one ? `모두 ${at(e)}에 있어요.` : `${few.map((x, i) => `${NTH[i]} ${at(x)}`).join(', ')}에 있어요.`}${go}`;
   }
   if (l.length > 1) return `${josa(n, '이/가')} ${l.length}개예요.${go}`; // 자리를 알려 주지 않는 앱이다
-  const it = how === 'place' ? `이름표가 없는 작은 버튼이 ${at(e)}에 있어요. 자리로 보아 ${josa(w.name, '일/일')} 수 있어요.` : how === 'edge' ? `${w.name}에는 ${e.label ? josa(n, '이/가') : '이름표 없는 버튼이'} 있어요.` : e.drawn && how !== 'same' ? `이름표가 없는 버튼인데, 그림에 ${josa(first(e), '이라고/라고')} 적혀 있어요. ${at(e)}에 있어요.` : how === 'guess' ? `이름표가 없는 버튼인데, 아마 ${josa(aim.may(e), '이에요/예요')}. ${at(e)}에 있어요.` : how === 'same' ? `${josa(w.name, '이라는/라는')} 버튼은 없고, ${josa(n, '이/가')} ${at(e)}에 있어요.` : `${josa(n, '은/는')} ${at(e)}에 있어요.`;
+  const it = how === 'place' ? `이름표가 없는 작은 버튼이 ${at(e)}에 있어요. 자리로 보아 ${josa(w.name, '일/일')} 수 있어요.` : how === 'edge' ? `지금 화면 ${w.name}에는 ${e.label ? josa(n, '이/가') : '이름표 없는 버튼이'} 있어요.` : e.drawn && how !== 'same' ? `이름표가 없는 버튼인데, 그림에 ${josa(first(e), '이라고/라고')} 적혀 있어요. ${at(e)}에 있어요.` : how === 'guess' ? `이름표가 없는 버튼인데, 아마 ${josa(aim.may(e), '이에요/예요')}. ${at(e)}에 있어요.` : how === 'same' || how === 'weak' ? `${josa(w.name, '이라는/라는')} 버튼은 ${how === 'weak' ? '보이지 않고' : '없고'}, ${josa(n, '이/가')} ${at(e)}에 있어요.` : `${josa(n, '은/는')} ${at(e)}에 있어요.`;
   const set = e.checked == null ? '' : e.role === '스위치' ? ` 지금은 ${e.checked ? '켜져' : '꺼져'} 있어요.` : e.checked ? ' 지금은 골라져 있어요.' : /체크|라디오/.test(e.role) ? ' 지금은 골라져 있지 않아요.' : '';
   return `${it}${set}${won ? ` ${won}` : ''}${e.disabled ? ' 그런데 지금은 누를 수 없게 되어 있어요. 먼저 채우거나 고르실 것이 있는지 화면을 들어 보세요.' : go}`;
 }
@@ -130,10 +131,11 @@ function beside(s, e) {
 async function find(s, w, io, priv, see) {
   const n = flat(w.name), press = w.do === 'press', act = press ? '제가 대신 누르지는 못해요. ' : w.go && io.reader ? '톡백을 제가 옮겨 드리지는 못해요. ' : '', details = press && io.platform.phone ? ['다른 앱 대신 쓰기 켜 줘라고 하시면, 다음부터는 제가 대신 눌러 드릴 수 있어요.'] : [];
   const hit = w.edge ? aim.edge(s.items, w.edge) : aim.seek(s.items, w.name, w.noun) ?? (w.noun ? aim.seek(s.items, w.name) : null);
-  if (hit) return { summary: act + spots(s, [...(hit.picks ?? hit.twins ?? [hit.e])].sort((a, b) => s.items.indexOf(a) - s.items.indexOf(b)), hit.how, w, io, priv), details, ...(w.edge ? { private: priv } : {}) }; // 맨 아래에 있는 것의 이름은 모르고 물으셨으니, 대화 앱이면 소리 내기 전에 여쭙는다
+  const weak = hit && !w.edge && aim.soso(hit, w.name, w.noun); // 결제 버튼을 찾으시는데 보이는 것은 결제수단 변경뿐이다. 전체판은 내려가며 더 찾지만, 여기서는 넘겨 드릴 수 없다
+  if (hit) return { summary: act + spots(s, [...(hit.picks ?? hit.twins ?? [hit.e])].sort((a, b) => s.items.indexOf(a) - s.items.indexOf(b)), weak ? 'weak' : hit.how, w, io, priv) + (weak && s.more ? ` ${josa(`${w.name} 버튼`, '은/는')} 화면을 아래로 넘기시면 나올 수도 있어요.` : ''), details, ...(w.edge ? { private: priv } : {}) }; // 맨 아래에 있는 것의 이름은 모르고 물으셨으니, 대화 앱이면 소리 내기 전에 여쭙는다
   if (w.edge) return { summary: `${act}이 화면에서 누를 버튼을 찾지 못했어요.` };
   // 누를 수 있다고 적혀 있지 않아도, 그 글이 어디쯤인지는 알려 드린다. 웹에서는 버튼이 그냥 글로 오기도 한다
-  const text = s.items.filter((e) => e.label && !e.tap), same = text.filter((e) => [flat(e.label), flat(first(e))].some((x) => x === n || x === n + flat(w.noun))), l = same.length || n.length < 2 ? same : text.filter((e) => flat(e.label).includes(n));
+  const text = s.items.filter((e) => e.label && !e.tap), same = text.filter((e) => [flat(e.label), flat(first(e))].some((x) => x === n || x === n + flat(w.noun))), l = same.length || n.length < 2 || aim.BUY.test(w.name) ? same : text.filter((e) => flat(e.label).includes(n)); // 결제 버튼을 찾으시는데 '총 결제금액'의 자리를 답하지 않는다
   if (l.length) return { summary: act + spots(s, l, '', w, io, priv), details };
   if (see) { const more = await see().catch(() => null); if (more) return find(more, w, io, priv); } // 이름표 없는 버튼은 그림에 글자가 적혀 있기도 하다
   if (press && BODY.test(w.name)) return { summary: HARD }; if (w.sure === false || aim.REAL.test(w.name)) return false; // 화면에 없는 이름이면 화면 이야기가 아니거나, 진짜 버튼 이야기다
@@ -230,6 +232,11 @@ export async function turnOn(io, why = '다른 앱을 쓰시다가 말로를 부
   if (!isOn(s)) { await io.say(`${s.role && s.can ? AGAIN : '아직 켜지지 않았어요. 디지털 어시스턴트 앱에서 말로를 고르셔야 해요.'} 어디서든 부르기 켜 줘라고 하시면 다시 열어 드려요.`); return false; }
   await io.platform.store.set('on.peek', true); await home(io, s); if (s.read < 1 && !(await allow(io, s))) return false;
   await io.present({ summary: `잘 켜졌어요. 이제 다른 앱을 쓰시다가 ${call(s)} ${s.can ? '제가 들어요' : '말로가 열려요'}.`, details: [...(s.can ? ['그때 화면 읽어 줘, 확인 버튼 어디 있어처럼 말씀해 보세요.'] : []), ...fix(s)] }); return true;
+}
+/** 말로 화면에 보여 드릴 것이 있다. 다른 앱 위에서 부르셨으면 말로를 앞으로 부른다. 그대로 두면 그 앱의 버튼을 누르시게 된다 */
+export async function front(platform) {
+  const P = platform.peek, here = async () => !!(await P.ready().catch(() => null))?.front; if (await here()) return;
+  await P.front(); for (let i = 0; i < 25; i++) { await wait(100); if (await here()) return void await wait(300); }
 }
 /** 다 고르셨으면 말로 화면으로 모셔 온다 */
 async function home(io, s) { if (!s.front) { await io.platform.peek.front(); await io.until(async () => (await io.platform.peek.ready()).front, 4); } }

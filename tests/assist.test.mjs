@@ -1,6 +1,6 @@
 // 어디서든 부르기: 디지털 어시스턴트로 불려 쓰시던 앱 위에 뜬 말로가, 접근성 권한 없이 그 화면을 읽고 누를 곳을 알려 드린다. 휴대폰은 가짜다
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
-import { fake, boot, until } from './fake.mjs'; import * as peek from '../core/peek.js'; import * as aim from '../core/aim.js'; import { toolsFor, systemPrompt } from '../core/agent.js'; import { MAYBE } from '../core/names.js'; import { BANNED, ODD } from '../core/words.js';
+import { fake, boot, until } from './fake.mjs'; import * as peek from '../core/peek.js'; import * as aim from '../core/aim.js'; import { toolsFor, systemPrompt } from '../core/agent.js'; import { MAYBE } from '../core/names.js'; import { SAMPLE } from '../core/board.js'; import { BANNED, ODD } from '../core/words.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), file = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const B = (id, label, o = {}) => ({ id, role: '버튼', label, tap: true, ...o }), T = (id, label, o = {}) => ({ id, role: '글', label, ...o });
 const MART = () => ({ title: '쿠팡', app: 'com.coupang.mobile', more: true, items: [{ id: 1, role: '입력칸', label: '검색어를 입력하세요', tap: true, x: 45, y: 9, wide: true }, B(2, '장바구니', { x: 93, y: 9 }), T(3, '무항생제 우유 1리터', { x: 50, y: 40 }), T(4, '3,480원', { x: 20, y: 46 }),
@@ -110,13 +110,13 @@ test('눌러 달라고 하시면 누르지 못한다고 하고 자리를 알려 
 });
 test('이름표도 단서도 없는 구석의 닫기, 맨 아래 버튼, 자리를 알려 주지 않는 앱', async () => {
   const x = await mk({ st: OVER, screen: { title: '광고', app: 'ad', items: [T(1, '겨울 특가', { x: 50, y: 40 }), B(2, '자세히 보기', { x: 50, y: 70, wide: true }), B(3, '', { small: true, x: 94, y: 20 })] } });
-  assert.match(await say(x, '광고 닫는 버튼 어디 있어'), /이름표가 없는 작은 버튼이 화면 위쪽 오른쪽에 있어요\. 자리로 보아 닫기일 수 있어요\. .*톡백이 버튼이라고만 읽을 수 있어요/); assert.match(await say(x, '맨 아래 버튼 눌러 줘'), /제가 대신 누르지는 못해요\. 맨 아래에는 자세히 보기 버튼이 있어요\. 닫기를/);
+  assert.match(await say(x, '광고 닫는 버튼 어디 있어'), /이름표가 없는 작은 버튼이 화면 위쪽 오른쪽에 있어요\. 자리로 보아 닫기일 수 있어요\. .*톡백이 버튼이라고만 읽을 수 있어요/); assert.match(await say(x, '맨 아래 버튼 눌러 줘'), /제가 대신 누르지는 못해요\. 지금 화면 맨 아래에는 자세히 보기 버튼이 있어요\. 닫기를/);
   const y = await mk({ st: OVER, screen: { title: '가게', app: 'shop', items: [T(1, '두부'), B(2, '담기'), T(3, '우유'), B(4, '담기'), B(5, '카드로 결제'), B(6, '계좌로 결제')] } }); assert.match(await say(y, '담기 버튼 어디 있어'), /담기 버튼이 2개예요\. 닫기를 누르신 뒤 화면 맨 위에서 오른쪽으로 쓸어 넘기시면 2번째쯤에 나와요/);
   const z = await mk({ st: OVER, screen: { title: '가게', app: 'shop', items: [B(5, '카드로 결제', { x: 50, y: 40 }), B(6, '계좌로 결제', { x: 50, y: 70 })] } }); assert.match(await say(z, '결제 버튼 어디 있어'), /이름에 결제가 들어간 것이 2개예요\. 카드로 결제 버튼은 화면 한가운데, 계좌로 결제 버튼은 화면 아래쪽 가운데에 있어요/);
 });
 test('대화 앱에서는 말씀하신 이름만 되돌려 말하고, 모르고 물으신 이름은 먼저 여쭙는다', async () => {
   const scr = { title: '카카오톡', app: 'com.kakao.talk', items: [B(1, '박현주, 내일 병원 같이 가자', { x: 50, y: 30, wide: true }), B(2, '더보기, 새 알림', { x: 90, y: 95, wide: true })] }; { const x = await mk({ st: OVER, screen: scr }), t = await say(x, '박현주 어디 있어'); assert.match(t, /박현주 버튼은 화면 위쪽에 있어요/); assert.doesNotMatch(t, /병원/); }
-  { const x = await mk({ st: OVER, screen: scr }), t = await say(x, '맨 아래 버튼 어디 있어'); assert.match(t, /지금 혼자/); assert.doesNotMatch(t, /더보기/); assert.match(await say(x, '혼자 있어'), /맨 아래에는 더보기 버튼이 있어요/); }
+  { const x = await mk({ st: OVER, screen: scr }), t = await say(x, '맨 아래 버튼 어디 있어'); assert.match(t, /지금 혼자/); assert.doesNotMatch(t, /더보기/); assert.match(await say(x, '혼자 있어'), /지금 화면 맨 아래에는 더보기 버튼이 있어요/); }
 });
 test('화면의 한쪽만, 끝까지, 메일 앱에서만: 말씀하신 만큼 읽는다', async () => {
   { const x = await mk({ st: OVER }); const t = await say(x, '화면 아래쪽 읽어 줘'); assert.match(t, /화면 아래쪽에 있는 글이에요\. 장바구니 담기 버튼\. 바로 구매 버튼, 지금은 못 눌러요\. 확인 버튼/); assert.doesNotMatch(t, /우유|검색어/); assert.match(t, /아래에 더 있어요/); assert.match(await say(x, '맨 위에 뭐가 있어'), /화면 맨 위에 있는 글이에요\. 검색어를 입력하세요 입력칸\. 장바구니 버튼/); }
@@ -144,6 +144,24 @@ test('막아 둔 앱과, 휴대폰에서 꺼 둔 허용과, 비밀번호 칸을 
 test('대화 앱의 화면은 소리 내기 전에 여쭙고, 컴퓨터가 아니라 휴대폰의 말로 답한다', async () => {
   const x = await mk({ st: OVER, screen: { title: '카카오톡', app: 'com.kakao.talk', items: [T(1, '박현주', { x: 20, y: 10 }), T(2, '내일 병원 같이 가자', { x: 20, y: 30 })] } }); assert.match(await say(x, '화면 읽어 줘'), /지금 혼자/); assert.doesNotMatch(x.told(), /병원/); assert.match(await say(x, '혼자 있어'), /내일 병원 같이 가자/);
   const y = await mk({ st: OVER }); assert.doesNotMatch(await say(y, '카톡 읽어 줘'), /병원/); assert.match(y.told(), /지금 화면은 쿠팡이에요\. 카카오톡이나 문자에서 읽고 싶은 대화방을 여신 뒤, 말로를 다시 불러 주세요/);
+});
+test('가전 버튼판은 말로 화면이 앞에 나온 뒤에 바꾼다. 그대로 두면 쓰시던 앱의 버튼을 누르시게 된다', async () => {
+  const wash = { ...SAMPLE, name: '세탁기', sample: false }, go = async (st, full = false) => { const x = await mk({ st, full, eyes: {} }), at = []; await x.p.store.set('boards', [wash]); x.m.on((e) => { if (e.type === 'pad') at.push(x.st.front); }); return Object.assign(x, { at }); };
+  { const x = await go(OVER); assert.match(await say(x, '세탁기 버튼판 열어 줘'), /세탁기 버튼판을 열게요/); await until(() => x.at.length); assert.deepEqual(x.at, [true]); assert.deepEqual(x.log, ['front']); }
+  { const x = await go({ front: false }, true); await say(x, '세탁기 탈수 버튼 어디 있어'); await until(() => x.at.length); assert.deepEqual([x.at, x.log], [[true], ['front']], '전체판에서 접근성 버튼으로 부르셨을 때도 같다'); }
+  { const x = await go({}); await say(x, '세탁기 버튼판 열어 줘'); await until(() => x.at.length); assert.deepEqual(x.log, [], '말로 화면에 계시면 그대로'); }
+});
+test('다른 앱 위에서 물으신 버튼은 그 앱의 화면부터 보고, 없으면 방금 보신 버튼판에서 찾는다', async () => {
+  const x = await mk({ st: OVER, eyes: {}, screen: { title: '헬스장', app: 'gym', items: [B(1, '예약', { x: 50, y: 50 }), T(2, '오늘 비었어요', { x: 50, y: 30 })] } }); x.m.pad = { b: { ...SAMPLE, name: '세탁기', sample: false }, at: Date.now() };
+  assert.match(await say(x, '예약 버튼 어디 있어'), /예약 버튼은 화면 한가운데에 있어요/); assert.ok(!x.log.includes('front')); assert.match(await say(x, '탈수 버튼 어디 있어'), /탈수는 헹굼과 예약 사이에 있어요/); await until(() => x.log.includes('front'));
+  const y = await mk({ st: OVER, eyes: {}, screen: { title: 'ThinQ', app: 'com.lgeha.nuts', items: [T(1, '세탁기', { x: 50, y: 10 }), B(2, '탈수', { x: 50, y: 50 })] } }); assert.match(await say(y, '세탁기 탈수 버튼 어디 있어'), /탈수 버튼은 화면 한가운데에 있어요/); assert.match(await say(y, '세탁기 헹굼 버튼 어디 있어'), /세탁기 버튼은 아직 본 적이 없어요\. 지금 카메라로 볼까요/);
+});
+test('결제 버튼을 찾으시는데 고르는 항목이나 이름의 일부만 보이면, 그 버튼은 안 보인다고 말한다. 금액도 붙이지 않는다', async () => {
+  const part = { title: '가게', app: 'shop', more: true, items: [T(1, '총 결제금액', { x: 20, y: 40 }), T(2, '13,900원', { x: 20, y: 44 }), B(3, '결제수단 변경', { x: 50, y: 80 })] }, x = await mk({ st: OVER, screen: part }), t = await say(x, '결제 버튼 어디 있어');
+  assert.match(t, /^이 화면에서 결제 버튼을 찾지 못했어요\./); assert.match(t, /화면을 아래로 넘기시면 나올 수도 있어요/); assert.doesNotMatch(t, /13,900|총 결제금액/);
+  const v = await say(await mk({ st: OVER, screen: { ...part, items: [...part.items.slice(0, 2), B(3, '결제 전 확인해 주세요', { x: 50, y: 80 })] } }), '결제 버튼 어디 있어'); assert.match(v, /^결제라는 버튼은 보이지 않고, 결제 전 확인해 주세요 버튼이 화면 아래쪽 가운데에 있어요\./); assert.match(v, /결제 버튼은 화면을 아래로 넘기시면 나올 수도 있어요/); assert.doesNotMatch(v, /13,900/);
+  const y = await mk({ st: OVER, screen: { ...part, more: false, items: [{ id: 1, role: '라디오', label: '간편결제', tap: true, checked: false, x: 50, y: 50 }] } }), u = await say(y, '결제 버튼 눌러 줘'); assert.match(await say(y, '결제하기 눌러 줘'), /이 화면에서 결제하기를 찾지 못했어요/); assert.match(u, /대신 누르지는 못해요\. 결제라는 버튼은 보이지 않고, 간편결제 라디오 버튼이 화면 한가운데에 있어요/); assert.doesNotMatch(u, /나올 수도/);
+  const z = await mk({ st: OVER, screen: { ...part, items: [...part.items, B(4, '결제하기', { x: 50, y: 95 })] } }); assert.match(await say(z, '결제 버튼 어디 있어'), /^결제하기 버튼은 화면 맨 아래.*에 있어요\. 총 결제금액 13,900원이라고 적혀 있어요/);
 });
 test('판을 닫는 말과, 다른 앱에서 AI 없이 물으신 것', async () => {
   { const x = await mk({ st: OVER }); await say(x, '닫아 줘'); assert.deepEqual(x.log, ['hide']); }
