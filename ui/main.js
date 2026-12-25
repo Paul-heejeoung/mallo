@@ -35,7 +35,7 @@ const THINGS = [
   ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
   ['눈 대신 보기', has(platform.camera, [['약 봉투 읽어 줘', '종이 찍어서 읽기'], ['사진 설명해 줘', '사진 설명 듣기']])],
   ['생활', [['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial && !lite, [['뉴스 읽어 줘', '뉴스']]), ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']])]],
-  ['말로', [['기억한 것 알려 줘', '기억한 것 듣기'], ['목소리 바꿔 줘', '목소리 바꾸기'], ['말 빠르기 바꿔 줘', '말 빠르기 바꾸기'], ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['AI 연결해 줘', 'AI 연결'], ...has(!lite, [['업데이트해 줘', '새 버전 확인']])]), ['진동 배우기', platform.kind === 'android' ? '진동 배우기' : '소리 배우기']]],
+  ['말로', [['기억한 것 알려 줘', '기억한 것 듣기'], ['목소리 바꿔 줘', '목소리 바꾸기'], ['말 빠르기 바꿔 줘', '말 빠르기 바꾸기'], ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['AI 연결해 줘', 'AI 연결'], ...has(!lite, [['업데이트해 줘', '새 버전 확인']])]), platform.kind === 'android' ? ['진동 배우기', '진동 배우기'] : ['소리 배우기', '소리 배우기']]],
 ];
 for (const [name, list] of THINGS) if (list.length) { const d = el('div'); d.append(...list.map(([say, t]) => press(t, () => { go('chat', false); app.hear(say); }))); $('easy').append(el('h2', name), d); }
 for (const t of [...has(platform.messages, ['카카오톡 읽어 줘']), ...has(platform.pc, ['지금 창 읽어 줘']), '오늘 날씨 알려 줘', ...has(platform.eyes, ['카메라로 읽어 줘']), ...has(platform.camera, ['사진 설명해 줘'])]) $('hints').append(press(t, () => app.hear(t)));
@@ -51,6 +51,13 @@ const bottom = () => {
   scrollTo(0, at ? Math.min(end, Math.max(0, at.getBoundingClientRect().top + scrollY - 12)) : end);
 };
 function line(text, cls) { const p = el('p', text, cls); p.tabIndex = -1; turn ??= (() => { const d = el('div', null, 'turn'); $('log').append(d); return d; })(); turn.append(p); lead ??= p; return p; }
+/** 누르신 버튼이 사라지면 화면 낭독기는 길을 잃고 대화를 처음부터 모두 읽는다. 방금 하신 말로 초점을 옮겨 둔다. 답이 오면 초점이 그리로 간다 */
+const lost = () => { const a = document.activeElement; return !a || a === document.body || !a.isConnected || !!a.closest('[hidden]'); };
+function park() {
+  if (!speaker.reader || platform.kind === 'android') return; const to = turn ? null : [...$('log').querySelectorAll('h2')].at(-1); if (!to) return;
+  const go = () => { if (turn) return; to.tabIndex = -1; to.focus({ preventScroll: true }); };
+  if (lost()) go(); else if (document.activeElement === $('text')) setTimeout(() => { if (document.activeElement === $('text') && !$('text').value) go(); }, 400); // 입력란에 머물면 멈추려고 누르신 ESC를 화면 낭독기가 가져간다
+}
 function mine(text) { const h = el('h2'); h.append(el('span', '나: ', 'sr'), text); $('log').append(h); turn = fresh = anchor = null; items = []; while ($('log').children.length > 80) $('log').firstChild.remove(); bottom(); }
 /** 가릴 수 있는 글 */
 const put = (p, text, full) => { p.firstChild ? (p.firstChild.nodeValue = full ?? text) : (p.textContent = full ?? text); secret = secret.filter((x) => x.p !== p); if (full && full !== text) secret.push({ p, text }); };
@@ -58,18 +65,23 @@ const remask = () => { for (const x of secret.splice(0)) x.p.firstChild.nodeValu
 setInterval(() => { const t = app.gate.trust; if (secret.length && (!t || Date.now() > t.until || t.how === 'company')) remask(); }, 5000);
 
 /** 새 답으로 초점 옮기기. 같은 글에 다시 갈 때는 새로 만들어야 화면 낭독기가 다시 읽는다 */
-async function focusOn(p, again, call) {
+async function focusOn(p, again, { call = false, away = false } = {}) {
   if (!p) return; if (view !== 'chat') go('chat', false);
-  waiting = false; if (platform.reader?.hold && !(await platform.reader.hold(call ? 'call' : app.pending ? 'ask' : 'done'))) { waiting = 'missed'; return; } // 다른 앱이 앞에 있다. 돌아오시면 읽는다
+  const hear = platform.reader, pc = platform.kind === 'desktop';
+  waiting = false; if (!pc && hear?.hold && !(await hear.hold(app.pending ? 'ask' : 'done'))) { waiting = 'missed'; return; } // 다른 앱이 앞에 있다. 돌아오시면 읽는다
   if (again || document.activeElement === p) { const q = p.cloneNode(true); p.replaceWith(q); for (const x of secret) if (x.p === p) x.p = q; items = items.map((x) => (x === p ? q : x)); if (last === p) last = q; if (anchor === p) anchor = q; if (fresh === p) fresh = q; p = q; await new Promise((r) => setTimeout(r, 60)); }
   p.id = `a${++count}`; p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'nearest' });
-  if (platform.reader?.land) await platform.reader.land(p.id);
+  if (hear?.land) await hear.land(p.id);
+  // 컴퓨터: 초점을 먼저 옮겨 두고 창을 앞으로 가져와야 답을 한 번만 읽는다. 짧은 답은 쓰시던 창에 그대로 계시게 하고, 화면 낭독기에게 바로 말하게 한다
+  if (pc && hear?.hold) { const all = after(p), short = !app.pending && items.length < 2 && all.length <= 160; if (!(await hear.hold(away ? 'away' : call ? 'call' : app.pending ? 'ask' : 'done', away || short ? all : '', all))) waiting = away ? 'away' : 'missed'; }
 }
+/** 이 글부터 이번 답의 끝까지 */
+const after = (p) => { const l = []; for (let x = p; x; x = x.nextElementSibling) l.push(x.textContent.trim()); return l.join('\n'); };
 let count = 0;
 let last = null; // 마지막 답의 첫 글
-window.__malloFront = () => { if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); };
+window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop') { waiting = false; return; } if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
 /** 컴퓨터의 단축키. 다른 일을 하시느라 못 들으신 답이 있으면 그것부터 읽어 드린다 */
-window.__malloCall = () => { if (waiting === 'missed' && speaker.reader && last) focusOn(last, true, true); else app.press(); };
+window.__malloCall = () => { if (waiting === 'missed' && speaker.reader && last) focusOn(last, true, { call: true }); else app.press(); };
 
 const STATE = { listening: '듣고 있어요', waiting: '대답을 기다려요', working: '일하고 있어요' };
 let sounding = false, quiet = 0, onNow = false; // 말로 목소리가 나는 동안에는 언제나 멈추기 버튼이 있다
@@ -79,7 +91,7 @@ function showNow() {
 }
 const announce = (t) => { const a = $('announce'); a.textContent = ''; setTimeout(() => { a.textContent = t; setTimeout(() => { if (a.textContent === t) a.textContent = ''; }, 4000); }, 60); };
 app.on((e) => {
-  if (e.type === 'user' && !(QUIET.test(e.text.trim()))) { mine(e.text); $('more').hidden = true; /* 읽던 목록은 그대로 있어, "다음"이라고 하시면 이어진다 */ $('hints').replaceChildren(); $('acts').hidden = true; if (!app.pending) { trouble = false; lastAsk = e.text; } }
+  if (e.type === 'user' && !(QUIET.test(e.text.trim()))) { mine(e.text); $('more').hidden = true; /* 읽던 목록은 그대로 있어, "다음"이라고 하시면 이어진다 */ $('hints').hidden = true; $('acts').hidden = true; park(); $('hints').replaceChildren(); if (!app.pending) { trouble = false; lastAsk = e.text; } }
   if (e.type === 'user') { lead = null; answered = false; $('retry').hidden = true; if (linked && (!QUIET.test(e.text.trim()) || e.text.trim() === '그만')) choose([]); }
   if (e.type === 'state') {
     root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; onNow = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
@@ -100,7 +112,7 @@ app.on((e) => {
   if (e.type === 'result') { const p = items[e.at] ?? line(null, 'lead'); put(p, e.text.replace(/^\S+ 번째\. /, ''), e.full?.replace(/^\S+ 번째\. /, '')); for (const x of items) x.classList.toggle('on', x === p && items.length > 1); anchor = p; }
   if (['say', 'answer', 'result'].includes(e.type)) { const a = $('acts'); a.hidden = !!app.pending; $('retry').hidden = !(trouble && lastAsk); $('unmask').hidden = !speaker.held.length; if (!speaker.reader || e.type !== 'result') bottom(); }
   if (e.type === 'more') { $('more').hidden = !e.rest; $('more').textContent = e.rest ? `다음 내용, ${e.rest}개 남음` : '다음 내용'; }
-  if (e.type === 'focus') { if (e.at != null) focusOn(items[e.at], true); else if (e.again) focusOn(last, true); else if (lead) { last = lead; lead = fresh = null; if (e.away) waiting = 'away'; else focusOn(last); } }
+  if (e.type === 'focus') { if (e.at != null) focusOn(items[e.at], true); else if (e.again) focusOn(last, true); else if (lead) { last = lead; lead = fresh = null; focusOn(last, false, { away: !!e.away }); } }
   if (e.type === 'remask') remask();
   if (e.type === 'announce') Promise.resolve(platform.reader?.tell?.(e.text)).catch(() => false).then((said) => said || announce(e.text)); // 다른 프로그램이 앞에 있으면 화면 낭독기에게 바로 말하게 한다
   if (e.type === 'ask') choose(e.choices);
@@ -128,6 +140,7 @@ function board(e) {
   if (e.type === 'ask') say.choices = e.choices;
   if (e.type === 'focus') { focus = true; say.old = true; }
   if (e.type === 'remask') say.text = '';
+  if (e.type === 'aimed') { clearTimeout(soon); say.text = ''; } // 톡백이 버튼에 가 있다. 판이 다시 떠서 초점을 빼앗지 않게
   if (!say.text || !['state', 'say', 'answer', 'ask', 'focus'].includes(e.type)) return;
   say.focus = say.focus || focus; clearTimeout(soon); soon = setTimeout(() => { platform.panel({ text: say.text, state: say.state, choices: say.choices, focus: !!say.focus }); say.focus = false; }, 50);
 }
@@ -142,11 +155,12 @@ const ON = [
 ];
 for (const [name, , turn] of ON) {
   const li = document.createElement('li'), t = document.createElement('span'), v = document.createElement('b'), b = document.createElement('button');
-  t.textContent = name; v.textContent = name === 'AI 연결' ? '연결됨' : '켜짐'; v.hidden = true; b.type = 'button'; b.textContent = `${name === 'AI 연결' ? 'AI 연결하기' : `${name} 켜기`}`; b.onclick = () => { go('chat', false); turn(); }; li.append(t, v, b); $('on-list').append(li);
+  t.textContent = name; v.textContent = name === 'AI 연결' ? '연결됨' : '켜짐'; v.hidden = true; b.type = 'button'; b.textContent = `${name === 'AI 연결' ? 'AI 연결하기' : `${name} 켜기`}`; b.onclick = () => { go('chat', false); if (name !== 'AI 연결' && platform.kind !== 'android') $('talk').focus({ preventScroll: true }); turn(); }; li.append(t, v, b); $('on-list').append(li);
 }
 $('on').hidden = !!trial;
 async function status() { [...$('on-list').children].forEach(async (li, i) => { const ok = await Promise.resolve(ON[i][1]()).catch(() => false); li.children[1].hidden = !ok; li.children[2].hidden = !!ok; }); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) status(); });
+if (platform.kind === 'desktop') $('s-voice').options[0].text = '알아서: 화면 낭독기가 켜져 있으면 화면 낭독기';
 /** 컴퓨터: 부르는 단축키와 켤 때 함께 켜기 */
 async function keys() {
   if (!platform.callKey) return; const k = await platform.callKey(), s = $('s-key'), now = k.key ? spoken(k.key) : '';

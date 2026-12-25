@@ -6,7 +6,7 @@ import { Speaker, wait } from './speaker.js';
 import { Agent, Cancelled } from './agent.js';
 import { Services, CATALOG } from './services.js';
 import { AiError } from './llm.js';
-import * as skills from './skills.js'; import * as screen from './screen.js';
+import * as skills from './skills.js'; import * as screen from './screen.js'; import * as aim from './aim.js';
 import * as desk from './desk.js';
 import * as peek from './peek.js';
 import { PEOPLE } from './names.js'; import { finishLogin, connectAi, loadAi, forgetAi, saveAi, ANSWERS, GUIDE } from './connect.js';
@@ -66,6 +66,8 @@ function about(t) {
 }
 const GO_ON = /^(하던|아까\s?하던|멈춘|방금)?\s?(일|거|것)?\s?(을|를)?\s?(계속|이어서|마저|이어)\s?(좀\s?)?(해|하자|진행해|가|부탁해)?\s?(줘|줘요|주세요|봐|봐요)?[.!?]?$/;
 
+/** 화면 이야기인지. 버튼을 찾아 달라는 말을 먼저 본다 */
+const seen = (t, pf) => { const a = pf.phone?.aim ? aim.wants(t, !!pf.pc) : null; return a && a.sure !== false ? a : screen.wants(t, !!pf.pc) ?? a; };
 export class Mallo {
   constructor(platform, { now = Date.now } = {}) {
     this.platform = platform; this.now = now;
@@ -180,7 +182,7 @@ export class Mallo {
     const deaf = { offline: '인터넷이 끊겨서 말씀을 알아듣지 못했어요. 글로 입력하시거나, 인터넷을 확인한 뒤 다시 말씀해 주세요.', nomic: '마이크를 찾지 못했어요. 글로 입력해 주세요.', unable: '여기서는 말하기 버튼을 쓸 수 없어요. 글 입력란에서 키보드의 받아쓰기로 말씀하시면 돼요.', ...(this.platform.kind === 'android' ? { none: '이 휴대폰의 받아쓰기를 쓸 수 없어요. 글 입력란에 적어 주세요.' } : {}) }[r?.error];
     if (deaf) { if (r.error !== 'offline' || this.platform.kind !== 'android') this.autoListen = false; /* 인터넷은 곧 돌아올 수 있다 */ await this.speaker.say(deaf, { remember: false }); return null; }
     if (this.pending && this.speaker.reader && this.pending.auto) { this.pending.auto = false; return null; } // 고르시는 중일 수 있다. 초점을 빼앗지 않는다
-    if (r?.error === 'permission') await this.speaker.say(this.platform.lite || this.platform.trial ? '마이크가 막혀 있어요. 이 인터넷 앱의 설정에서 이 화면의 마이크를 허용해 주세요. 글로 입력하셔도 돼요.' : '마이크 권한을 허용해 주셔야 들을 수 있어요. 권한을 묻는 창이 나오면 허용을 눌러 주세요. 글로 입력하셔도 돼요.');
+    if (r?.error === 'permission') await this.speaker.say(this.platform.kind === 'desktop' ? MIC[this.platform.os === 'darwin' ? 'mac' : 'win'] : this.platform.lite || this.platform.trial ? '마이크가 막혀 있어요. 이 인터넷 앱의 설정에서 이 화면의 마이크를 허용해 주세요. 글로 입력하셔도 돼요.' : '마이크 권한을 허용해 주셔야 들을 수 있어요. 권한을 묻는 창이 나오면 허용을 눌러 주세요. 글로 입력하셔도 돼요.');
     else if (this.pending && (this.pending.silent = (this.pending.silent ?? 0) + 1) < 2) { await this.speaker.say(`잘 못 들었어요. ${this.pending.hint ? `${among(this.pending.hint)} 말씀해 주세요.` : '한 번 더 말씀해 주세요.'}`, { remember: false }); return this.listen(); }
     else await this.speaker.say(this.pending ? '준비되시면 말하기 버튼을 누르고 대답해 주세요.' : '잘 못 들었어요. 말하기 버튼을 누르고 다시 말씀해 주세요.', { remember: false });
     return null;
@@ -265,7 +267,7 @@ export class Mallo {
     // 다른 앱 위에 떠 있을 때의 "여기"와 "이거"는 그 앱의 화면이다. 119를 부르는 말과 "다음" 같은 짧은 말은 가로채지 않는다
     const pk = this.platform.peek && !forced && !this.pending && !this.agent && !this.busy && [null, 'press', 'read_screen'].includes(quick(text)) && !calls(text) && peek.wants(text, this.platform.peek.up(), !this.platform.phone);
     if (pk) { const n = this.stops; let mine = true; if (pk.sure !== false) this.platform.signal('heard'); await this.#guard(async () => { mine = await this.#peek(pk); }); if (mine || n !== this.stops) return undefined; }
-    const on = this.platform.phone && !forced && !this.pending && !this.agent && !this.busy && screen.wants(text, !!this.platform.pc);
+    const on = this.platform.phone && !forced && !this.pending && !this.agent && !this.busy && seen(text, this.platform);
     if (on && on.sure !== false && !on.into) { this.platform.signal('heard'); return this.#guard(() => this.#onScreen(on, text)); }
     if (this.platform.eyes && this.paper && this.now() - this.paper.at < 600000 && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsCheck(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeAgain()); }
     if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && (eyes.wants(text) || eyes.wantsDate(text))) { this.platform.signal('heard'); return this.#guard(() => (eyes.wantsDate(text) ? this.#seeDate() : this.#see())); }
@@ -517,7 +519,7 @@ export class Mallo {
     const bigger = /(에서|한테|에게|(?<!찾)[아어해]서|하고|다음에)\s/.test(text) || text.length > 24;
     if (bigger && ['open_app', 'press', 'calendar', 'connect_service', 'settings', 'notifications', 'unsure'].includes(intent)) intent = 'task';
 
-    if (pf.phone && ['open_app', 'task', 'unsure', 'read_screen'].includes(intent)) { const w = screen.wants(text, !!pf.pc); if (w && (w.sure === false || w.into) && await pf.phone.ready().catch(() => false) && await this.#onScreen(w, text)) return; }
+    if (pf.phone && ['open_app', 'task', 'unsure', 'read_screen'].includes(intent)) { const w = seen(text, pf); if (w && (w.sure === false || w.into) && await pf.phone.ready().catch(() => false) && await this.#onScreen(w, text)) return; }
     // AI가 없으면, 말씀 가운데 지금 창에서 바로 할 수 있는 것부터 한다. 못 하면 창이라도 읽어 드린다
     if (pf.pc && !this.ai && ['task', 'unsure', 'read_screen'].includes(intent)) {
       for (const t of text.split(/(?<=[.?!,])\s+/)) { const w = screen.wants(t, true); if (w && w.sure !== false && w.do !== 'windows' && !w.into) return this.#onScreen(w, t); }
@@ -618,16 +620,23 @@ export class Mallo {
     try {
       r = await this.#slowly({
         read: async () => screen.describe(await dev.look(), opt), see: async () => screen.describe(await dev.see(), opt), press: () => skills.press(pf, w.text ?? text, ui),
-        spot: () => screen.spot(dev, opt), boxes: () => screen.boxes(dev, w, opt), focus: () => screen.focus(dev, w, opt), check: () => screen.check(dev, w, ui, opt), dismiss: () => screen.dismiss(dev, w, opt), back: () => screen.back(dev, opt), copy: () => screen.copy(dev, w, ui, opt),
+        aim: async () => aim.run(dev, w, { ...opt, reader: this.speaker.reader, used: ((await pf.store.get('aimed')) ?? 0) > 2, stopped: () => n !== this.stops }), this: () => aim.what(dev), nameless: () => aim.nameless(dev),
+        spot: () => screen.spot(dev, opt), boxes: () => screen.boxes(dev, w, opt), focus: () => screen.focus(dev, w, opt), check: () => screen.check(dev, w, ui, opt), checks: () => screen.checks(dev, w, opt), extras: () => screen.extras(dev, w, ui, opt), dismiss: () => screen.dismiss(dev, w, opt), back: () => screen.back(dev, opt), copy: () => screen.copy(dev, w, ui, opt),
         desktop: async () => { if (!opt.mac) { await dev.key('win+d'); return { summary: '바탕 화면으로 왔어요.', moved: true }; } const o = await pf.openApp('바탕 화면'); return { summary: o ? '바탕 화면 폴더를 열었어요.' : '바탕 화면을 열지 못했어요.', moved: !!o }; },
         where: () => screen.where(dev, opt), taps: () => screen.taps(dev, false, opt), menu: () => screen.taps(dev, true, opt), scroll: () => screen.scroll(dev, w, opt), type: () => screen.type(dev, w, ui, opt),
         windows: () => screen.windows(dev), go: () => screen.go(dev, w, pf.names), key: () => screen.key(dev, w, ui, opt), close: () => screen.close(dev, w, opt, pf.names),
       }[w.do]());
-    } catch (e) { if (e instanceof Cancelled) throw e; pf.log?.(String(e)); r = { summary: screen.sorry(e, { ...opt, did: ['press', 'type', 'key', 'close', 'check', 'dismiss', 'back', 'copy', 'desktop'].includes(w.do) }) }; }
+    } catch (e) { if (e instanceof Cancelled) throw e; pf.log?.(String(e)); r = { summary: screen.sorry(e, { ...opt, did: ['press', 'type', 'key', 'close', 'check', 'extras', 'dismiss', 'back', 'copy', 'desktop'].includes(w.do) }) }; }
     if (n !== this.stops) throw new Cancelled();
     if (!r) return false;
     if (w.part) r = { ...r, details: ['말씀하신 것만 골라서 들으시거나 여러 단계를 맡기시려면 AI를 연결해야 해요. AI 연결해 줘라고 하세요.', ...(r.details ?? [])] };
-    await this.speaker.present(r); return true;
+    await this.speaker.present(r); if (r.aim) await this.#point(r.aim); return true;
+  }
+  /** 답을 다 들으신 뒤, 화면 낭독기의 초점을 그 버튼에 대 놓는다. 누르는 것은 본인이 하신다 */
+  async #point(a) {
+    const n = this.stops, pf = this.platform; await this.speaker.settled(); if (n !== this.stops) throw new Cancelled();
+    this.emit({ type: 'aimed' }); const bad = await aim.go(pf.phone, a, { pc: !!pf.pc }); if (n !== this.stops) throw new Cancelled();
+    if (bad) await this.speaker.say(bad); else await pf.store.set('aimed', ((await pf.store.get('aimed')) ?? 0) + 1);
   }
   /** 측면 버튼으로 불려 다른 앱 위에 떠 있을 때의 화면 부탁과, 어디서든 부르기(peek.js). 이 부탁이 아니면 false */
   async #peek(w) {
@@ -1333,7 +1342,7 @@ export class Mallo {
     if (this.platform.alarms) d.push('10분 뒤에 약 먹으라고 알려 줘, 매일 아침 8시에 날씨 알려 줘처럼 말씀하시면 때맞춰 알려 드려요.');
     d.push('앞으로도 알아 두면 좋은 것은 기억해 줘라고 말씀하세요. 기억한 것 알려 줘, 기억한 것 지워 줘도 돼요.');
     d.push(`글자 크게, 화면 어둡게, 노란 글씨로라고 하시면 화면이 바뀌어요. ${lite ? '답은 처음에 고르신 대로 읽어요. 톡백으로 읽어 줘, 말로 목소리로 읽어 줘라고 하시면 바뀌어요.' : this.platform.kind === 'desktop' ? '화면 낭독기를 켜 두시면 화면 낭독기가 읽고, 꺼져 있으면 제 목소리로 읽어요.' : '톡백을 켜 두시면 톡백이 읽고, 꺼져 있으면 제 목소리로 읽어요.'}`);
-    d.push('제 목소리는 목소리 바꿔 줘, 빠르기는 말 빠르기 바꿔 줘라고 하시면 바뀌어요.', '다시, 다음, 천천히, 그만은 언제든 말씀하실 수 있어요. 진동 배우기라고 하시면 진동의 뜻을 알려 드려요.', `연습하기라고 하시면 쓰는 법을 같이 해 봐요.${lite ? '' : ' 업데이트해 줘라고 하시면 새 버전을 받아 드려요.'}`);
+    d.push('제 목소리는 목소리 바꿔 줘, 빠르기는 말 빠르기 바꿔 줘라고 하시면 바뀌어요.', `다시, 다음, 천천히, 그만은 언제든 말씀하실 수 있어요. ${this.platform.kind === 'android' ? '진동 배우기라고 하시면 진동의' : '소리 배우기라고 하시면 신호음의'} 뜻을 알려 드려요.`, `연습하기라고 하시면 쓰는 법을 같이 해 봐요.${lite ? '' : ' 업데이트해 줘라고 하시면 새 버전을 받아 드려요.'}`);
     return this.speaker.present({ summary: '말로 시키시면 대신 해 드려요.', details: d });
   }
   async #stateChange(i) {
@@ -1345,7 +1354,7 @@ export class Mallo {
     return this.speaker.say(`네, 이제 개인정보도 읽어 드릴 수 있어요.${this.speaker.held.length ? ' 가려 둔 내용이 있어요. 가린 것 읽어 줘라고 말씀해 보세요.' : ''}`);
   }
   async #learnSignals() {
-    await this.speaker.say(this.platform.kind === 'android' ? '진동과 소리를 하나씩 들려 드릴게요.' : '소리를 하나씩 들려 드릴게요. 휴대폰에서는 진동도 함께 와요.');
+    await this.speaker.say(this.platform.kind === 'android' ? '진동과 소리를 하나씩 들려 드릴게요.' : '신호음을 하나씩 들려 드릴게요.');
     for (const [name, mean] of SIGNALS) { this.platform.signal(name); await wait(900); await this.#sayOrStop(mean); await wait(300); }
   }
   async #hours(text) {
@@ -1373,7 +1382,8 @@ export class Mallo {
   }
 }
 
-const BY_READER = '지금은 화면 낭독기가 읽고 있어요. 목소리와 빠르기는 톡백 같은 화면 낭독기의 설정에서 바꾸실 수 있어요.';
+const MIC = { mac: '마이크 권한을 허용해 주셔야 들을 수 있어요. 시스템 설정의 개인정보 보호 및 보안에서 마이크를 고르고, 말로를 켜 주세요. 글로 입력하셔도 돼요.', win: '마이크 권한을 허용해 주셔야 들을 수 있어요. 윈도우 설정의 개인 정보 및 보안에서 마이크를 고르고, 데스크톱 앱이 마이크에 액세스하도록 허용을 켜 주세요. 글로 입력하셔도 돼요.' };
+const BY_READER = '지금은 화면 낭독기가 읽고 있어요. 목소리와 빠르기는 화면 낭독기의 설정에서 바꾸실 수 있어요.';
 const clamp = (v, a, b) => Math.round(Math.min(b, Math.max(a, v)) * 100) / 100;
 /** 네/아니요 질문에 풀어서 한 대답. 묻는 일과 같은 일을 하라는 말만 승낙으로 본다 */
 function consent(t, q) {

@@ -14,10 +14,11 @@
     "test:desktop": "npm run bundle && node tests/desktop.e2e.mjs",
     "start": "npm run bundle && electron .",
     "icon": "node tools/icon.mjs",
-    "build:mac": "npm run bundle && node tools/native.mjs darwin-arm64 darwin-x64 && electron-builder --mac --publish never",
+    "build:mac": "npm run bundle && npm run build:hands && node tools/native.mjs darwin-arm64 darwin-x64 && electron-builder --mac --publish never",
     "build:win": "npm run bundle && node tools/native.mjs win-x64 && electron-builder --win --publish never",
     "build:apk": "bash tools/build-apk.sh",
-    "build:site": "node tools/site.mjs"
+    "build:site": "node tools/site.mjs",
+    "build:hands": "bash tools/build-hands.sh"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -49,7 +50,8 @@
       "NOTICE.md",
       "LICENSE",
       "!**/*.map",
-      "!node_modules/sherpa-onnx-*/**"
+      "!node_modules/sherpa-onnx-*/**",
+      "!desktop/hands/**"
     ],
     "asarUnpack": [
       "**/node_modules/sherpa-onnx-*/**"
@@ -98,12 +100,17 @@
         "NSBluetoothAlwaysUsageDescription": "이어폰을 쓰고 계신지 확인해요.",
         "CFBundleLocalizations": [
           "ko"
-        ]
+        ],
+        "NSDownloadsFolderUsageDescription": "방금 받은 파일을 찾아 열어 드려요. 파일 이름은 이 컴퓨터 안에서만 봐요."
       },
       "extraResources": [
         {
           "from": "build/native/darwin-${arch}",
           "to": "node_modules/sherpa-onnx-darwin-${arch}"
+        },
+        {
+          "from": "build/hands/mallo-hands",
+          "to": "hands/mallo-hands"
         }
       ]
     },
@@ -124,6 +131,15 @@
         {
           "from": "build/native/win-x64",
           "to": "node_modules/sherpa-onnx-win-x64"
+        },
+        {
+          "from": "build/hands",
+          "to": "hands",
+          "filter": [
+            "mallo-hands.exe",
+            "nvdaControllerClient.dll",
+            "nvdaControllerClient-license.txt"
+          ]
         }
       ]
     },

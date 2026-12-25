@@ -12,15 +12,17 @@ jobs:
         include:
           - { name: window, only: '허락|시험 창|버튼|쓰기|고르는|메뉴|목록|돌아오지|종이|글쇠|비밀번호|대답하지|그림뿐|말로가 앞에|끝내면' }
           - { name: apps, only: '허락|텍스트|파인더|시스템 설정' }
-          - { name: web1, only: 'Safari|Firefox' }
-          - { name: web2, only: 'Chrome|Edge' }
+          - { name: safari, only: 'Safari' }
+          - { name: chrome, only: 'Chrome' }
+          - { name: edge, only: 'Edge' }
+          - { name: firefox, only: 'Firefox' }
     runs-on: ${{ inputs.os || 'macos-26' }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - run: |
           sw_vers; defaults write -g AppleLanguages -array ko-KR en-US; defaults write -g AppleLocale ko_KR; killall Finder Dock || true
-          mkdir -p build; swiftc -O -swift-version 5 desktop/hands/mac/Hands.swift -o build/mallo-hands & swiftc -swift-version 5 tests/hands/Window.swift -o build/hands-window & swiftc -swift-version 5 tests/hands/Dump.swift -o build/hands-dump & wait
+          mkdir -p build; bash tools/build-hands.sh & swiftc -swift-version 5 tests/hands/Window.swift -o build/hands-window & swiftc -swift-version 5 tests/hands/Dump.swift -o build/hands-dump & wait
       - run: node tests/hands-mac.e2e.mjs
         timeout-minutes: 5
         env: { SHOTS: shots, SHOW: '1', ONLY: '${{ matrix.only }}' }
