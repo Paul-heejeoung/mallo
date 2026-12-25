@@ -19,7 +19,7 @@ public class Main extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); text = getIntent().getStringExtra("android.intent.extra.TEXT");
         LinearLayout r = new LinearLayout(this); r.setOrientation(LinearLayout.VERTICAL); r.setPadding(40, 140, 40, 140); setContentView(r);
-        String show = getIntent().getStringExtra("show");
+        String show = getIntent().getStringExtra("show"); if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(getIntent().getBooleanExtra("over", false)); // 걸려 온 전화나 알람처럼 잠금 화면 위에 뜬다
         if ("home".equals(show) || "pass".equals(show)) { setTitle(show.equals("home") ? "우리집" : "본인확인"); setContentView(new Drawn(this, show.equals("pass"))); return; }
         if ("web".equals(show)) { android.webkit.WebView w = new android.webkit.WebView(this); w.loadDataWithBaseURL("https://shop.example/", SHOP, "text/html", "utf-8", null); setContentView(w); return; }
         if ("mart".equals(show)) { mart(r); return; }

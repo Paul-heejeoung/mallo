@@ -69,6 +69,7 @@ final class Catch {
     private List<One> read() throws Exception {
         List<One> all = new ArrayList<>(); count = 0; more = blocked = secret = false; best.setEmpty(); wins.setEmpty(); stood = around = null; spot = null;
         screen = new Rect(core.app.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds());
+        for (int i = 0; lock && text != null && i < text.getWindowNodeCount(); i++) { ViewNode r = text.getWindowNodeAt(i).getRootViewNode(); if (r != null && r.getVisibility() == View.VISIBLE) lock = false; } // 걸려 온 전화나 알람은 잠금 화면 위에 뜬다. 뒤에 가려진 앱은 창이 감춰져 있다
         if (text == null || lock) return all;
         List<WindowNode> w = new ArrayList<>(); for (int i = 0; i < text.getWindowNodeCount(); i++) if (text.getWindowNodeAt(i).getRootViewNode() != null) w.add(0, text.getWindowNodeAt(i));
         w.sort((a, b) -> Long.compare((long) a.getWidth() * a.getHeight(), (long) b.getWidth() * b.getHeight())); // 띄운 차례로 오는데, 위에 뜬 창은 바탕 창보다 작거나 나중에 떴다
