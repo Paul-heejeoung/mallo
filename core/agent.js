@@ -6,6 +6,7 @@ import { SECRET_APP } from './photo.js';
 import { safe, same } from './recipes.js';
 import { spotOf } from './aim.js';
 import { plain } from './words.js';
+import { opens } from './outside.js';
 
 const MAX_STEPS = 40, KEEP = 900000; // 멈춘 일은 15분까지 이어 할 수 있다
 const ABOUT = '예매, 주문, 보내기, 삭제처럼 되돌리기 어려운 버튼일 때만: 누르면 무엇이 되는지 화면에서 확인한 내용 한 문장. 예: 내일 아침 7시 10분 부산행 기차 한 장을 예매해요';
@@ -73,6 +74,9 @@ export function toolsFor(platform, services) {
     fn('calendar_add', '일정을 넣는다. 사용자에게 자동으로 확인한다.', { title: S('제목'), start: S('YYYY-MM-DDTHH:MM'), end: S('YYYY-MM-DDTHH:MM') }, ['title', 'start']),
   );
   for (const s of services?.tools() ?? []) t.push({ type: 'function', function: { name: s.id, description: `[연결된 서비스 ${s.service}] ${s.description ?? ''}`.slice(0, 900), parameters: s.inputSchema ?? { type: 'object', properties: {} } } });
+  const o = platform.outside ? opens(platform) : [];
+  if (o.length) t.push(fn('open_outside', `휴대폰의 다른 화면을 연다. ${[['call', 'call은 번호를 넣은 전화 화면'], ['sms', `sms는 글을 써 둔 문자 화면${platform.messages ? '(번호를 알 때만. 이름만 알면 message_send)' : ''}`], ['way', 'way는 가는 길, 근처 버스와 지하철을 듣는 길 안내'], ['app', 'app은 앱(열기만 하고 그 안은 볼 수 없다)']].filter(([k]) => o.includes(k)).map(([, x]) => x).join(', ')}. 사용자에게 자동으로 확인한다. 걸거나 보내는 버튼은 사용자가 누른다. 화면이 넘어가므로 다른 일을 다 마친 뒤 맨 끝에 한 번만 부른다.`,
+    { what: { type: 'string', enum: o }, to: S('call과 sms: 전화번호, 모르면 연락처에 있는 이름. way: 가는 곳, 근처 버스와 지하철이면 비운다. app: 앱 이름'), who: S('번호의 주인. 예: 수원시청'), text: S('sms에 쓸 글') }, ['what']));
   return t;
 }
 
@@ -107,8 +111,8 @@ ${platform.web ? `- 일부만 읽었다고 적힌 화면은 넘기거나 더보�
 ` : ''}${platform.eyes ? '' : platform.camera ? `- 종이는 사용자가 종이 읽어 줘라고 하면 사진을 찍어 읽을 수 있다고 알려 준다. 불러 달라거나 옮겨 적으라고 하지 않는다.
 ` : `- 종이는 여기서 읽지 못한다. 불러 달라거나 옮겨 적으라거나 사진을 올리라고 하지 말고, 휴대폰 말로에서 종이 읽어 줘라고 하시라고 한다. 안내문이나 편지를 물으면 먼저 종이인가요, 컴퓨터에 있는 파일인가요라고 묻는다.
 `}- 시간표, 가격, 전화번호, 여는 시간처럼 찾기만 하는 일은 검색 결과부터 읽는다. 한 사이트가 막거나 비어 있으면 그 막음을 뚫으려 하지 말고, 같은 내용이 공개된 다른 곳을 적어도 두 군데 더 본다. 그래도 없을 때만 못 찾았다고 말한다.
-- ${platform.alarms ? '약 시간, 타이머, 깨워 달라는 말은 alarm_set으로 맞춘다.' : '알람과 타이머는 여기서 맞추지 못한다. 맞췄다고 하지 말고 휴대폰의 시계 앱을 쓰시라고 한다.'}
-- 결제와 송금은 하지 않는다. 직전까지 가서 handoff로 넘긴다. 로그인, 비밀번호, 로봇 방지도 handoff로 넘긴다.
+- ${platform.alarms ? `약 시간, 타이머, 깨워 달라는 말은 alarm_set으로 맞춘다.${platform.outside?.clock ? ' 깨우는 것은 휴대폰 시계 앱의 알람으로 맞춰지고, 나머지는 말로의 알림으로 온다.' : ''}` : '알람과 타이머는 여기서 맞추지 못한다. 맞췄다고 하지 말고 휴대폰의 시계 앱을 쓰시라고 한다.'}
+${platform.outside ? '- 전화, 가는 길은 open_outside로 그 화면을 연다. 걸고 보내는 것은 사용자가 하므로, 전화했다거나 보냈다고 말하지 않는다.\n' : ''}- 결제와 송금은 하지 않는다. 직전까지 가서 handoff로 넘긴다. 로그인, 비밀번호, 로봇 방지도 handoff로 넘긴다.
 - [가림:종류번호] 모양은 기기가 가린 개인정보다. 그대로 옮겨 쓰면 기기가 알아서 채운다. 원래 값을 묻거나 짐작하지 않는다.
 
 안전
@@ -413,6 +417,10 @@ export class Agent {
         return `<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: ((l) => { const safe = this.vault.redactAll(l.map((x) => x.text ?? '')); return l.map((x, i) => ({ from: x.from, text: safe[i] })); })(t.items.slice(-6)) }))))}\n</메시지>`;
       }
       case 'camera_read': { const l = await this.ui.look(); if (!l) throw new Error('글자를 찾지 못했습니다.'); return `<종이의 글>\n${this.vault.redact(this.vault.redactAll(l).join('\n'))}\n</종이의 글>`; }
+      case 'open_outside': { // 가린 번호와 글은 이 기기에서만 되돌린다
+        const no = a.what === 'way' ? await this.#leak(a.to, '길 안내 홈페이지에') : null; if (no) return no; const back = (x) => this.vault.restore(x ?? ''); this.#seal();
+        return this.vault.redact(await this.ui.outside({ what: a.what, to: back(a.to), who: back(a.who), text: back(a.text) }, (q) => this.#permit('confirm', q)));
+      }
       case 'message_send': return this.vault.redact(await this.ui.message(this.vault.restore(a.who), this.vault.restore(a.text)));
       case 'calendar_list': return this.vault.redact(JSON.stringify(await calendar.list(a.from, a.to)));
       case 'calendar_add': {

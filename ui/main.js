@@ -98,7 +98,8 @@ async function focusOn(p, again, { call = false, away = false } = {}) {
 const after = (p) => { const l = []; for (let x = p; x; x = x.nextElementSibling) l.push(x.textContent.trim()); return l.join('\n'); };
 let count = 0;
 let last = null; // 마지막 답의 첫 글
-window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop') { waiting = false; return; } if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
+let kept = 0; // 119처럼 전화 화면이 덮어 버린 안내. 통화를 하고 한참 뒤에 돌아오신 분께는 되풀이하지 않는다
+window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop') { waiting = false; return; } if (kept && Date.now() - kept > 60000) waiting = false; kept = 0; if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
 /** 컴퓨터의 단축키. 다른 일을 하시느라 못 들으신 답이 있으면 그것부터 읽어 드린다 */
 window.__malloCall = () => { if (waiting === 'missed' && speaker.reader && last) focusOn(last, true, { call: true }); else app.press(); };
 
@@ -131,7 +132,7 @@ app.on((e) => {
   if (e.type === 'result') { const p = items[e.at] ?? line(null, 'lead'); put(p, e.text.replace(/^\S+ 번째\. /, ''), e.full?.replace(/^\S+ 번째\. /, '')); for (const x of items) x.classList.toggle('on', x === p && items.length > 1); anchor = p; }
   if (['say', 'answer', 'result'].includes(e.type)) { const a = $('acts'); a.hidden = !!app.pending; $('retry').hidden = !(trouble && lastAsk); $('unmask').hidden = !speaker.held.length; if (!speaker.reader || e.type !== 'result') bottom(); }
   if (e.type === 'more') { $('more').hidden = !e.rest; $('more').textContent = e.rest ? `다음 내용, ${e.rest}개 남음` : '다음 내용'; }
-  if (e.type === 'focus') { if (e.at != null) focusOn(items[e.at], true); else if (e.again) focusOn(last, true); else if (lead) { last = lead; lead = fresh = null; focusOn(last, false, { away: !!e.away }); } }
+  if (e.type === 'focus') { if (e.at != null) focusOn(items[e.at], true); else if (e.again) focusOn(last, true); else if (lead) { last = lead; lead = fresh = null; focusOn(last, false, { away: !!e.away }).then(() => { if (e.away) return; kept = e.keep ? Date.now() : 0; if (e.keep) waiting ||= 'away'; }); } }
   if (e.type === 'remask') remask();
   if (e.type === 'announce') Promise.resolve(platform.reader?.tell?.(e.text)).catch(() => false).then((said) => said || announce(e.text)); // 다른 프로그램이 앞에 있으면 화면 낭독기에게 바로 말하게 한다
   if (e.type === 'ask') choose(e.choices);
@@ -249,5 +250,5 @@ function oops() {
 }
 addEventListener('mallo-mute', () => { const p = el('p', '이 인터넷 앱에서는 말로 목소리가 나오지 않아요. 크롬이나 사파리에서 열거나, 설정에서 “화면 낭독기로 읽기”를 고르세요.', 'mute'); p.setAttribute('role', 'alert'); $('log').before(p); });
 if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); if (speaker.reader) oops(); } }); });
-await Promise.race([app.start({ quiet: !!(platform.lite && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
+await Promise.race([app.start({ quiet: !!((platform.lite || platform.kind === 'android') && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite || a.shared ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();

@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
     private void handle(Intent i) {
         String a = i == null ? null : i.getAction();
         if (Alarm.OPEN.equals(a)) { org.json.JSONObject o = Alarm.shown(this, i.getIntExtra("n", -1)); i.setAction(Intent.ACTION_MAIN); if (o != null) App.core().alarm(o.toString()); return; }
+        if (Intent.ACTION_SEND.equals(a)) { if (Shared.is(i)) Shared.take(App.core(), i); i.setAction(Intent.ACTION_MAIN); return; }
         if (Intent.ACTION_ASSIST.equals(a) || Intent.ACTION_VOICE_COMMAND.equals(a)) App.core().listenNow();
     }
 
@@ -48,6 +49,7 @@ public class MainActivity extends Activity {
     @Override protected void onStop() { App.core().front(false); App.core().shut(); super.onStop(); }
     @Override protected void onDestroy() { App.core().detach(this); super.onDestroy(); }
 
+    @SuppressWarnings("deprecation") @Override protected void onActivityResult(int code, int result, Intent i) { super.onActivityResult(code, result, i); App.core().outside.result(code, result == RESULT_OK ? i : null); }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { App.core().permissionResult(code); }
 
     static void makeUnfocusable(View v, boolean hide) {

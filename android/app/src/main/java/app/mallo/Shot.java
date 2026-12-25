@@ -33,10 +33,14 @@ final class Shot {
         for (int y = 1; y < 24; y++) for (int x = 1; x < 12; x++) if ((b.getPixel(b.getWidth() * x / 12, b.getHeight() * y / 24) & 0xffffff) != 0) return false;
         return true;
     }
-    static String jpeg(Bitmap b) {
-        float k = Math.min(1f, 1280f / Math.max(b.getWidth(), b.getHeight()));
-        if (k < 1) { Matrix m = new Matrix(); m.postScale(k, k); b = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true); }
-        ByteArrayOutputStream o = new ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, 82, o);
+    /** 긴 변이 most를 넘으면 줄인다 */
+    static Bitmap small(Bitmap b, int most) {
+        float k = Math.min(1f, (float) most / Math.max(b.getWidth(), b.getHeight())); if (k == 1) return b;
+        Matrix m = new Matrix(); m.postScale(k, k); return Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+    }
+    static String jpeg(Bitmap b) { return jpeg(b, 1280); }
+    static String jpeg(Bitmap b, int most) {
+        ByteArrayOutputStream o = new ByteArrayOutputStream(); small(b, most).compress(Bitmap.CompressFormat.JPEG, 82, o);
         return Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
     }
 }

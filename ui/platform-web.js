@@ -96,6 +96,7 @@ function live(pf, reading) {
     callback: location.origin + location.pathname,
     site: new URL('../', location).href,
     link: true, // 새 창은 사람이 누른 순간에만 열린다
+    outside: /Android|iPhone/.test(navigator.userAgent) ? { tel: true } : undefined, // 휴대폰의 인터넷 앱에서는 누르시면 걸리는 전화 걸기 버튼(tel:)을 드린다. 컴퓨터에는 걸 전화가 없다
     canLeave() { try { sessionStorage.setItem(P + 't', '1'); sessionStorage.removeItem(P + 't'); return true; } catch { return false; } },
     leave(url, keep) { this.left = true; sessionStorage.setItem(P + 'login', JSON.stringify(keep)); location.assign(url); },
     ready: async () => (back ? null : await (saved ? kept.drop() : kept.tidy()).catch(() => {}), { back, shared: shared ? await take().catch(() => ({})) : back ? await kept.take().catch(() => null) : null }),

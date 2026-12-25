@@ -59,6 +59,7 @@ final class Core {
     private final Door door;
     private final Eyes eyes;
     private final Secrets secrets;
+    final Outside outside;
     final Reader reader;
     private boolean over; // 다른 앱 위에서 부르셨으면, 끝난 뒤에도 그 앱에 그대로 둔다
     private final SharedPreferences store;
@@ -68,6 +69,7 @@ final class Core {
     private FrameLayout root;
     boolean visible, ready;
     private boolean listenWhenReady; private String alarmWhenReady;
+    private boolean arriving; private JSONObject sharedWhenReady; private Reply readyWait;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     Core(Context c) {
@@ -78,6 +80,7 @@ final class Core {
         ears = new Ears(this);
         door = new Door(this);
         eyes = new Eyes(this);
+        outside = new Outside(this);
         reader = new Reader(this);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         wrap = new MutableContextWrapper(c);
@@ -139,12 +142,18 @@ final class Core {
     void js(String code) { main.post(() -> brain.evaluateJavascript(code, null)); }
     /** 알림을 누르셨다. 두뇌가 읽거나 일을 시작한다 */
     void alarm(String o) { if (ready) js("window.mallo.alarm(" + o + ")"); else alarmWhenReady = o; }
+    /** 공유하신 사진을 받고 있다. 두뇌가 막 켜졌으면 다 받을 때까지 인사를 미룬다 */
+    void arriving() { arriving = true; if (ready) js("window.mallo.platform.signal('heard')"); }
+    void shared(JSONObject o) { main.post(() -> {
+        arriving = false; JSONObject x = new JSONObject(); try { x.put("shared", o); } catch (org.json.JSONException e) { return; }
+        if (readyWait != null) { readyWait.ok(x); readyWait = null; } else if (ready) js("window.mallo.arrive(" + x + ")"); else sharedWhenReady = x;
+    }); }
     void listenNow() { over = !visible; if (ready) js("window.mallo.listen()"); else listenWhenReady = true; }
     /** 이어폰 버튼이나 떠 있는 판의 말하기. 듣는 중에 또 누르면 듣기를 끝낸다 */
     void press() { if (ready) { if (!visible && !Hands.panelUp()) over = true; js("window.mallo.press()"); } else listenNow(); }
     void front(boolean on) {
         visible = on;
-        if (on) { over = false; Notice.clear(this); Hands.panelHide(); reader.check(); js("window.__malloFront&&window.__malloFront()"); }
+        if (on) { over = false; Notice.clear(this); Hands.panelHide(); reader.check(); outside.back(); js("window.__malloFront&&window.__malloFront()"); }
         buttons();
     }
     private boolean working;
@@ -210,12 +219,13 @@ final class Core {
     private void route(String name, JSONArray a, Reply re) throws Exception {
         if (name.startsWith("phone.")) { phone(name.substring(6), a, re); return; }
         if (name.startsWith("web.")) { web.call(name.substring(4), a, re); return; }
+        if (name.startsWith("out.")) { outside.call(name.substring(4), a, re); return; }
         if (name.equals("see.open")) { ask(() -> { if (!has(Manifest.permission.CAMERA)) re.fail("카메라를 쓸 수 있는 권한이 없습니다."); else try { eyes.call("open", a, re); } catch (Exception e) { re.fail("카메라를 켜지 못했습니다."); } }, Manifest.permission.CAMERA); return; }
         if (name.startsWith("see.")) { eyes.call(name.substring(4), a, re); return; }
         switch (name) {
-            case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } re.ok(alarmWhenReady == null ? null : new JSONObject(alarmWhenReady)); alarmWhenReady = null; break;
+            case "ready": ready = true; if (listenWhenReady) { listenWhenReady = false; main.postDelayed(this::listenNow, 600); } if (arriving) { readyWait = re; break; } if (sharedWhenReady != null) { re.ok(sharedWhenReady); sharedWhenReady = null; break; } re.ok(alarmWhenReady == null ? null : new JSONObject(alarmWhenReady)); alarmWhenReady = null; break;
             case "alarm.list": Alarm.sync(app, false); re.ok(new JSONObject().put("list", Alarm.list(app)).put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())); break;
-            case "alarm.add": { JSONObject o = a.getJSONObject(0); Runnable go = () -> { try { Alarm.add(app, o); re.ok(new JSONObject().put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())); } catch (Exception e) { re.fail(String.valueOf(e.getMessage())); } }; if (Build.VERSION.SDK_INT >= 33) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
+            case "alarm.add": { JSONObject o = a.getJSONObject(0); Runnable go = () -> { try { Alarm.add(app, o); re.ok(new JSONObject().put("exact", Alarm.exact(app)).put("allowed", app.getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()).put("ringer", Alarm.ringer(app))); } catch (Exception e) { re.fail(String.valueOf(e.getMessage())); } }; if (Build.VERSION.SDK_INT >= 33) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
             case "notice.allowed": re.ok(Notice.allowed(this)); break;
             case "notice.allow": { Runnable go = () -> re.ok(Notice.allowed(this)); if (Build.VERSION.SDK_INT >= 33) ask(go, Manifest.permission.POST_NOTIFICATIONS); else go.run(); break; }
             case "notice": { boolean q = a.getString(0).equals("ask"); main.postDelayed(() -> re.ok(Notice.show(this, q)), 1500); break; } // 일을 마치고 말로가 앞으로 나오는 틈을 기다린다

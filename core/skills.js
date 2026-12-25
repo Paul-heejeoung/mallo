@@ -25,7 +25,7 @@ export async function findCity(platform, name) {
 /** "양평 날씨 알려 줘"처럼 처음 듣는 곳 이름 */
 export async function namedCity(platform, text) {
   Object.assign(CITY, (await platform.store?.get('places')) ?? {}); const c = cityIn(text); if (c) return c;
-  const s = text.trim().replace(/^((오늘|내일|모레|글피|지금|(이번\s?주|다음\s?주)?\s?[일월화수목금토]요일|(이번\s?|다음\s?)?주말|이번\s?주|다음\s?주|(\d{1,2}\s?월\s?)?\d{1,2}\s?일)(에|의)?\s+)+/, ''), m = s.match(/^([가-힣]{2,4})(?:은|는|의)?\s+(?:오늘|내일|모레|지금)?\s?날씨/); return m && !/^(오늘|내일|모레|지금|이번|다음|주말|바깥|밖에|우리|여기|동네|날씨|아침|저녁|현재|요즘|전국|이곳|말로|서로|글피|사흘|나흘)|요일$/.test(m[1]) ? findCity(platform, m[1]) : null;
+  const s = text.trim().replace(/^((오늘|내일|모레|글피|지금|(이번\s?주|다음\s?주)?\s?[일월화수목금토]요일|(이번\s?|다음\s?)?주말|이번\s?주|다음\s?주|(\d{1,2}\s?월\s?)?\d{1,2}\s?일)(에|의)?\s+)+/, ''), m = s.match(/^([가-힣]{2,4})(?:은|는|의)?\s+(?:오늘|내일|모레|지금)?\s?(?:날씨|초?미세\s?먼지)/); return m && !/^(오늘|내일|모레|지금|이번|다음|주말|바깥|밖에|우리|여기|동네|날씨|아침|저녁|현재|요즘|전국|이곳|말로|서로|글피|사흘|나흘)|요일$/.test(m[1]) ? findCity(platform, m[1]) : null;
 }
 
 /** 며칠 뒤 날씨인지. 모르는 날이면 오늘 날씨로 답하지 않는다 */
@@ -42,18 +42,57 @@ function dayOf(text, base) {
   if (w) { const to = '일월화수목금토'.indexOf(w[2]); return /다음|담/.test(w[1] ?? '') ? at(to) - at(first) + 7 : (to - first + 7) % 7; }
   return /다음\s?주|담\s?주|이번\s?주|일주일|다음\s?달|이번\s?달/.test(text) ? null : 0;
 }
+const spot = async (platform, city) => { if (!CITY[city]) Object.assign(CITY, (await platform.store?.get('places')) ?? {}); return CITY[city] ?? CITY.서울; };
+
+// ── 비, 눈, 미세먼지를 물으시는 말 ──
+const WHEN = '(말로야|저기|근데|그런데|그럼|혹시|오늘|지금|내일|모레|글피|현재|요즘|이번주말|주말|아침|오전|낮|오후|저녁|밤|밖|바깥|여기|거기|동네|우리동네)(은|는|에|에는|의)?';
+const WET = new RegExp(`^(${WHEN})*(비|눈)(가|는|이|도)?(많이|아직|계속|지금|또|좀)*(와|온대|올까|오나|오니|오고있어|오고있나|그쳤어|그쳤나|그쳤을까)(요)?$`);
+const DUST = '(초)?미세먼지|황사|공기(?!청정)|공기질|대기질', HOW = '(가|는|은|이|도|를|을|좀|많이|지금|오늘|내일|얼마나|농도|수치|상태|상황|예보)*(어때|어떤가|어떤지|심해|심한가|심하나|많아|많은가|많나|나빠|나쁜가|나쁘나|좋아|좋은가|괜찮아|괜찮나|있어|있나|어떻게돼|와|오나|온대|알려|말해|확인해|봐)?(요)?(알려|말해)?(줘|줘요|주세요|줄래)?';
+const AIRY = new RegExp(`^(${WHEN})*((${DUST})${HOW}|마스크(를|는|도)?(꼭)?(써야|쓰고나가야|쓰고가야|챙겨야|껴야|끼고나가야|필요)(해|하나|할까|한가|돼|되나|될까)(요)?)$`);
+/** 도시 이름과 띄어쓰기를 뺀 말. 말 전체가 그 이야기일 때만 받는다. "공기 청정기 켜 줘"나 "눈이 아파"는 아니다 */
+const soon = (t) => t.replace(/(^|\s)낼(?=\s|$|은|도)/g, '$1내일'); // "낼 비 와?"에 오늘 이야기를 하지 않는다
+const bare = (x) => { const t = soon(x), s = t.replace(/[\s.,!?~]/g, ''), c = cityIn(t); return c ? s.replace(new RegExp(`${c}(시|군)?(은|는|에|에는|에도|도|의|쪽)?`), '') : s; };
+export const airy = (t) => AIRY.test(bare(t));
+export const asks = (t) => { const s = bare(t); return WET.test(s) || AIRY.test(s); };
+/** 하늘에 대해 물으신 것: 날씨, 미세먼지, 또는 둘 다. of는 이어서 "내일은?"이라고만 하실 때 쓴다 */
+export async function sky(platform, city, text) {
+  text = soon(text);
+  const dust = airy(text) || /미세\s?먼지|황사|대기질/.test(text), both = dust && /날씨|기온|(^|\s)(비|눈)(가|는|도)?\s?(와|오)/.test(text), of = dust && !both ? '미세먼지' : /(^|\s)눈(이|은|도)?\s?(와|오|온|올)/.test(text) ? '눈 와' : /(^|\s)비(가|는|도)?\s?(와|오|온|올)|우산/.test(text) ? '비 와' : '날씨';
+  if (!both) return { ...(await (dust ? air : weather)(platform, city, text)), of };
+  const [w, a] = await Promise.all([weather(platform, city, text), air(platform, city, text)]); return { summary: `${w.summary} ${a.summary}`, details: [...(w.details ?? []), ...(a.details ?? [])], of };
+}
+// 잰 값이 아니라 넓은 칸을 계산한 예보다. 그래서 늘 예상이라고 말하고, 경계 가까이면 나쁜 쪽으로 말한다. 나누는 자리는 환경부의 것이다
+const AIR = ['좋음', '보통', '나쁨', '매우 나쁨'], CUT = { pm10: [30, 80, 150], pm2_5: [15, 35, 75] };
+export async function air(platform, city, text) {
+  const [la, lo] = await spot(platform, city), mask = /마스크/.test(text); let v, i, day;
+  try {
+    const j = JSON.parse((await platform.http({ url: `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=pm10,pm2_5&hourly=pm10,pm2_5&timezone=Asia%2FSeoul&forecast_days=3`, method: 'GET' })).text), H = j.hourly;
+    i = dayOf(text, H?.time?.[0] ? new Date(`${H.time[0].slice(0, 10)}T00:00:00`) : new Date());
+    if (i == null || i > 2) return { summary: '미세먼지는 모레까지 알려 드릴 수 있어요. 내일 미세먼지 어때라고 말씀해 보세요.' };
+    const of = (k) => { const l = i ? H[k].slice(i * 24, i * 24 + 24).filter((x) => x != null) : [j.current[k]], n = l.reduce((a, b) => a + b, 0) / l.length; if (!(n >= 0) || l[0] == null) throw new Error('air'); return [CUT[k].filter((c) => n * 1.1 > c).length, Math.round(n)]; };
+    v = [of('pm10'), of('pm2_5')]; day = ['지금', '내일', '모레'][i];
+  } catch (e) { platform.log?.(String(e)); return { summary: '미세먼지는 알아보지 못했어요. 인터넷이 되는지 확인하고, 조금 뒤에 다시 말씀해 주세요.' }; }
+  const [[a, pm], [b, fine]] = v, w = Math.max(a, b), lead = mask ? (w > 1 ? '네, 마스크를 쓰시는 게 좋아요. ' : '미세먼지로는 마스크를 안 쓰셔도 될 것 같아요. ') : '';
+  return { summary: `${lead}${day} ${city} 미세먼지는, 예상으로는 ${josa(AIR[w], '이에요/예요')}.${w > 1 && !mask ? ' 나가실 때 마스크를 쓰세요.' : ''}`, details: [`${a === b ? `미세먼지와 초미세먼지 모두 ${AIR[w]}` : `초미세먼지는 ${AIR[b]}, 미세먼지는 ${AIR[a]}`}이에요. 직접 잰 값이 아니라 넓은 지역을 계산한 예상이라, 계신 곳과 다를 수 있어요.`, `숫자로는 초미세먼지 ${fine}, 미세먼지 ${josa(String(pm), '이에요/예요')}.`] };
+}
 export async function weather(platform, city, text) {
-  if (!CITY[city]) Object.assign(CITY, (await platform.store?.get('places')) ?? {});
-  const [la, lo] = CITY[city] ?? CITY.서울;
-  const r = await platform.http({ url: `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=Asia%2FSeoul&forecast_days=11`, method: 'GET' });
+  const [la, lo] = await spot(platform, city);
+  const r = await platform.http({ url: `https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&hourly=precipitation_probability&timezone=Asia%2FSeoul&forecast_days=11`, method: 'GET' });
   const j = JSON.parse(r.text), D = j.daily;
   const base = D.time?.[0] ? new Date(`${D.time[0]}T00:00:00`) : new Date(), i = dayOf(text, base), on = new Date(base); on.setDate(on.getDate() + (i ?? 0));
   if (i == null || D.temperature_2m_max[i] == null) return { summary: '날씨는 열흘 뒤까지, 하루씩 알려 드릴 수 있어요. 토요일 날씨 알려 줘처럼 말씀해 주세요.' };
   const when = ['오늘', '내일', '모레'][i] ?? `${on.getMonth() + 1}월 ${on.getDate()}일 ${'일월화수목금토'[on.getDay()]}요일`;
-  const rain = D.precipitation_probability_max[i], snow = [71, 73, 75, 77, 85, 86].includes(D.weather_code[i]);
+  const rest = i === 0 ? (j.hourly?.precipitation_probability ?? []).slice(Number(String(j.current.time).slice(11, 13)), 24).filter((x) => x != null) : []; // 아침에 그친 비로 저녁에 우산을 챙기시라고 하지 않는다
+  const rain = rest.length ? Math.max(...rest) : D.precipitation_probability_max[i], snow = [71, 73, 75, 77, 85, 86].includes(D.weather_code[i]);
   const tip = rain >= 50 ? (snow ? '눈이 올 수 있으니 미끄럼 조심하세요.' : '우산을 챙기세요.') : D.temperature_2m_min[i] <= -5 ? '많이 추우니 따뜻하게 입으세요.' : D.temperature_2m_max[i] >= 33 ? '많이 더우니 물을 자주 드세요.' : '';
+  const low = `${when} 가장 낮은 기온은 ${deg(D.temperature_2m_min[i])}, 가장 높은 기온은 ${josa(deg(D.temperature_2m_max[i]), '이에요/예요')}.`, ask = /(^|\s)눈(이|은|도)?\s?(많이\s?)?(와|오|온|올|그)/.test(text) ? '눈' : /(^|\s)비(가|는|도)?\s?(많이\s?|아직\s?|계속\s?|좀\s?)*(와|오|온|올|그|내)|우산/.test(text) ? '비' : null;
+  if (ask) { // "비 와?"에는 비가 오는지부터 답한다
+    const c = j.current.weather_code, fall = i === 0 ? (c >= 71 && c <= 77 || c === 85 || c === 86 ? '눈' : c >= 51 && c <= 67 || c >= 80 && c <= 82 || c >= 95 ? '비' : null) : null, will = snow ? '눈' : '비', ga = (x) => josa(x, '이/가');
+    const head = fall ? `지금 ${city}에는 ${fall === ask ? '' : `${ga(ask)} 아니라 `}${ga(fall)} 와요.` : i === 0 ? `지금 ${city}에는 ${ga(ask)} 오지 않아요.` : `${when} ${city}에는 ${rain >= 50 ? `${will === ask ? '' : `${ga(ask)} 아니라 `}${ga(will)} 올 것 같아요` : rain >= 30 ? `${ga(will)} 올 수도 있어요` : `${ga(ask)} 오지 않을 것 같아요`}.`;
+    return { summary: `${/우산/.test(text) && !fall && rain < 30 ? '우산은 없어도 될 것 같아요. ' : ''}${head}${fall ? '' : ` ${i === 0 ? '오늘 ' : ''}${rain >= 30 ? will : ask} 올 가능성은 ${rain}퍼센트예요.`}${fall || rain >= 30 ? will === '눈' || fall === '눈' ? ' 미끄럼 조심하세요.' : ' 우산을 챙기세요.' : ''}`, details: [low] };
+  }
   const now = i === 0 ? `지금 ${city} 기온은 ${deg(j.current.temperature_2m)}, ${SKY(j.current.weather_code)}이에요.`.replace('비이에요', '비예요').replace('소나기이에요', '소나기예요').replace('개이에요', '개예요') : `${when} ${city} 날씨는 ${josa(SKY(D.weather_code[i]), '이에요/예요')}.`;
-  return { summary: `${now} ${tip}`.trim(), details: [`${when} 가장 낮은 기온은 ${deg(D.temperature_2m_min[i])}, 가장 높은 기온은 ${josa(deg(D.temperature_2m_max[i]), '이에요/예요')}. ${snow ? '눈' : '비'} 올 가능성은 ${rain}퍼센트예요.`] };
+  return { summary: `${now} ${tip}`.trim(), details: [`${low} ${snow ? '눈' : '비'} 올 가능성은 ${rain}퍼센트예요.`] };
 }
 
 export async function news(platform) {
