@@ -95,6 +95,7 @@ static class Hands {
         string what = S(q, "do");
         if (what == "ready") { Eyes(); return new D { ["on"] = true, ["see"] = true, ["ocr"] = korean }; }
         if (what == "ask") return null;
+        if (what == "apps") return new object[0]; // 깔린 프로그램을 찾는 일은 맥에서만 손이 맡는다. 윈도우에서는 앱이 스스로 찾는다
         if (what == "skip") { skip = new HashSet<uint>(((System.Collections.IEnumerable)G(q, "pids") ?? new object[0]).Cast<object>().Select(x => Convert.ToUInt32(x))); return true; }
         Awake();
         switch (what) {
@@ -243,8 +244,9 @@ static class Hands {
             if (!Alive(v.h)) { if (!IsHungAppWindow(v.h) && Again()) continue; throw new Say(MUTE); }
             var r = new Reader(v); try { r.Go(); } catch (COMException e) when (e.HResult == SLOW && Again()) { continue; }
             // 막 뜨는 창과, 처음 물어볼 때에야 속을 내놓는 인터넷 창은 조금 기다린다. 끝내 안 나오면 도구만 읽어 놓고 그것이 전부인 척하지 않고 아직 바쁘다고 한다. 정말 빈 화면일 수도 있어 다음부터는 기다리지 않는다
-            bool late = r.Web ? r.docs == 0 : v.items.Count(o => !o.ContainsKey("bar")) == 0, soon = late && r.Web && r.webs == 0 && (r.page != IntPtr.Zero ? !Any(r.page) : Class(v.h) == "MozillaWindowClass"); // soon: 문서가 아직 나오지도 않았다
-            string key = Dull(v.h); lock (dull) { if (!late) { dull.Remove(key); break; } if (dull.Contains(key)) break; if (soon ? job.clock.ElapsedMilliseconds > 6000 : t.ElapsedMilliseconds > (r.Web ? 2500 : 1200)) { dull.Add(key); if (soon) { v.busy = true; v.items.Clear(); v.nodes.Clear(); } break; } }
+            bool fox = Class(v.h) == "MozillaWindowClass", web = r.Web && !r.hover && (fox || r.page != IntPtr.Zero || r.bars > 0); // 화면도 도구도 없는 인터넷 창은 화면이 띄운 확인 상자다. 나올 문서가 없으니 기다리지 않는다
+            bool late = web ? r.docs == 0 : v.items.Count(o => !o.ContainsKey("bar")) == 0, soon = late && web && r.webs == 0 && (r.page != IntPtr.Zero ? !Any(r.page) : fox); // soon: 문서가 아직 나오지도 않았다
+            string key = Dull(v.h); lock (dull) { if (!late) { dull.Remove(key); break; } if (dull.Contains(key)) break; if (soon ? job.clock.ElapsedMilliseconds > 6000 : t.ElapsedMilliseconds > (web ? 2500 : 1200)) { dull.Add(key); if (soon) { v.busy = true; v.items.Clear(); v.nodes.Clear(); } break; } }
             do Thread.Sleep(100); while (soon && r.page != IntPtr.Zero && job.clock.ElapsedMilliseconds <= 6000 && !Any(Page(v.h))); // 문서를 기다리는 동안은 거기에만 묻는다. 도구까지 되풀이해 읽으면 그만큼 늦는다
         }
         return v;
@@ -300,15 +302,16 @@ static class Hands {
     /** 창 하나를 차례대로 읽는다 */
     sealed class Reader {
         struct Way { public bool bar, only, head, web, pick, pop; public int deep; public IntPtr own; } // only: 이미 이름으로 합쳐 읽은 묶음 안이라 따로 누를 수 있는 것만 더한다
-        readonly View v; readonly Stopwatch clock = Stopwatch.StartNew(); readonly float k; readonly HashSet<string> once = new HashSet<string>(); int bars; bool top; public int docs, webs; public IntPtr page; public readonly bool Web; readonly bool ahead;
+        readonly View v; readonly Stopwatch clock = Stopwatch.StartNew(); readonly float k; readonly HashSet<string> once = new HashSet<string>(); bool top; public int bars, docs, webs; public bool hover; public IntPtr page; public readonly bool Web; readonly bool ahead;
         public Reader(View v) { this.v = v; ahead = Ahead(v.h); k = Scale(v.h); string c = Class(v.h); Web = c.StartsWith("Chrome_WidgetWin") || c == "MozillaWindowClass"; }
         bool Full => v.items.Count >= 260 || v.chars >= 9000 || clock.ElapsedMilliseconds > 3500;
 
         public void Go() {
             top = true; foreach (var p in Popups(v.h)) Root(p, true); top = false; // 떠 있는 것이 먼저다
-            if (IsWindowEnabled(v.h) || v.items.Count == 0) Root(v.h, false);
-            if (Web) page = Page(v.h); if (docs == 0) Root(page, true);
-            if (Web && (docs > 0 || page != IntPtr.Zero)) for (int i = 0; i < v.items.Count; i++) if (!v.nodes[i].web && !v.nodes[i].pop) v.items[i]["bar"] = true; // 인터넷 창에서 문서 바깥은 모두 도구다
+            int from = v.items.Count, was = bars; if (IsWindowEnabled(v.h) || v.items.Count == 0) Root(v.h, false);
+            if (Web) page = Page(v.h); hover = page != IntPtr.Zero && docs == 0 && v.items.Count > from && bars == was; // 크롬은 확인 상자나 찾는 칸에 초점이 있는 동안 본 창의 나머지를 모두 숨긴다. 이때 나온 것은 도구가 아니라 떠 있는 그것이다
+            if (docs == 0) Root(page, true);
+            if (Web && !hover && (docs > 0 || page != IntPtr.Zero)) for (int i = 0; i < v.items.Count; i++) if (!v.nodes[i].web && !v.nodes[i].pop) v.items[i]["bar"] = true; // 인터넷 창에서 문서 바깥은 모두 도구다
         }
         void Root(IntPtr h, bool pop) {
             if (h == IntPtr.Zero) return; El r; try { r = new El(uia.ElementFromHandleBuildCache(h, one)); } catch (Exception) when (pop) { return; }
@@ -333,11 +336,12 @@ static class Hands {
             if (Full || c.deep++ > 60 || c.bar && bars > 90) { v.more = true; return; } if (n.hwnd != IntPtr.Zero) c.own = n.hwnd;
             if (top && n.Row && n.fw == "WPF" && Role(n, c) == null) return; // WPF가 펼친 상자의 줄은 고를 수 없는 껍데기다. 고를 수 있는 진짜는 본 창의 상자 아래에 나온다
             if (n.name != "" && (n.Row || n.type == MENUITEM || n.type == TREEITEM || n.type == BUTTON || n.type == CHECK || n.type == RADIO || n.type == TEXT || n.type == EDIT)) { string same = $"{n.type}|{n.name}|{n.r}"; if (top ? !once.Add(same) : once.Contains(same)) return; } // 띄운 메뉴와 목록, 찾는 칸이 본 창 안에서 또 나오는 프로그램이 있다
+            bool box = !c.web && n.fw == "Chrome" && n.cls == "RootView"; if (box) c.pop = true; // 크롬이 띄운 상자(확인 상자, 번역할지 묻는 상자)의 껍데기
             switch (n.type) {
                 case SCROLLBAR: case TIP: case THUMB: case SEPARATOR: return;
                 case TITLEBAR: c.bar = c.only = true; break; // 제목은 window로 따로 준다
                 case MENUBAR: if (c.bar && c.only || n.aid == "SystemMenuBar") return; c.bar |= !c.web; break; // 제목 줄의 시스템 메뉴는 뺀다
-                case BUTTON: c.bar |= n.fw == "" && (n.aid == "Close" || n.aid.StartsWith("Minimize") || n.aid.StartsWith("Maximize")); break; // 스토어 앱과 새 메모장은 창 단추를 제목 줄 바깥에 둔다
+                case BUTTON: c.bar |= !c.web && n.cls.EndsWith("CaptionButton") || n.fw == "" && (n.aid == "Close" || n.aid.StartsWith("Minimize") || n.aid.StartsWith("Maximize")); break; // 스토어 앱과 새 메모장은 창 단추를 제목 줄 바깥에 둔다
                 case TOOLBAR: case STATUS: case APPBAR: case HEADER: c.bar |= !c.web; break;
                 case LIST: c.pick = c.web || c.pop || n.cls.IndexOf("listbox", StringComparison.OrdinalIgnoreCase) >= 0 || n.cls == "ComboLBox"; break;
             }
@@ -349,15 +353,15 @@ static class Hands {
             if (n.type == PROGRESS) { if (!c.only) { Flush(); Add(n, "글", $"{(n.name == "" ? "진행" : n.name)} {(n.max > n.min ? (int)Math.Round((n.now - n.min) * 100 / (n.max - n.min)) + "%" : Clean(n.value))}".Trim(), c); } return; }
             if ((n.tall || n.wide) && n.type != COMBO) { Flush(); Add(n, "목록", Cut(n.name), c); v.nodes[v.nodes.Count - 1].scroll = true; v.more |= n.tall && n.at < 99.5; }
             string role = Role(n, c); if (role != null) { Act(n, role, c); return; }
-            if (n.type == TEXT || n.type == IMAGE) {
+            if (n.type == TEXT && !box || n.type == IMAGE) { // 상자의 껍데기도 글인 척한다. 이름만 읽고 지나치면 속의 버튼을 놓친다
                 if (c.only) return; bool head = c.head || n.level > 0; if (n.name != "" && (n.level == 0 || c.head)) { Text(n, head, c); if (n.type == TEXT && (n.fw == "WPF" || n.fw == "WinForm")) foreach (var x in Kids(n)) if (x.type == LINK) One(x, c); return; } // 윈도우 프로그램은 글 한 덩이 속에 링크를 따로 달아 둔다
                 var parts = Kids(n); if (parts.Count == 0 && n.name != "") Text(n, head, c); c.head = head; foreach (var x in parts) One(x, c); return; // 제목 속의 링크는 링크로 나온다
             }
             if (n.type == SPINNER) { Flush(); Once(n.name); } // 숫자 칸은 올리고 내리는 버튼이 칸보다 먼저 나와, 앞의 이름과 칸이 떨어진다
-            bool apart = n.Row || n.type == GROUP && n.name != "" || n.type == HEADERITEM; if (apart) Flush(); int from = v.items.Count;
+            bool group = n.name != "" && (n.type == GROUP || n.type == TEXT), apart = n.Row || group || n.type == HEADERITEM; if (apart) Flush(); int from = v.items.Count;
             var kids = Kids(n); foreach (var x in kids) One(x, c); if (c.only) return; if (apart) Flush();
             if (kids.Count == 0) { if (n.name != "" && !(n.type == PANE && n.fw == "Win32") && n.type != WINDOW) { Flush(); Add(n, "글", Cut(n.name, 500), c); } } // 직접 그린 글은 이름에만 있다
-            else if (n.type == GROUP && n.name != "" && !v.items.Skip(from).Any(o => ((string)o["label"]).Contains(n.name))) { Add(n, "글", Cut(n.name), c); Move(from); } // 묶음 이름("받는 방법")은 속보다 먼저
+            else if (group && !v.items.Skip(from).Any(o => ((string)o["label"]).Contains(n.name))) { Add(n, "글", Cut(n.name), c); Move(from); } // 묶음 이름("받는 방법")은 속보다 먼저
         }
         void Move(int to) { int i = v.items.Count - 1; var o = v.items[i]; var n = v.nodes[i]; v.items.RemoveAt(i); v.nodes.RemoveAt(i); v.items.Insert(to, o); v.nodes.Insert(to, n); }
 
