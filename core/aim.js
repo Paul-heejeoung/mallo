@@ -19,9 +19,10 @@ const FIND = [
   re(`${ON_IT}(.{1,24}?) ?(${NOUN})(?:의)?(?: ?(?:위치|자리))?(?:이|가|은|는|을|를)?${HOW} ?(?:${AT} ?(?:있|야|예요|에요|지|인지|냐|나와 ?있|붙어 ?있)|어딨|(?:위치|자리)(?:를|을)? ?알려)${SAID}(?: ?(?:알려|말해|찾아)${GIVE})?${GIVE}`),
   re(`${ON_IT}(.{1,24}?) ?(${NOUN})(?:을|를|이|가)?${HOW} ?(?:찾아|찾기|짚어|못 ?찾겠(?:어|네|는데|다)|안 ?(?:보여|보이네|보인다|찾아져))(?:서 ?${TO})?(?:요)?${GIVE}`),
   re(`${ON_IT}(.{1,24}?) ?(${NOUN})(?: ?앞)?(?:으로|로|에|에다|에다가)(?: ?${READER}(?:을|를)?)?${HOW} ?${TO}(?: ?(?:놔|놓아|둬))?${GIVE}`),
-  re(`${ON_IT}(.{1,24}?) ?(?:버튼|보턴|단추)(?:은|이|도)? ?(?:있어|있나|있니|있어요|있나요|있는지 ?(?:봐|알려|확인해))${GIVE}`),
+  re(`${ON_IT}(.{1,24}?) ?(버튼|보턴|단추)(?:은|이|도)? ?(?:있(?:어|나|니|어요|나요)|없(?:어|나|니|어요|나요|네|는데)|있는지 ?(?:봐|알려|확인해))${GIVE}`),
   re(`${ON_IT}(.{1,24}?) ?(${NOUN})?(?:으로|로|에|에다|에다가) ?${READER}(?:을|를)?${HOW} ?${TO}(?: ?(?:놔|놓아|둬))?${GIVE}`),
   re(`${READER}(?:을|를)? ?${ON_IT}(.{1,24}?) ?(${NOUN})?(?:으로|로|에|에다|에다가)${HOW} ?${TO}(?: ?(?:놔|놓아|둬))?${GIVE}`),
+  re(`${ON_IT}(.{1,24}?) ?(버튼|보턴|단추)(?:을|를)?${HOW} ?알려${GIVE}`),
 ];
 /** 이름을 한마디로: 사는 버튼은 구매, 돈 내는 버튼은 결제, 광고 닫는 버튼은 닫기 */
 const ALIAS = [[/^(?:물건 ?)?사(?:는|기)$/, '구매'], [/^돈 ?내(?:는|기)$/, '결제'], [/^결재/, '결제'], [/^(?:(?:이|그|저)?(?:거|것)?(?:을|를)? ?)?(?:광고|팝업|안내|알림|창|화면|배너)?(?:를|을)? ?(?:창)?(?:을|를)? ?(?:닫(?:는|기)|끄(?:는|기)|없애(?:는|기))$/, '닫기'], [/^뒤로 ?(?:가는|가기|돌아가는)$/, '뒤로'], [/^(?:글|댓글)? ?쓰(?:는|기)$/, '쓰기'], [/^점 ?(?:세|셋|3) ?개$|^점점점$/, '더보기'], [/^(?:줄|작대기) ?(?:세|셋|3) ?개$/, '메뉴'], [/^(?:번호|전화번호) ?(?:넣|쓰|적)는$/, '번호'], [/^(.{2,8}?)(?:을|를)? ?하는$/, '$1']];
@@ -35,9 +36,9 @@ const THIS = [
 ];
 const NAMELESS = [re(`${ON_IT}(?:이름(?:이|표가)? ?(?:없는|안 ?붙은|모르는)|라벨 ?없는|이름을 ?(?:알 ?수 ?없는|모르는)) ?(?:버튼|단추|것|거|게|아이콘|그림)(?:들)?(?:이|은|는|을|를)?${HOW} ?(?:뭐가?|무엇이|몇 ?개나?|어떤 ?(?:게|것이))? ?(?:뭐야|있|돼|되|알려|읽어|말해|찾아|야|무슨 ?버튼)${SAID}${GIVE}`)];
 /** 이름이 될 수 없는 말 */
-const NOBODY = /^(?:여기|거기|저기|이거|이것|그거|그것|저거|나|내|너|네|지금|말로|우리|집|우리 ?집|누구|뭐|무엇|어떤|무슨|어느|이|그|저|이런|그런|아무|모든|다른|큰|작은|커서|초점|포커스|톡백|이름 ?없는|이름이 ?없는|누를 ?수 ?있는|(?:이|지금|현재|여기) ?(?:화면|앱|창|페이지)(?:에|에 ?있는)?|(?:제일|가장|맨) ?(?:위|아래|밑|처음|마지막|끝)(?:에|에 ?있는)?(?: ?(?:큰|작은))?)$/, EDGE = /^(?:화면 ?)?(?:맨|제일|가장) ?(위|아래|밑)(?:쪽)?(?:에|에 ?있는)?(?: ?(큰|작은|긴|넓은))?$/, SIDEWORD = /^(?:처음|끝|위|아래|왼쪽|오른쪽|뒤|앞|이전|다음)$/; // "다음 버튼"은 이름이지만 "다음 어디야"는 아니다
+const NOBODY = /^(?:여기|거기|저기|이거|이것|그거|그것|저거|나|내|너|네|지금|말로|우리|집|우리 ?집|누구|뭐|무엇|어떤|무슨|어느|이|그|저|이런|그런|아무|모든|다른|큰|작은|커서|초점|포커스|톡백|이름 ?없는|이름이 ?없는|누를|누를 ?수 ?있는|빈|비어 ?있는|안 ?(?:쓴|채운|적은)|빠진|빼먹은|빠뜨린|길게|짧게|꾹|(?:한|두|세|네) ?번만?|(?:첫|두|세|네|다섯) ?번째(?: ?[거것])?|(?:빨간|빨강|파란|파랑|노란|노랑|초록|주황|하얀|까만|검은|검정|회색|흰)(?:색)?|(?:(?:이|지금|현재|여기) ?)?(?:화면|앱|창|페이지)(?:에|에서|에 ?있는)?|(?:제일|가장|맨) ?(?:위|아래|밑|처음|마지막|끝)(?:에|에 ?있는)?(?: ?(?:큰|작은))?)$/, EDGE = /^(?:화면 ?)?(?:맨|제일|가장) ?(위|아래|밑)(?:쪽)?(?:에|에 ?있는)?(?: ?(큰|작은|긴|넓은))?$/, SIDEWORD = /^(?:처음|끝|위|아래|왼쪽|오른쪽|뒤|앞|이전|다음)$/; // "다음 버튼"은 이름이지만 "다음 어디야"는 아니다
 /** 휴대폰 몸통이나 건물에 있는 진짜 버튼. 화면에 없으면 화면 이야기가 아니다 */
-const REAL = /^(?:전원|음량|볼륨|소리|홈|측면|옆|사이드|빅스비|뒤로 ?가기|엘리베이터|승강기|호출|비상|비상 ?호출|초인종|벨|신호등|하차|하차 ?벨)$/;
+export const REAL = /^(?:전원|음량|볼륨|소리|홈|측면|옆|사이드|빅스비|뒤로 ?가기|엘리베이터|승강기|호출|비상|비상 ?호출|초인종|벨|신호등|하차|하차 ?벨)$/;
 const GEAR = /세탁기|건조기|레인지|밥솥|에어컨|보일러|정수기|인덕션|오븐|프라이어|세척기|냉장고|청정기|가습기|제습기|선풍기|안마|리모컨|리모콘|도어|인터폰|월\s?패드|키오스크|무인|자판기|엘리베이터|승강기|기계|비데|조작/;
 
 /**
@@ -45,23 +46,28 @@ const GEAR = /세탁기|건조기|레인지|밥솥|에어컨|보일러|정수기
  * sure가 false면 버튼이라고 하지 않으셨다. 화면에 그런 이름이 없으면 다른 부탁으로 듣는다
  */
 export function wants(text, pc = false) {
-  const t = text.trim().replace(/[.!?~…]+$/, '').replace(/\s+/g, ' ').replace(LEAD, '');
+  const s = text.trim().replace(/[.!?~…]+$/, '').replace(/\s+/g, ' ').replace(LEAD, ''), t = pc ? s : s.replace(/(검색|주소|댓글|메모|채팅|메시지|아이디|비밀 ?번호|인증 ?번호) ?(?:창|란)(?=[이가은는을를으로에 ]|$)/, '$1 칸'); // 컴퓨터의 "메모 창"은 다른 창이다
   if (!t || t.length > 60 || /지 ?마|말고|방법|하는 ?법|어떻게|설명서/.test(t)) return null;
   if (!pc && NAMELESS.some((r) => r.test(t))) return { do: 'nameless' };
   if (!pc && THIS.some((r) => r.test(t))) return { do: 'this' };
   for (const r of FIND) {
-    const m = t.match(r); if (!m) continue; const edge = m[2] && /버튼|보턴|단추/.test(m[2]) && m[1].trim().match(EDGE); if (edge) return { do: 'aim', name: `맨 ${edge[1] === '위' ? '위' : '아래'}`, noun: '버튼', edge: edge[1] === '위' ? 'top' : 'bottom' };
-    const name = alias(clean(m[1]));
-    if (!name || NOBODY.test(name) || SIDEWORD.test(name) && !m[2]) return null;
-    return { do: 'aim', name, ...(m[2] ? { noun: m[2].replace(/단추|보턴|버턴/, '버튼').replace(/\s/g, '') } : {}), ...(GEAR.test(name) ? { sure: false } : {}) }; // 가전 이야기일 수도 있고, 스마트홈 앱의 버튼일 수도 있다. 화면에 있으면 화면의 것이다
+    const m = t.match(r); if (!m) continue; const n = title(m[1], m[2]); if (!n || SIDEWORD.test(n.name) && !n.noun) return null;
+    return { do: 'aim', ...n, ...(GEAR.test(n.name) || /메뉴|링크/.test(n.noun) && r !== FIND[0] ? { sure: false } : {}) }; // 가전 이야기일 수도 있고, 스마트홈 앱의 버튼일 수도 있다. 화면에 있으면 화면의 것이다. "점심 메뉴 찾아 줘"도 그렇다
   }
   for (const r of SOFT) { const m = t.match(r), name = m && alias(clean(m[1])); if (name && !NOBODY.test(name) && !SIDEWORD.test(name)) return { do: 'aim', name, sure: false }; }
   return null;
 }
+/** 부르신 이름과 종류. 이름이 될 수 없는 말이면 null */
+function title(s, kind) {
+  const noun = (kind ?? '').replace(/단추|보턴|버턴/, '버튼').replace(/\s/g, ''), at = noun === '버튼' && s.trim().match(EDGE); if (at) return { name: `맨 ${at[1] === '위' ? '위' : '아래'}`, noun, edge: at[1] === '위' ? 'top' : 'bottom' };
+  const name = alias(clean(s)); return !name || NOBODY.test(name) || name === '입력' && /[칸란창]/.test(noun) ? null : { name, ...(noun ? { noun } : {}) }; // "입력칸 찾아 줘"는 칸을 모두 묻는 말이다
+}
+/** "확인 버튼 눌러 줘"에서 누를 것. 이름이 될 수 없는 말이면 null */
+export function called(s) { const m = s.trim().match(re(`(.{1,30}?)(?: ?(${NOUN}))?`)), n = m && title(m[1], m[2]); return n && (n.noun || !SIDEWORD.test(n.name) || /^(?:다음|이전|처음)$/.test(n.name)) ? n : null; }
 const clean = (s) => s.trim().replace(/^(?:그|저|이|맨|제일)\s/, '').replace(/\s?(?:이?라고\s?)?(?:써|쓰여|적혀|되어|돼)\s?있는$|\s?이?라는$/, '').replace(/\s?누르는$/, '').replace(/^["'“‘]|["'”’]$/g, '').trim();
 
 // ── 이름 견주기 ───────────────────────────
-const flat = (x) => (x ?? '').replace(/[\s.…:*()[\]·,!'"]/g, '').toLowerCase();
+export const flat = (x) => (x ?? '').replace(/[\s.…:*()[\]·,!'"]/g, '').toLowerCase();
 /** 앱마다 같은 일을 다른 이름으로 적는다 */
 const SAME = [
   ['결제', '결제하기', '결제요청', '바로결제', '페이로결제', 'pay', 'checkout', '주문하기', '구매하기', '구독하기', '무료로시작하기', '무료체험시작하기', '멤버십시작하기', '이용권구매'], ['주문', '주문하기', '바로주문', '구매하기', '바로구매', 'order'], ['구매', '구매하기', '바로구매', '주문하기', 'buy'],
@@ -74,7 +80,8 @@ const SAME = [
   ['전화', '통화', '전화걸기', '통화하기', 'call'], ['채팅', '대화', '메시지', '톡', 'chat', 'message'], ['재생', '틀기', 'play'], ['멈춤', '일시정지', '일시중지', 'pause'], ['새로고침', 'refresh', 'reload'], ['쓰기', '글쓰기', '작성', '작성하기', '연필', 'write', 'compose'], ['인증', '인증하기', '본인인증', '인증요청'],
   ['추가', '더하기', '플러스', 'add', 'plus'], ['빼기', '마이너스', '수량감소', 'minus'], ['음성입력', '마이크', '말로입력', 'mic'],
 ];
-const may = (e) => (e.label ?? '').startsWith(MAYBE) ? e.label.slice(MAYBE.length) : e.label ? '' : guess(e.hint) ?? '';
+/** 이름표가 없는 버튼에 짐작한 이름 */
+export const may = (e) => (e.label ?? '').startsWith(MAYBE) ? e.label.slice(MAYBE.length) : e.label ? '' : guess(e.hint) ?? '';
 const known = (e) => !!e.label && !e.label.startsWith(MAYBE);
 /** 이름에 붙은 값과 개수를 뗀 것. "2개 상품 주문하기"는 주문하기다 */
 const bare = (l) => flat((l ?? '').replace(/(?:총\s?)?[₩￦]?\d[\d,]*\s?(?:만\s?)?원(?:의|을|를)?|\(?\d+\s?(?:개|건|명|매|장|편|권)\)?(?:의)?(?:\s?상품)?|\b(?:btn|button)\b/gi, ' ').replace(/\s?(?:버튼|단추)$/, ''));
@@ -116,7 +123,7 @@ export function seek(items, want, noun = '') {
   return null;
 }
 /** 더 맞는 것이 아래에 있을 수 있는 것: 버튼을 찾으시는데 고르는 항목이거나, 돈이 나가는 버튼을 찾으시는데 이름의 일부만 맞는 것 */
-const soso = (h, name, noun = '') => { const buy = BUY.test(name), r = h.e.role ?? ''; return buy && h.how === 'part' || PICK.test(r) && !/^(?:탭|스위치|체크)/.test(noun) && (buy || h.how !== 'name' && r !== '탭'); };
+export const soso = (h, name, noun = '') => { const buy = BUY.test(name), r = h.e.role ?? ''; return buy && h.how === 'part' || PICK.test(r) && !/^(?:탭|스위치|체크)/.test(noun) && (buy || h.how !== 'name' && r !== '탭'); };
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 /** 그 버튼 바로 앞에 적힌 글들. 가까운 것부터 */
 function around(items, e, n) { const i = items.indexOf(e), out = []; for (let k = i - 1; k >= 0 && out.length < n; k--) { const x = items[k]; if (x.tap && x.role !== '링크' && x.role !== '항목' && bare(x.label) === bare(e.label)) break; if (x.label && !x.password) out.push(x.label); } return out; }
@@ -151,10 +158,11 @@ export function price(items, e) {
   const plain = one && !one.name && /구매|주문|예약|예매|담기/.test(e.label ?? ''), text0 = one?.name ? `${one.name} ${one.won}` : plain ? one.won : '';
   return text0 || later ? { text: text0, ...(later ? { later } : {}) } : null;
 }
-const money = (p) => (p ? [p.text ? `${josa(p.text, '이라고/라고')} 적혀 있어요.` : '', p.later ? `'${p.later}'${josa(p.later, '이라는/라는').slice(p.later.length)} 말도 있어요.` : ''].filter(Boolean).join(' ') : '');
+/** 그 버튼 가까이에 적힌 금액을 들려드릴 말로 */
+export const money = (p) => (p ? [p.text ? `${josa(p.text, '이라고/라고')} 적혀 있어요.` : '', p.later ? `'${p.later}'${josa(p.later, '이라는/라는').slice(p.later.length)} 말도 있어요.` : ''].filter(Boolean).join(' ') : '');
 
 // ── 하기 ─────────────────────────────
-const BUY = /결제|주문|구매|송금|이체|충전|예매|예약|납부|구독|이용권|무료로|pay|buy|order|checkout/i, KIND = { 입력칸: '칸', 링크: '링크', 탭: '탭', 스위치: '스위치', 체크: '체크 상자', 라디오: '버튼' };
+export const BUY = /결제|주문|구매|송금|이체|충전|예매|예약|납부|구독|이용권|무료로|pay|buy|order|checkout/i, KIND = { 입력칸: '칸', 링크: '링크', 탭: '탭', 스위치: '스위치', 체크: '체크 상자', 라디오: '버튼' };
 /** 버튼을 부르는 말. "검색 버튼 버튼"이 되지 않게 */
 function call(e) { const n = known(e) ? (e.label.length > 44 ? e.label.split(',')[0] : e.label).slice(0, 60).trim() : may(e), k = KIND[e.role] ?? '버튼'; return new RegExp(`${k}$|[칸창란]$`).test(n) ? n : `${n} ${k}`; }
 const TH = [['첫', '하나', '일', '맨위', '처음'], ['두', '둘', '이'], ['세', '셋', '삼'], ['네', '넷', '사'], ['다섯', '오'], ['여섯', '육']];
@@ -202,7 +210,7 @@ const shut = (s, pc) => (s.none ? (pc ? '지금 열려 있는 창이 없어요. 
 async function front(dev) { let s = await dev.look(); if (s.self && dev.leave && (await dev.leave())) s = await dev.look(); return s; }
 /** @returns {{summary, details?, aim?:{id,name,at}}|null} null이면 화면 이야기가 아니다 */
 /** 맨 아래(위)의 버튼. 늘 떠 있는 아래쪽 탭은 빼고, 넓은 것을 먼저 고른다 */
-function edge(items, at) {
+export function edge(items, at) {
   const l = items.filter((e) => e.tap && !e.bar && e.y !== undefined && /^(?:버튼|링크|아이콘|이미지 글자)$/.test(e.role)); if (!l.length) return null;
   const y = l.map((e) => e.y).sort((a, b) => a - b).at(at === 'top' ? 0 : -1), row = l.filter((e) => Math.abs(e.y - y) <= 3); return { e: row.find((e) => e.wide) ?? row.at(at === 'top' ? 0 : -1), how: 'edge' };
 }
@@ -231,17 +239,17 @@ export async function run(dev, w, opt = {}) {
   return { summary: `${n ? '아래까지 내려 봤는데, ' : ''}${josa(w.name, '이라는/라는')} ${w.noun && w.noun !== '버튼' ? josa(w.noun, '은/는') : '버튼은'} 찾지 못했어요.${like.length ? ` 비슷한 것은 ${josa(like.join(', '), '이에요/예요')}.` : ''}${blank ? ` 이름표가 없는 버튼이 ${blank}개 있어요.` : ''}`, ...(like.length ? {} : { details: ['버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요.'] }) };
 }
 /** 못 찾았을 때 권할 것: 글자가 많이 겹치는 버튼 */
-function near(items, want) {
+export function near(items, want) {
   const w = [...new Set([...flat(want)])]; if (w.length < 2) return [];
   return [...new Set(items.filter((e) => e.tap && !e.bar && known(e) && !e.password).map((e) => e.label.split(',')[0].trim()).filter((x) => { const f = flat(x); return f.length <= 14 && w.filter((c) => f.includes(c)).length >= Math.max(2, Math.ceil(w.length * 0.6)); }))].slice(0, 3);
 }
 /** 이름표가 없는 버튼들 */
-export async function nameless(dev) {
+export async function nameless(dev, { still = false } = {}) {
   const s = await front(dev); if (s.self) return { summary: HERE }; const no = shut(s, false); if (no) return { summary: no };
   const l = s.items.filter((e) => e.tap && !known(e) && !e.password && e.role !== '입력칸'); if (!l.length) return { summary: '이 화면에는 이름표 없는 버튼이 없어요.' };
-  const say = (e) => `${place(e) ? `${place(e)}, ` : ''}아마 ${may(e)}`, sure = l.filter(may), rest = l.length - sure.length;
+  const say = (e) => `${place(e) ? `${place(e)}, ` : ''}${e.pic ? `그림에 적힌 글은 ${e.pic}` : `아마 ${may(e)}`}`, sure = l.filter((e) => e.pic || may(e)), rest = l.length - sure.length, one = sure.find(may) ?? sure[0];
   return { summary: `이름표 없는 버튼이 ${l.length}개 있어요. ${sure.length ? `${rest ? `${sure.length}개는 짐작할 수 있어요. ` : ''}${sure.slice(0, 3).map(say).join('. ')}.` : '무슨 버튼인지는 알 수 없어요.'}`,
-    details: [...sure.slice(3).map((e) => `${say(e)}.`), ...(rest && sure.length ? [`나머지 ${rest}개는 무슨 버튼인지 알 수 없어요.`] : []), ...(sure.length ? [`${may(sure[0])} 버튼 어디 있어라고 하시면 톡백을 거기로 옮겨 드려요. 만든 곳이 적어 둔 이름에서 짐작한 것이라 틀릴 수 있어요.`] : [])] };
+    details: [...sure.slice(3).map((e) => `${say(e)}.`), ...(rest && sure.length ? [`나머지 ${rest}개는 무슨 버튼인지 알 수 없어요.`] : []), ...(sure.length ? [`${may(one) || one.pic} 버튼 어디 있어라고 하시면 ${still ? '가서 누르시는 법을 알려' : '톡백을 거기로 옮겨'} 드려요.${may(one) ? ' 만든 곳이 적어 둔 이름에서 짐작한 것이라 틀릴 수 있어요.' : ''}`] : [])] };
 }
 /** 톡백이 "버튼"이라고만 읽을 때: 방금 톡백이 있던 자리가 무엇인지 */
 export async function what(dev) {

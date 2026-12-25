@@ -22,4 +22,4 @@ for E in full basic; do
   echo "$O $(stat -f %z "$O") bytes"; shasum -a 256 "$O"
 done
 # 기본판에 막히는 허락이 섞이지 않았는지 확인한다
-if "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump xmltree --file AndroidManifest.xml "dist/mallo-basic-$V.apk" | grep -E "BIND_ACCESSIBILITY|BIND_NOTIFICATION|_SMS|CALL_PHONE|_CONTACTS|CALL_LOG"; then echo "기본판에 있으면 안 되는 허락"; exit 1; fi
+if "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump xmltree --file AndroidManifest.xml "dist/mallo-basic-$V.apk" | grep -E "BIND_ACCESSIBILITY|BIND_NOTIFICATION|_SMS|CALL_PHONE|_CONTACTS|CALL_LOG|SYSTEM_ALERT_WINDOW|PACKAGE_USAGE_STATS"; then echo "기본판에 있으면 안 되는 허락"; exit 1; fi

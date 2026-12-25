@@ -3,6 +3,7 @@ import { desktop } from './platform-desktop.js';
 import { android } from './platform-android.js';
 import { web } from './platform-web.js';
 import { spoken } from '../core/desk.js';
+import { isOn } from '../core/peek.js';
 import { around, boxes, BLANK } from '../core/board.js';
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +42,7 @@ const THINGS = [
   ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(platform.send || platform.full === false && platform.share, [['카톡 보내 줘', '카카오톡으로 보낼 글 담기']]), ...has(!platform.messages && !platform.pc && !trial && !lite, [['카카오 연결해 줘', '카카오 연결']])]],
   ['다른 프로그램 대신 쓰기', has(platform.pc, [['지금 창 읽어 줘', '지금 창 읽기'], ['버튼 이름 알려 줘', '버튼 이름 듣기'], ['화면 찍어서 읽어 줘', '그림 속 글자 읽기'], ['사진 설명해 줘', '화면의 사진 설명'], ['열려 있는 창 알려 줘', '열린 창 듣기']])],
   ['다른 앱 대신 쓰기', has(platform.phone && !platform.pc, [['화면 읽어 줘', '지금 화면 읽기'], ['씽큐에서 에어컨이 켜져 있는지 봐 줘', '에어컨 켜져 있는지 보기'], ['스마트싱스에서 집에 켜져 있는 것을 알려 줘', '집에 켜져 있는 것 보기'], ['패스 앱 인증하는 것 도와줘', '패스 인증 도움받기']])],
+  ['어디서든 부르기', has(platform.peek, [['말로 빨리 부르는 법', '부르는 법 듣기'], ['어디서든 부르기 켜 줘', '어디서든 부르기 켜기']])],
   ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['세탁기 버튼 읽어 줘', '세탁기 버튼 익히기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
   ['눈 대신 보기', has(platform.camera, [['약 봉투 읽어 줘', '종이 찍어서 읽기'], ['사진 설명해 줘', '사진 설명 듣기']])],
   ['생활', [['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial && !lite, [['뉴스 읽어 줘', '뉴스']]), ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']])]],
@@ -171,7 +173,7 @@ function board(e) {
   if (!platform.panel) return; let focus = false;
   if (e.type === 'user') { say.text = ''; say.choices = []; }
   if (e.type === 'state') { say.state = e.state; if (e.state === 'working') { say.text = e.label ?? STATE.working; say.old = true; } if (e.state === 'listening') { say.text = STATE.listening; say.old = true; } if (e.state === 'idle') say.choices = []; }
-  if (e.type === 'say' || e.type === 'answer') { const t = e.text ?? e.items.map((x) => x.full ?? x.text).join('\n'); say.text = say.old || !say.text ? t : `${say.text}\n${t}`; say.old = false; }
+  if (e.type === 'say' || e.type === 'answer') { const t = e.text ?? e.items.map((x) => x.full ?? x.text).filter((x, i, l) => x !== l[i - 1]).join('\n'); say.text = say.old || !say.text ? t : `${say.text}\n${t}`; say.old = false; }
   if (e.type === 'ask') say.choices = e.choices;
   if (e.type === 'focus') { focus = true; say.old = true; }
   if (e.type === 'remask') say.text = '';
@@ -185,6 +187,7 @@ const ON = [
   ...has(platform.mic, [['마이크', () => platform.mic(), () => app.listen()]]),
   ...has(platform.messages, [['카카오톡과 문자', () => platform.messages.ready(), () => app.setup('letters')]]),
   ...has(platform.phone, [[platform.pc ? '다른 프로그램 대신 쓰기' : '다른 앱 대신 쓰기', () => platform.phone.ready(), () => app.setup('phone')]]),
+  ...has(platform.peek, [['어디서든 부르기', async () => isOn(await platform.peek.ready()), () => app.hear('어디서든 부르기 켜 줘')]]),
   ['AI 연결', async () => !!app.ai, () => app.hear('AI 연결해 줘')],
 ];
 for (const [name, , turn] of ON) {
@@ -256,6 +259,8 @@ for (const s of document.querySelectorAll('[data-look]')) s.onchange = () => { c
 $('s-about').onchange = (e) => app.setAbout(e.target.value);
 
 await look();
+const called = !!platform.peek?.up(); // 다른 앱 위에서 부르셔서 지금 켜졌다. 인사하지 않고 바로 듣는다. 처음 쓰시는 분은 말로 화면으로 모신다
+if (called && !(await store.get('welcomed'))) await platform.peek.front();
 const ring = platform.ready?.(); await platform.gate?.();
 /** 화면 낭독기로 듣기를 잘못 누르시면 아무 소리도 나지 않고, 말로 목소리를 잘못 누르시면 톡백과 겹쳐 들린다. 되돌리는 버튼을 맨 앞에 둔다 */
 function oops() {
@@ -265,6 +270,6 @@ function oops() {
 }
 addEventListener('mallo-mute', () => { const p = el('p', '이 인터넷 앱에서는 말로 목소리가 나오지 않아요. 크롬이나 사파리에서 열거나, 설정에서 “화면 낭독기로 읽기”를 고르세요.', 'mute'); p.setAttribute('role', 'alert'); $('log').before(p); });
 if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); oops(); } }); });
-await Promise.race([app.start({ quiet: !!((platform.lite || platform.kind === 'android') && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite || a.shared ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
+await Promise.race([app.start({ quiet: called || !!((platform.lite || platform.kind === 'android') && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite || a.shared ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();
 if (lite) addEventListener('pageshow', (e) => { if (e.persisted && platform.left) platform.again().then((a) => app.arrive(a)); });

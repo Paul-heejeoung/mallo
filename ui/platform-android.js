@@ -24,10 +24,17 @@ export function android() {
   phone.aim = (id, label, stay) => call('phone.aim', id, label ?? '', !!stay); phone.mark = (id) => call('phone.mark', id); phone.focused = () => call('phone.focused'); phone.leave = () => call('phone.leave');
   // 화면이 바뀔 때까지 잠깐 기다렸다가 읽는다
   phone.share = async (pkg, text) => { if (!(await call('phone.share', pkg, text))) return null; let s; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 400)); s = await phone.look(); if (s.app === pkg && s.items.some((e) => e.tap)) return s; } return { ...s, self: true }; };
+  // 측면 버튼으로 불려 다른 앱 위에 떠 있을 때(Peek.java). 부르신 때의 화면을 읽기만 하고 누르지는 못한다
+  const peek = { up: () => A.up(), ...Object.fromEntries(['ready', 'openSettings', 'allow', 'front', 'hide', 'picture', 'focused'].map((k) => [k, () => call(`peek.${k}`)])), see: async () => named(await call('peek.see')), photo: (whole) => call('peek.photo', !!whole) };
+  peek.look = async () => { // 이름표나 자리가 없는 화면이면 그림에서 글자와 자리를 읽어 보탠다
+    const s = named(await call('peek.look')); if (s.blocked || s.off || s.none || !poor(s) && s.items.some((e) => e.x != null)) return s;
+    try { return await peek.see(); } catch (e) { return /막아/.test(e.message) ? { ...s, noshot: true } : s; }
+  };
+  window.__malloAway = () => { const m = window.mallo; if (!m) return; if (m.hearing) m.press(); else m.listenSeq = (m.listenSeq ?? 0) + 1; m.speaker.stop(); }; // 판을 닫으셨다. 듣던 것과 읽던 것을 멈추고, 저절로 이어 듣지 않는다
   let readerFn = null; window.__malloReader = (on) => readerFn?.(on);
   const reader = A.reader ? { on: async () => A.reader(), onChange: (f) => { readerFn = f; }, hush: () => call('reader.hush'), quiet: (ms) => call('reader.quiet', ms), hold: () => call('reader.hold'), land: (id) => call('reader.land', id) } : null;
   return {
-    kind: 'android', reader, cover, panel: full ? (o) => call('panel', o) : null, guide: full, full, version: A.version?.(), fontScale: A.fontScale?.(), mic: A.mic ? async () => A.mic() : null,
+    kind: 'android', reader, cover, panel: (o) => call('panel', o), guide: full, full, version: A.version?.(), fontScale: A.fontScale?.(), mic: A.mic ? async () => A.mic() : null,
     signal: (name) => { tone(name); call('vibrate', VIBES[name] ?? [0, 30]); },
     tts: { speak: (t, o) => call('tts.speak', t, o?.rate ?? 1, o?.volume ?? 1, o?.voice ?? ''), voices: () => call('tts.voices'), stop: () => call('tts.stop') },
     stt: { listen: () => call('stt.listen'), stop: () => call('stt.stop') },
@@ -47,6 +54,7 @@ export function android() {
     outside: { dial: (num) => call('out.dial', num), sos: (num, say) => call('out.sos', num, say ?? null), sms: (num, text) => call('out.sms', num, text ?? null), pick: () => call('out.pick'), light: () => call('out.light'), clock: (o) => call('out.clock', o), nextAlarm: () => call('out.next'), showAlarms: () => call('out.alarms') },
     eyes: { open: () => call('see.open'), frame: (t) => call('see.frame', t), snap: () => call('see.snap'), light: (on) => call('see.light', on), close: () => call('see.close'), test: (f) => call('see.test', f) },
     share: (pkg, text) => call('share', pkg, text),
+    peek,
     ...(full ? { phone, messages: { ready: () => call('msg.ready'), openSettings: () => call('msg.openSettings'), list: () => call('msg.list'), reply: (id, t) => call('msg.reply', id, t) } } : {}),
     calendar: { list: (a, b) => call('calendar.list', a, b), add: (e) => call('calendar.add', e) },
     web: makeWeb({ load: (u) => call('web.load', u), run: (js, act) => call('web.run', js, !!act), said: () => call('web.said'), answer: (l) => call('web.answer', l), loading: () => call('web.loading'), back: () => call('web.back'), show: () => call('web.show'), hide: () => call('web.hide') }),

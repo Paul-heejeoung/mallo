@@ -77,7 +77,7 @@ test('글 속의 인터넷 주소와 소수점은 문장으로 잘리지 않는�
   assert.deepEqual(parts('기온은 3.5도예요. 내일은 비가 와요!\n\n우산 챙기세요'), ['기온은 3.5도예요. 내일은 비가 와요! 우산 챙기세요']); const l = parts(Array(9).fill('서른 글자쯤 되는 문장을 여러 번 되풀이해 봅니다.').join(' ')); assert.ok(l.length > 1 && l.every((x) => x.length <= 113 && x.endsWith('봅니다.')), String(l.map((x) => x.length)));
   const long = letter(`${Array(9).fill('서른 글자쯤 되는 문장을 여러 번 되풀이해 봅니다.').join(' ')} https://a.example.com/b`); assert.equal(long.details.at(-1), W);
 });
-test('돈이나 정보를 노리는 글처럼 보이면, 읽기 전에 조심하시라고 한다', () => assert.match(letter('[Web발신]\n국세청 환급금 미수령, 확인 https://a.xyz/1').summary, /^밖에서 온 글이에요\. 조심하세요\. .*1 1 8번.*국세청 환급금/));
+test('돈이나 정보를 노리는 글처럼 보이면, 읽기 전에 조심하시라고 한다', () => assert.match(letter('[Web발신]\n국세청 환급금 미수령, 확인 https://a.xyz/1').summary, /^밖에서 온 글이에요\. 조심하세요\. .*1 3 9 4번.*국세청 환급금/));
 test('톡백: 여쭙는 말과 읽은 글이 화면에 글로 올라가고, 말로 목소리는 나지 않는다', async () => {
   const { p, m, say, give } = await mk({ ai: null, reader: { quiet: async () => {}, hush() {} } }); await m.setVoice('reader', false); await give(P); assert.ok(p.events.some((e) => e.type === 'ask' && e.question === ASK || e.text === ASK), JSON.stringify(p.events).slice(0, 400)); p.events.length = 0; await say('글자 읽어 줘');
   assert.equal(p.events.find((e) => e.type === 'answer').items[0].full, READ); assert.equal(p.spoken.length, 0);

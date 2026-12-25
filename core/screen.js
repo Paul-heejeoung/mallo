@@ -136,11 +136,11 @@ function line(e, pc) {
   return e.label;
 }
 /** 말로 읽을 줄들. 메뉴와 도구 모음은 내용 뒤로 뺀다 */
-function lines(items, pc) {
-  const l = []; for (const e of items) { if (!e.label || e.password) continue; const t = line(e, pc); if (l.at(-1) !== t) l.push(t); } return l;
+function lines(items, pc, say = line) {
+  const l = []; for (const e of items) { if (!e.label || e.password) continue; const t = say(e, pc); if (l.at(-1) !== t) l.push(t); } return l;
 }
 /** 짧은 줄은 한 덩어리로 묶는다 */
-function pack(l, max = 90) { const g = []; for (const t of l) { if (g.length && g.at(-1).length + t.length < max) g[g.length - 1] = `${g.at(-1).replace(/[.\s]+$/, '')}${/[?!…]$/.test(g.at(-1)) ? '' : '.'} ${t}`; else g.push(t); } return g; }
+export function pack(l, max = 90) { const g = []; for (const t of l) { if (g.length && g.at(-1).length + t.length < max) g[g.length - 1] = `${g.at(-1).replace(/[.\s]+$/, '')}${/[?!…]$/.test(g.at(-1)) ? '' : '.'} ${t}`; else g.push(t); } return g; }
 /** 읽을 것이 없을 때, 까닭을 말한다 */
 function empty(s, pc) {
   if (s.busy) return `${josa(s.title || '그 프로그램', '이/가')} 아직 바빠서 화면을 읽지 못했어요. 잠시 뒤에 다시 말씀해 주세요.`;
@@ -149,11 +149,12 @@ function empty(s, pc) {
   if (s.noshot) return `${josa(s.title || '이 앱', '은/는')} ${BLOCK}`;
   return s.blind ? `${josa(s.title || '이 창', '은/는')} 이름표가 없어서 그냥은 읽을 수 없어요. 화면 찍어서 읽어 줘라고 하시면 글자를 찍어서 읽어 볼게요.` : '화면에서 읽을 글을 찾지 못했어요.';
 }
-export function describe(s, { pc = false, only = null } = {}) {
+/** seen: 찍어서 읽었을 때 덧붙일 말, line: 항목을 말로 바꾸는 법. 누를 수 없는 판(peek.js)은 할 수 있는 일이 달라 따로 준다 */
+export function describe(s, { pc = false, only = null, seen = '', line: say } = {}) {
   const main = s.items.filter((e) => !e.bar), bar = s.items.filter((e) => e.bar), use = main.some((e) => e.label && !e.password) ? main : s.items;
-  const l = lines(only ?? use, pc); if (!l.length) return { summary: empty(s, pc) };
+  const l = lines(only ?? use, pc, say); if (!l.length) return { summary: empty(s, pc) };
   if (pc) { const p = use.filter((e) => e.password).length; if (p && !only) l.push('비밀번호 칸이 있어요. 비밀번호는 읽지 않아요'); }
-  if (s.seen) l.push(pc ? '이름표가 없는 곳은 이 컴퓨터 안에서 화면을 찍어 글자를 읽었어요. 몇 글자는 틀릴 수 있어요' : '이 화면은 이름표가 없는 곳이 있어서, 휴대폰 안에서 화면을 찍어 글자를 읽었어요. 몇 글자는 틀릴 수 있어요. 읽은 글자 이름으로 눌러 줘라고 하시면 그 자리를 눌러 드려요');
+  if (s.seen) l.push(seen || (pc ? '이름표가 없는 곳은 이 컴퓨터 안에서 화면을 찍어 글자를 읽었어요. 몇 글자는 틀릴 수 있어요' : '이 화면은 이름표가 없는 곳이 있어서, 휴대폰 안에서 화면을 찍어 글자를 읽었어요. 몇 글자는 틀릴 수 있어요. 읽은 글자 이름으로 눌러 줘라고 하시면 그 자리를 눌러 드려요'));
   const no = s.items.filter((e) => e.tap && !e.label && !e.password && e.role !== '입력칸').length; if (no && !only) l.push(`이름을 알 수 없는 버튼이 ${no}개 더 있어요`);
   const g = pack(l);
   if (pc && s.more && !only) g.push('아래에 더 있어요. 아래로 내려 줘라고 하시면 이어서 읽어요.');

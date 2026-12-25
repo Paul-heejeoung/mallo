@@ -2,6 +2,7 @@ package app.mallo;
 
 import android.Manifest;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
@@ -33,11 +34,13 @@ final class Ears {
             if (!core.has(Manifest.permission.RECORD_AUDIO)) { err(re, "permission"); return; }
             left = null; begin(re, spare);
         };
-        if (Build.VERSION.SDK_INT >= 33) core.ask(go, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS); else core.ask(go, Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT >= 33 && core.peek == null) core.ask(go, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS); else core.ask(go, Manifest.permission.RECORD_AUDIO);
     }
-    private void begin(Core.Reply re, ComponentName other) {
-        boolean local = other == null && !localBroken && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(core.app);
-        if (!local && !SpeechRecognizer.isRecognitionAvailable(core.app)) { err(re, "none"); return; }
+    /** pick: 콕 집어 쓸 받아쓰기. null이면 휴대폰이 정해 둔 것을 쓰고, 그것이 비었거나 말로 것(Relay)이면 깔려 있는 다른 것을 쓴다 */
+    private void begin(Core.Reply re, ComponentName pick) {
+        boolean local = pick == null && !localBroken && Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(core.app);
+        boolean own = !local && pick == null && usual(core.app) == null; ComponentName other = own ? next() : pick;
+        if (own && other == null) { err(re, "none"); return; } // isRecognitionAvailable 은 말로가 적어 둔 것만 있어도 참이라 보지 않는다
         now = re;
         SpeechRecognizer r = rec = local ? SpeechRecognizer.createOnDeviceSpeechRecognizer(core.app) : other != null ? SpeechRecognizer.createSpeechRecognizer(core.app, other) : SpeechRecognizer.createSpeechRecognizer(core.app);
         r.setRecognitionListener(new RecognitionListener() {
@@ -78,15 +81,26 @@ final class Ears {
     /** 깔려 있는 다른 받아쓰기를 하나씩. 휴대폰이 정해 둔 것과 말로 것은 뺀다 */
     private ComponentName next() {
         if (left == null) {
-            left = new ArrayList<>(); String main = null; try { main = Settings.Secure.getString(core.app.getContentResolver(), "voice_recognition_service"); } catch (RuntimeException e) { /* 못 읽게 막아 둔 휴대폰 */ }
-            ComponentName m = main == null ? null : ComponentName.unflattenFromString(main);
-            for (ResolveInfo i : core.app.getPackageManager().queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0)) {
-                ComponentName c = new ComponentName(i.serviceInfo.packageName, i.serviceInfo.name);
-                if (i.serviceInfo.exported && !c.equals(m) && !c.getPackageName().equals(core.app.getPackageName())) left.add(c);
-            }
+            left = all(core.app); left.remove(usual(core.app));
         }
         return left.isEmpty() ? null : left.remove(0);
     }
+    /** 휴대폰이 정해 둔 받아쓰기. 비었거나 말로 것이거나, 못 읽게 막아 둔 휴대폰이면 null */
+    private static ComponentName usual(Context c) {
+        String s = null; try { s = Settings.Secure.getString(c.getContentResolver(), "voice_recognition_service"); } catch (RuntimeException e) { /* 못 읽게 막아 두었다 */ }
+        ComponentName n = s == null || s.isEmpty() ? null : ComponentName.unflattenFromString(s); return n == null || n.getPackageName().equals(c.getPackageName()) ? null : n;
+    }
+    /** 깔려 있는 다른 앱의 받아쓰기. 구글 것을 먼저 쓰고, 기기 안에서만 도는 것은 우리말이 없을 때가 많아 맨 뒤에 둔다 */
+    private static ArrayList<ComponentName> all(Context c) {
+        ArrayList<ComponentName> l = new ArrayList<>(); java.util.HashMap<ComponentName, Integer> by = new java.util.HashMap<>();
+        for (ResolveInfo r : c.getPackageManager().queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE), 0)) {
+            ComponentName n = new ComponentName(r.serviceInfo.packageName, r.serviceInfo.name); String p = n.getPackageName(); if (p.equals(c.getPackageName()) || !r.serviceInfo.exported) continue;
+            l.add(n); by.put(n, p.equals("com.google.android.googlequicksearchbox") ? 4 : p.equals("com.google.android.tts") ? 3 : p.equals("com.google.android.as") ? 0 : (r.serviceInfo.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 ? 2 : 1);
+        }
+        l.sort((a, b) -> by.get(b) - by.get(a)); return l;
+    }
+    /** 그 가운데 하나(Relay가 쓴다). not 은 빼고 */
+    static ComponentName other(Context c, ComponentName not) { ArrayList<ComponentName> l = all(c); l.remove(not); return l.isEmpty() ? null : l.get(0); }
     private Core.Reply close() { SpeechRecognizer r = rec; rec = null; Core.Reply x = now; now = null; if (r != null) r.destroy(); return x; }
     void stop() { if (rec != null) { rec.cancel(); Core.Reply x = close(); if (x != null) err(x, "cancelled"); } }
     private static void err(Core.Reply re, String e) { try { re.ok(new JSONObject().put("error", e)); } catch (Exception x) { re.fail(e); } }
