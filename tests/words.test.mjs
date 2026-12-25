@@ -27,7 +27,7 @@ test('글자를 키운 뒤 더 크게는 글자, 그 밖에는 목소리', async
 });
 
 test('어색하게 풀어 쓴 말이 앱과 홈페이지에 없다', () => {
-  for (const f of ['core/app.js', 'core/connect.js', 'core/agent.js', 'core/llm.js', 'core/skills.js', 'core/services.js', 'core/photo.js', 'core/eyes.js', 'core/update.js', 'ui/index.html', 'ui/main.js', 'ui/platform-web.js', 'tools/site.mjs', ...fs.readdirSync('site/pages').map((x) => `site/pages/${x}`)])
+  for (const f of ['core/app.js', 'core/connect.js', 'core/agent.js', 'core/llm.js', 'core/skills.js', 'core/services.js', 'core/photo.js', 'core/eyes.js', 'core/update.js', 'core/urgent.js', 'ui/index.html', 'ui/main.js', 'ui/platform-web.js', 'tools/site.mjs', ...fs.readdirSync('site/pages').map((x) => `site/pages/${x}`)])
     for (const l of fs.readFileSync(f, 'utf8').split('\n')) { const t = l.replace(/^\s*\/?\*.*|\/\*.*?\*\/|\/\/ .*/g, '').replace(/\/[^/\n]*단추[^/\n]*\//g, ''); if (/[가-힣]/.test(t) && ODD.test(t)) assert.fail(`${f}: ${t.match(ODD)[0]} → ${t.trim().slice(0, 140)}`); }
 });
 test('예전 말과 새 말을 모두 알아듣는다', () => { for (const [t, i] of [['인공지능 이어 줘', 'connect'], ['AI 연결해 줘', 'connect'], ['에이아이 연결해 줘', 'connect'], ['AI 끊어 줘', 'disconnect'], ['열쇠 있어요', 'have_key'], ['API 키 있어요', 'have_key'], ['에이피아이 키 있어요', 'have_key']]) { const r = understand(t); assert.equal(r.intent, i, t); assert.ok(r.score > 0.5, `${t} ${r.score}`); } });

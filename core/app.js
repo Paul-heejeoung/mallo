@@ -13,6 +13,7 @@ import { josa } from './text.js';
 import * as eyes from './eyes.js';
 import * as update from './update.js';
 import * as photo from './photo.js';
+import { urgent, advice } from './urgent.js';
 import { denies, fits, more } from './fits.js';
 import { parse, told, trap, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
@@ -210,6 +211,9 @@ export class Mallo {
     }
     if (this.busy && !this.pending && !this.agent) { this.speaker.hush = true; try { for (let i = 0; i < 40 && this.busy && !this.pending && !this.agent; i++) await wait(20); } finally { this.speaker.hush = false; this.queue.push(...this.speaker.missed.splice(0)); this.#drain(); }
       if (this.pending && !forced && !this.#another(text)) { const p = this.pending, x = p.aside?.(text); if (x?.say) await this.speaker.say(x.say, { remember: false }); return this.pending === p ? this.#again(p) : undefined; } } // 아직 들려드리지 못한 물음이다. 방금 하신 말씀을 그 대답으로 듣지 않는다
+    // 다치셨다는 말은 여쭙던 것보다 먼저다. 보낼 글처럼 말씀을 그대로 받는 물음에서는 듣지 않는다
+    const p1 = this.pending, hurt = !forced && (!p1 || p1.want?.yes != null && p1.want.no != null && !p1.aside?.(text)) && urgent(text);
+    if (hurt) { this.platform.signal('heard'); if (this.agent || this.busy && !p1) await this.stop(); else if (p1) await this.#drop(); return this.#guard(() => this.#urgent(hurt, text)); }
     // 무엇을 여쭙는 중이라도 다른 부탁을 하시면 바로 그 일로 넘어간다. "먼저 그만이라고 하세요"라고 시키지 않는다
     if (!forced && !this.agent && this.#another(text)) {
       const strict = this.pending.strict; await this.#drop();
@@ -647,6 +651,15 @@ export class Mallo {
     if (kind !== 'call') { const r = await pf.openApp?.('전화').catch(() => null); return say(`저는 전화를 걸지 못해요. ${r ? '전화 앱을 열었어요. 거기서 ' : '휴대폰의 전화 앱에서 '}${num}를 누르시거나, 옆에 계신 분께 도와 달라고 하세요.`); }
     if (!(await this.confirm('저는 전화를 걸지 못해요. 대신 전화 앱을 열어 드릴까요?'))) return say('네, 열지 않을게요.');
     return say((await pf.openApp?.('전화').catch(() => null)) ? '전화 앱을 열었어요.' : '전화 앱을 찾지 못했어요.');
+  }
+  /** 부르지는 않으셨지만 급한 말. 잘못 들었을 수 있으니 전화 앱을 바로 열지 않고 한 번만 여쭙는다 */
+  async #urgent(u, text) {
+    const pf = this.platform;
+    if (pf.pc || !pf.phone && !pf.eyes) { await this.speaker.say(advice(u)); return this.#call(u.to); } // 여쭙는 동안 시간만 간다
+    if (await this.#sure(`${advice(u)} 전화 앱을 열어 드릴까요?`, (t) => (urgent(t) ? { as: 'yes' } : null)) === true) return this.#call(u.to);
+    if (u.why === 'sad') return this.speaker.say('네. 힘드실 때 언제든 다시 말씀해 주세요.');
+    await this.speaker.say(`네, 열지 않을게요. 급해지면 ${u.to.split('').join(' ')} 불러 줘라고 말씀하세요.`, { remember: false });
+    return this.ai ? this.#task(text) : undefined; // 급하지 않으시면 물어보신 것으로 듣는다
   }
   /** 글자 크기와 화면 색을 말로 바꾼다 */
   async #setLook(l) {
