@@ -44,7 +44,7 @@ final class Mark {
     void stand(Rect r, String label, Runnable press) {
         hide(); android.widget.Button b = new android.widget.Button(h); b.setContentDescription(label); b.setText(""); b.setPadding(0, 0, 0, 0); b.setMinWidth(0); b.setMinHeight(0); b.setMinimumWidth(0); b.setMinimumHeight(0); b.setStateListAnimator(null);
         GradientDrawable g = new GradientDrawable(); g.setColor(0); g.setCornerRadius(dp(12)); g.setStroke(dp(4), 0xffffc92e); b.setBackground(g);
-        b.setOnClickListener(w -> { hide(); App.core().main.postDelayed(press, 150); });
+        b.setOnClickListener(w -> { hide(); App.core().main.postDelayed(press, 500); }); // 두 번 탭한 뒤 0.3초 안에 오는 손길은 톡백이 탭이 이어진 것으로 여겨 앱에 닿지 않는다
         int w = Math.max(r.width(), dp(48)), t = Math.max(r.height(), dp(48)); add(b, new Rect(r.centerX() - w / 2, r.centerY() - t / 2, r.centerX() + w / 2, r.centerY() + t / 2), 0);
         b.postDelayed(() -> b.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, (Bundle) null), 350);
     }

@@ -1,6 +1,6 @@
 // 접근성 권한이 없는 기본판에서: 측면 버튼(디지털 어시스턴트)으로 불러, 쓰시던 앱의 화면을 읽고 누를 곳을 알려 드린다.
 //   ANDROID_SERIAL=emulator-5580 node tests/assist.e2e.mjs        톡백까지 보려면 TALKBACK=1, 한 단계만 보려면 ONLY=이름, 그림을 남기려면 SHOTS=폴더
-// 안드로이드 12 이상의 가상 폰과 시험용 앱(:app:assembleBasicDebug, :fakechat:assembleDebug)이 있어야 한다. 끝나면 어시스턴트와 톡백을 원래대로 돌려놓는다.
+// 안드로이드 12 이상의 가상 폰과 시험용 앱(:app:assembleBasicDebug, :app:assembleFullDebug, :fakechat:assembleDebug)이 있어야 한다. 끝나면 어시스턴트와 톡백을 원래대로 돌려놓는다.
 // 가상 폰의 톡백은 이름표 없는 그림을 스스로 알아보려다 멈추는 일이 있다(말로와 상관없다). 톡백 단계 전에 톡백 설정의 자동 설명에서 이미지에 포함된 텍스트 설명을 꺼 둔다.
 import { execFileSync } from 'node:child_process'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const ADB = path.join(process.env.ANDROID_HOME ?? path.join(os.homedir(), 'Library/Android/sdk'), 'platform-tools/adb'), S = process.env.ANDROID_SERIAL ?? 'emulator-5580';
@@ -101,6 +101,11 @@ try {
     const land = async (re) => until(() => log().some((l) => /^focus peek \| /.test(l) && re.test(l)), `톡백 초점 ${re}`, 8000);
     for (const [at, re] of [[1, /그림에 쿠폰 받기라고 적혀 있어요/], [0, /아마 장바구니예요/], [2, /담기 버튼이에요/]]) { await over('mart', `--ei at ${at}`); adb('logcat', '-c'); await ask('이 버튼 뭐야', re); await land(re); }
     await mark(); await ask('결제 버튼 어디 있어', /닫기를 누르신 뒤 그 자리를 손가락으로 짚으면 톡백이 읽고, 두 번 탭하면 눌러져요/); await land(/화면 가운데에 있어요/); shot('e1-talkback'); assert.deepEqual(await page('window.said'), [], '톡백이 켜져 있는데 말로가 소리를 냈다'); await close();
+  });
+  await step('전체판: 접근성이 꺼져 있으면 같은 창이 뜨고, 켜져 있으면 접근성 판으로 듣고 답한다', async () => {
+    if (page && await up()) await close(); talkback(false); adb('install', '-r', file('app/build/outputs/apk/full/debug/app-full-debug.apk')); sh(`cmd role add-role-holder --user 0 ${ROLE} app.mallo`); page = null; await fake('mart'); await call(); assert.equal(await page('window.mallo.platform.full'), true); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); await close();
+    sh('settings put secure enabled_accessibility_services app.mallo/app.mallo.Hands; settings put secure accessibility_enabled 1'); await until(() => page('window.mallo.platform.phone.ready()'), '접근성이 켜짐'); await fake('mart'); const n = await page('window.ears'); sh('input keyevent 219'); await until(() => page((n) => window.ears > n, n), '듣기'); await wait(900); assert.equal(await up(), false, '창이 둘 뜨면 안 된다'); assert.equal(front(), 'com.kakao.talk');
+    await mark(); assert.equal(await page("window.heard('결제 버튼 어디 있어')"), true); await said(/결제하기 버튼을 찾았어요\. 총 결제 금액 13,900원이라고 적혀 있어요/); await idle(); shot('f1-full'); assert.equal(front(), 'com.kakao.talk'); assert.equal(sh('settings get secure voice_recognition_service'), was.ears);
   });
   assert.deepEqual(errors, []); console.log(`전부 통과: ${done}단계`);
 } catch (e) { console.error('✖', e.message); shot('z-fail'); process.exitCode = 1; } finally {
