@@ -129,7 +129,7 @@ export function bright({ lux = null, light = null }, now) {
 }
 
 /** 못 찾은 앱과 비슷한 이름. "은행"처럼 갈래를 부르신 말이면 그 갈래의 앱을 모은다 */
-const KIND = [[/^(은행|뱅킹|통장)$/, /뱅크|뱅킹|은행|bank|슈퍼\s?sol|신한|우리\s?won|하나원큐|카카오뱅크|토스/i], [/^(음악|노래)$/, /멜론|지니|벅스|플로|바이브|뮤직|music|spotify/i], [/^(지도|길찾기|내비|네비|내비게이션|네비게이션)$/, /지도|맵|내비|map|navi/i], [/^(병원|진료)$/, /병원|굿닥|똑닥/], [/^(버스|지하철)$/, /버스|지하철|교통|metro|subway/i], [/^(배달|음식)$/, /배달|요기요|쿠팡이츠/], [/^(택시)$/, /택시|카카오\s?t|우버|uber/i], [/^(쇼핑|장보기)$/, /쿠팡|마켓|11번가|쇼핑|g마켓|지마켓|이마트|ssg|옥션/i], [/^(인터넷|웹)$/, /인터넷|크롬|chrome|internet|웨일/i], [/^(책|독서|전자책)$/, /도서|북|책|book|리디|밀리/i], [/^(녹음|녹음기)$/, /녹음|recorder/i], [/^(계산|계산기)$/, /계산|calculator/i]];
+const KIND = [[/^(은행|뱅킹|통장)$/, /뱅크|뱅킹|은행|bank|슈퍼\s?sol|신한|우리\s?won|하나원큐|카카오뱅크|토스/i], [/^(라디오|에프엠|fm|에프엠라디오|fm라디오|라디오방송)$/, /라디오|radio|kbs\s?(콩|kong)|mbc\s?(미니|mini)|고릴라/i], [/^(음악|노래)$/, /멜론|지니|벅스|플로|바이브|뮤직|music|spotify/i], [/^(지도|길찾기|내비|네비|내비게이션|네비게이션)$/, /지도|맵|내비|map|navi/i], [/^(병원|진료)$/, /병원|굿닥|똑닥/], [/^(버스|지하철)$/, /버스|지하철|교통|metro|subway/i], [/^(배달|음식)$/, /배달|요기요|쿠팡이츠/], [/^(택시)$/, /택시|카카오\s?t|우버|uber/i], [/^(쇼핑|장보기)$/, /쿠팡|마켓|11번가|쇼핑|g마켓|지마켓|이마트|ssg|옥션/i], [/^(인터넷|웹)$/, /인터넷|크롬|chrome|internet|웨일/i], [/^(책|독서|전자책)$/, /도서|북|책|book|리디|밀리/i], [/^(녹음|녹음기)$/, /녹음|recorder/i], [/^(계산|계산기)$/, /계산|calculator/i]];
 const flat = (s) => s.toLowerCase().replace(/[\s.·\-()]/g, '');
 export function near(name, list, max = 3) {
   const w = flat(name).replace(/(앱|어플)$/, ''); if (w.length < 2) return [];
@@ -142,6 +142,20 @@ export function near(name, list, max = 3) {
 function steps(a, b) { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const q = [i]; for (let j = 1; j <= b.length; j++) q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = q; } return p[b.length]; }
 /** 앱이 아니라 방송을 부르신 말. 앱을 못 찾았다고만 하면 길이 끊긴다 */
 export const RADIO = /^(라디오|(에프엠|FM|fm)(\s?라디오)?|라디오\s?방송)$/;
+/** 앱 이름이 아니라 갈래를 부르신 말. 어느 은행인지 짐작해서 열지 않는다 */
+export const vague = (name) => /^(은행|뱅킹|통장)$/.test(flat(name).replace(/(앱|어플)$/, '')) || RADIO.test(name.trim());
+const NTH = [/^(첫|첫째|1|일|하나|맨\s?앞|맨\s?처음)/, /^(두|둘째|2|이\s?번|가운데|중간)/, /^(세|셋째|3|삼|마지막|맨\s?뒤)/];
+/** 이름 그대로는 없을 때 깔려 있는 것 가운데 비슷한 이름을 권한다. 연 앱의 이름을 돌려주고, 열지 않았으면 까닭을 말한 뒤 null */
+export async function alike(c, name) {
+  const pf = c.pf, radio = RADIO.test(name.trim()), l = near(name, ((await pf.apps().catch(() => null)) ?? []).map((a) => a.name ?? a)), no = async (t) => { await c.tell(t); return null; }, go = async (n) => (await pf.openApp(n)) ?? no(`${josa(n, '을/를')} 열지 못했어요.`);
+  const miss = radio ? '라디오를 들려주는 앱을 찾지 못했어요.' : vague(name) ? '은행 앱을 찾지 못했어요.' : `${josa(name, '이라는/라는')} 앱을 찾지 못했어요.`, lead = vague(name) ? '' : `${josa(name, '이라는/라는')} 앱은 없어요. `;
+  if (!l.length) return no(`${miss} 휴대폰에 다른 이름으로 있을 수 있으니, ${radio ? '들으시는 방송국 앱의' : '앱'} 이름을 그대로 말씀해 주세요.`);
+  if (l.length === 1) return (await c.confirm(`${lead}${lead ? '비슷한 이름으로 ' : ''}${josa(l[0], '이/가')} 있어요. 열까요?`)) ? go(l[0]) : no('네, 열지 않았어요.');
+  const a = clean(await c.ask(`${lead}${lead ? '비슷한 앱은' : radio ? '라디오를 들을 만한 앱은' : '은행 앱은'} ${josa(l.join(', '), '이에요/예요')}. 어느 것을 열까요?`, { hint: l.join(', ') })).replace(/\s?(으로|로|을|를)?\s?(좀\s?)?(열어|켜|틀어)?\s?(줘|줘요|주세요)?(요)?$/, '');
+  if (NO.test(a) || /^(모두|다)?\s?(아니|없)/.test(a)) return no('네, 열지 않았어요.');
+  const b = flat(a), i = NTH.findIndex((r) => r.test(a)), hit = l.find((x) => b.length > 1 && (flat(x).includes(b) || b.includes(flat(x)))) ?? (i >= 0 ? l[/^(마지막|맨\s?뒤)/.test(a) ? l.length - 1 : i] : near(a, l, 1)[0]);
+  return hit ? go(hit) : (await pf.openApp(a)) ?? no(`${josa(a, '이라는/라는')} 앱을 찾지 못했어요.`);
+}
 
 // ── 하는 일. c: 말하기(say는 다 들으실 때까지 기다리고, tell은 기다리지 않는다)와 여쭙기를 app.js가 넘겨준다 ──
 const NO = /^(아니|아냐|싫어|됐어|안\s?(할래|할게|해|보낼래|걸래)|취소|취소해\s?줘|그만|그만둘래|나중에(\s?할게)?|관둬)(요)?$/;

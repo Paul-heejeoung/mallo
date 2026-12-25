@@ -550,8 +550,9 @@ export class Mallo {
       case 'open_app': {
         if (!pf.openApp) break;
         const name = skills.appIn(text).replace(/^(휴대폰|핸드폰|스마트폰|폰)(의)?\s?(?=설정$)/, '');
-        const r = await this.#slowly(pf.openApp(name));
+        const names = pf.apps && !pf.pc, r = names && outside.vague(name) ? null : await this.#slowly(pf.openApp(name));
         if (!r && this.ai && !/앱|어플|프로그램/.test(text) && (pf.pc && /\s/.test(name) || /(켜|틀어|꺼|가)\s?(줘|줘요|주세요|줄래|봐)?[.!?]?$/.test(text))) return this.#task(text); // "티비 켜 줘", "불 켜 줘"는 앱 이름이 아니라 집 안 물건이나 노래다
+        if (!r && names) { const o = await outside.alike(this.#lend(), name); return o ? show({ summary: `${josa(o, '을/를')} 열었어요.`, moved: true }) : undefined; } // 비슷한 이름을 권한다
         return r ? show({ summary: `${josa(r, '을/를')} 열었어요.`, moved: true }) : say(`${josa(name, '이라는/라는')} ${pf.pc ? '프로그램' : '앱'}을 찾지 못했어요.`);
       }
       case 'read_screen': if (pf.phone) return this.#onScreen({ do: 'read' }, text); return say(pf.full === false ? '지금 쓰시는 것은 말로 기본판이라, 다른 앱의 화면은 읽지 못해요.' : '이 컴퓨터에서는 다른 프로그램의 화면을 읽지 못해요.');

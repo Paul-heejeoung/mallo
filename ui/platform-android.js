@@ -37,7 +37,7 @@ export function android() {
     clipboard: { read: () => call('clip.read'), clear: () => call('clip.clear') },
     async oauth(build) { const port = await call('oauth.prepare'); const url = await build(`http://localhost:${port}/callback`); opening = true; try { return await call('oauth.wait', url); } finally { opening = false; } },
     oauthOpen: () => opening, oauthCancel: () => call('oauth.cancel'),
-    openApp: async (name) => call('phone.open', name),
+    openApp: async (name) => call('phone.open', name), apps: () => call('phone.apps'),
     notice: { allowed: () => call('notice.allowed'), allow: () => call('notice.allow'), show: (kind) => call('notice', kind) },
     alarms: { list: () => call('alarm.list'), add: (a) => call('alarm.add', a), drop: (ids) => call('alarm.drop', ids), grant: () => call('alarm.grant'), loud: (on) => call('alarm.loud', on), rang: () => call('alarm.rang') },
     battery: () => call('battery'), setVolume: (d) => call('volume', d),

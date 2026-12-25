@@ -154,6 +154,18 @@ test('휴대폰이 무음이거나 진동이면, 말로 알림이 어떻게 오�
   for (const [r, w] of [['silent', /지금 휴대폰이 무음이에요\. 그때도 무음이면 소리도 진동도 없으니, 소리를 켜 두세요/], ['vibrate', /지금 휴대폰이 진동이에요\. 그때도 진동이면 소리 없이 진동만 와요/], ['dnd', /방해 금지가 켜져 있어요/]]) { const { p, m } = await mk({ alarms: { list: async () => ({ list: [] }), add: async () => ({ exact: true, allowed: true, ringer: r }) } }); await all(m, '10분 뒤에 약 먹으라고 알려 줘', '네'); assert.match(p.all(), w, r); }
   const { p, m } = await mk({ alarms: { list: async () => ({ list: [] }), add: async () => ({ exact: true, allowed: true, ringer: 'normal' }) } }); await all(m, '10분 뒤에 약 먹으라고 알려 줘', '네'); assert.doesNotMatch(p.all(), /무음|진동/);
 });
+test('앱을 못 찾으면 비슷한 이름을 권하고, 고르신 것을 연다', async () => {
+  const go = async (list, over = {}) => { const opened = [], x = await mk({ apps: async () => list.map((name) => ({ name })), openApp: async (n) => { if (!list.includes(n)) return null; opened.push(n); return n; }, ...over }); return { ...x, opened }; }, L = ['KB스타뱅킹', '신한 슈퍼SOL', '카카오톡', '유튜브', '토스'];
+  { const { m, opened, p } = await go(L); await all(m, '은행 앱 열어 줘'); assert.equal(m.pending.question, '은행 앱은 KB스타뱅킹, 신한 슈퍼SOL, 토스예요. 어느 것을 열까요?'); assert.deepEqual(p.events.filter((e) => e.type === 'ask').at(-1).choices, ['KB스타뱅킹', '신한 슈퍼SOL', '토스']); assert.deepEqual(opened, [], '짐작해서 열지 않는다'); await all(m, '신한'); assert.deepEqual(opened, ['신한 슈퍼SOL']); assert.match(p.spoken.at(-1), /신한 슈퍼SOL을 열었어요/); }
+  for (const [a, w] of [['두 번째 거', '신한 슈퍼SOL'], ['KB스타뱅킹', 'KB스타뱅킹'], ['마지막 거 열어 줘', '토스'], ['토스로 열어 줘', '토스'], ['유튜브', '유튜브']]) { const { m, opened } = await go(L); await all(m, '은행 열어 줘', a); assert.deepEqual(opened, [w], a); }
+  for (const a of ['아니요', '됐어']) { const { m, opened, p } = await go(L); await all(m, '은행 열어 줘', a); assert.deepEqual(opened, [], a); assert.match(p.spoken.at(-1), /열지 않았어요/, a); }
+  { const { m, opened, p } = await go(L); await all(m, '유투브 열어 줘'); assert.equal(m.pending.question.replace(/ 네, 아니요로.*/, ''), '유투브라는 앱은 없어요. 비슷한 이름으로 유튜브가 있어요. 열까요?'); await all(m, '네'); assert.deepEqual(opened, ['유튜브']); assert.match(p.spoken.at(-1), /유튜브를 열었어요/); }
+  { const { m, p } = await go(L); await all(m, '멜론 열어 줘'); assert.equal(p.all(), '멜론이라는 앱을 찾지 못했어요. 휴대폰에 다른 이름으로 있을 수 있으니, 앱 이름을 그대로 말씀해 주세요.'); assert.ok(!m.pending); }
+  { const { m, p } = await go(L); await all(m, '라디오 틀어 줘'); assert.match(p.all(), /^라디오를 들려주는 앱을 찾지 못했어요\. .*방송국 앱의 이름을 그대로 말씀해 주세요/); }
+  { const { m, opened } = await go([...L, 'KBS KONG', 'SBS 고릴라']); await all(m, '라디오 틀어 줘'); assert.match(m.pending.question, /라디오를 들을 만한 앱은 KBS KONG, SBS 고릴라예요/); await all(m, '고릴라'); assert.deepEqual(opened, ['SBS 고릴라']); }
+  { const { m, opened, p } = await go(L); await all(m, '유튜브 열어 줘'); assert.deepEqual(opened, ['유튜브']); assert.equal(p.all(), '유튜브를 열었어요.'); }
+  { const { m, p } = await go(L, { apps: async () => { throw new Error('x'); } }); await all(m, '멜론 열어 줘'); assert.match(p.all(), /찾지 못했어요/); }
+});
 test('비슷한 앱 이름을 찾는다', () => {
   const L = ['KB스타뱅킹', '신한 슈퍼SOL', 'NH스마트뱅킹', 'SmartThings', '카카오톡', '카카오뱅크', '토스', '유튜브', '멜론', '네이버', '네이버 지도', '티맵', '배달의민족', '전화', 'Chrome', '삼성 인터넷'];
   assert.deepEqual(near('은행', L), ['KB스타뱅킹', '신한 슈퍼SOL', 'NH스마트뱅킹']); assert.deepEqual(near('신한은행', L), ['신한 슈퍼SOL']); assert.equal(near('유투브', L)[0], '유튜브'); assert.equal(near('네이버지도', L)[0], '네이버 지도'); assert.deepEqual(near('하나은행', L), []); assert.deepEqual(near('라디오', L), []);
