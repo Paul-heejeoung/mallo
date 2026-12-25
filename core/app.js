@@ -535,9 +535,9 @@ export class Mallo {
       for (const t of text.split(/(?<=[.?!,])\s+/)) { const w = screen.wants(t, true); if (w && w.sure !== false && w.do !== 'windows' && !w.into) return this.#onScreen(w, t); }
       if (/(화면|창|팝업|페이지|공지|오류|에러|경고|표|단추|버튼)/.test(text) && /(읽어|말해|알려|찾아|뭐|뭘|무슨|왜|됐)/.test(text) && await pf.phone.ready().catch(() => false)) return this.#onScreen({ do: 'read', part: true }, text);
     }
-    const seen = this.ai && this.shot && this.now() - this.shot.at < 600000 && basic.what(text)?.k === 'where'; // 사진을 보신 뒤의 "여기가 어디야"는 사진 속의 곳을 물으신 것이다
-    const no = !seen && pf.full === false && basic.what(text), way = no && basic.reply(no); if (way) return this.#cannot(way); // AI를 이어도 못 하는 일이면 AI를 권하지 않는다
-    const web = !seen && pf.lite && !['weather', 'time', 'date'].includes(intent) && (intent === 'news' ? lite.news(pf.lite) : lite.cannot(text, pf.lite, !!this.ai)); if (web) return this.#web(web); // 웹에서는 AI를 이어도 못 하는 일이다
+    const inPhoto = this.ai && this.shot && this.now() - this.shot.at < 600000 && basic.what(text)?.k === 'where'; // 사진을 보신 뒤의 "여기가 어디야"는 사진 속의 곳을 물으신 것이다
+    const no = !inPhoto && pf.full === false && basic.what(text), way = no && basic.reply(no); if (way) return this.#cannot(way); // AI를 이어도 못 하는 일이면 AI를 권하지 않는다
+    const web = !inPhoto && pf.lite && !['weather', 'time', 'date'].includes(intent) && (intent === 'news' ? lite.news(pf.lite) : lite.cannot(text, pf.lite, !!this.ai)); if (web) return this.#web(web); // 웹에서는 AI를 이어도 못 하는 일이다
     const cant = (pf.trial ?? pf.lite)?.[intent]; if (cant) return say(cant);
     if (ANSWERS[intent]) { for (const a of ANSWERS[intent]) if (await say(a) === 'stopped') return; return; }
     switch (intent) {
