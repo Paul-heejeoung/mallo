@@ -42,8 +42,11 @@ public static class Hands {
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
-  /// 시험을 차릴 때만 쓴다. 알트 키를 누른 채로 부르면 윈도우가 막지 않는다
-  public static bool Raise(IntPtr h) { if (IsIconic(h)) ShowWindow(h, 9); Vk(0xA4, false); Thread.Sleep(30); var ok = SetForegroundWindow(h); Thread.Sleep(30); Vk(0xA4, true); return ok; }
+  /// 시험을 차릴 때만 쓴다. 알트 키를 누른 채로 부르면 윈도우가 막지 않는다. 알트만 눌렀다 떼면 메뉴가 열리므로 아무 일도 없는 F24를 끼운다
+  public static bool Raise(IntPtr h) {
+    if (GetForegroundWindow() == h) return true; if (IsIconic(h)) ShowWindow(h, 9);
+    Vk(0xA4, false); Vk(0x87, false); Vk(0x87, true); Thread.Sleep(30); var ok = SetForegroundWindow(h); Thread.Sleep(30); Vk(0xA4, true); return ok;
+  }
   public static uint Get(uint what) { uint v = 0; SystemParametersInfo(what, 0, ref v, 0); return v; }
   public static bool Lock(uint ms) { return SystemParametersInfo(0x2001, 0, new IntPtr(ms), 2); }
 }
