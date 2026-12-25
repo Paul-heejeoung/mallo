@@ -38,7 +38,9 @@ final class Mark {
         hide(); int m = dp(7); Paint dark = line(dp(9), 0xff10131f), light = line(dp(5), 0xffffc92e);
         View x = new View(h) { @Override protected void onDraw(Canvas c) { float p = dp(5); for (Paint q : new Paint[]{dark, light}) c.drawRoundRect(p, p, getWidth() - p, getHeight() - p, dp(12), dp(12), q); } };
         x.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        add(x, new Rect(r.left - m, r.top - m, r.right + m, r.bottom + m), WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        // 다른 앱의 화면을 만지시면(어디인지는 알 수 없고, 말로의 판이면 자리가 함께 온다) 그 버튼을 누르셨을 수 있으니 곧 치운다. 빗맞으셨을 수도 있어 4초는 둔다
+        x.setOnTouchListener((w, e) -> { if (e.getActionMasked() == android.view.MotionEvent.ACTION_OUTSIDE && e.getRawX() == 0 && e.getRawY() == 0) { App.core().main.removeCallbacks(end); App.core().main.postDelayed(end, 4000); } return false; });
+        add(x, new Rect(r.left - m, r.top - m, r.right + m, r.bottom + m), WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
     }
     /** 톡백을 쓰시는 분께: 이름표 없는 자리 위에 얹는 버튼. 두 번 탭하시면 비켜서고 그 자리를 누른다 */
     void stand(Rect r, String label, Runnable press) {

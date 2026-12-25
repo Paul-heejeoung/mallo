@@ -53,12 +53,15 @@ public class Hands extends AccessibilityService {
         App.core().bringFront(); SystemClock.sleep(600); return false;
     }
     private void unmark() { ringed = null; Mark m = mark; if (m != null) App.core().main.post(m::hide); }
-    private volatile AccessibilityNodeInfo ringed; private volatile Rect ringAt; private volatile boolean checking;
-    /** 테두리를 두른 버튼이 사라지거나 자리를 옮기면 테두리도 치운다. 광고를 닫으셨는데 남아 있으면 그 뒤의 엉뚱한 것을 가리킨다 */
-    private void ringed(AccessibilityNodeInfo n, Rect r) { ringAt = new Rect(r); ringed = n; }
-    private void stillThere() {
-        checking = false; AccessibilityNodeInfo n = ringed; Mark m = mark; if (n == null || m == null || !m.up()) return; Rect r = new Rect(), was = ringAt; boolean there = n.refresh() && n.isVisibleToUser(); if (there) n.getBoundsInScreen(r);
-        if (!there || Math.abs(r.centerX() - was.centerX()) + Math.abs(r.centerY() - was.centerY()) > 24 * getResources().getDisplayMetrics().density) unmark();
+    private volatile AccessibilityNodeInfo ringed; private volatile boolean did; // 말로가 아직 말하는 동안 벌써 누르셨으면, 말이 끝난 뒤 테두리를 다시 두르지 않는다
+    /** 테두리를 두른 버튼이 사라지거나 자리를 옮기면 테두리도 치운다. 광고를 닫으셨는데 남아 있으면 그 뒤의 엉뚱한 것을 가리킨다. 웹 화면은 알림을 보낸 뒤에야 목록을 고칠 때가 있어서, 떠 있는 동안 0.6초마다 본다 */
+    private void ringed(AccessibilityNodeInfo n, Rect r) { ringed = n; if (n != null) App.core().main.postDelayed(() -> still(n, new Rect(r)), 600); }
+    private void still(AccessibilityNodeInfo n, Rect was) {
+        Mark m = mark; if (ringed != n || m == null || !m.up()) return;
+        new Thread(() -> {
+            Rect r = new Rect(); boolean there = n.refresh() && n.isVisibleToUser(); if (there) n.getBoundsInScreen(r); if (ringed != n) return;
+            if (!there || Math.abs(r.centerX() - was.centerX()) + Math.abs(r.centerY() - was.centerY()) > 24 * getResources().getDisplayMetrics().density) { did = true; unmark(); } else App.core().main.postDelayed(() -> still(n, was), 600);
+        }).start();
     }
 
     @Override protected void onServiceConnected() {
@@ -68,10 +71,10 @@ public class Hands extends AccessibilityService {
         });
     }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) { AccessibilityNodeInfo n = ringed; if (n != null && n.equals(e.getSource())) { did = true; unmark(); } return; } // 그 버튼을 누르셨으면 가리킬 일이 끝났다. 투명하게만 숨기는 광고는 목록에 그대로 남아 있어서 사라진 것을 알 수 없다
         if (e.getEventType() == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED && e.getPackageName() != null && !getPackageName().contentEquals(e.getPackageName()) && !"com.android.systemui".contentEquals(e.getPackageName())) stood = AccessibilityEvent.obtain(e); // 말로를 부르는 접근성 버튼은 알림창 쪽 것이라 뺀다
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null && !getPackageName().contentEquals(e.getPackageName())) { String p = e.getPackageName().toString(); left = SystemClock.uptimeMillis(); synchronized (recent) { recent.remove(p); recent.addFirst(p); while (recent.size() > 8) recent.removeLast(); } }
         if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && e.getPackageName() != null && !getPackageName().contentEquals(e.getPackageName()) || e.getEventType() == AccessibilityEvent.TYPE_VIEW_SCROLLED) { Mark m = mark; if (m != null && m.old()) m.hide(); }
-        if (ringed != null && !checking) { checking = true; App.core().main.postDelayed(() -> new Thread(this::stillThere).start(), 300); }
         if (BuildConfig.DEBUG && e.getEventType() == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED) { App.core().main.postDelayed(() -> { AccessibilityNodeInfo r = getRootInActiveWindow(), n = r == null ? null : r.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY); Core.log("focus " + e.getPackageName() + " | " + (n == null ? "?" + e.getText() + (e.getText().isEmpty() ? e.getClassName() + " " + e.getContentDescription() : "") : n.getClassName() + " " + (n.getText() != null ? n.getText() : n.getContentDescription() + " 아래 " + n.getChildCount() + (n.getChildCount() > 0 && n.getChild(0) != null ? n.getChild(0).getText() : "")))); }, 150); return; } // 시험판에서만 온다
         touched();
     }
@@ -104,7 +107,7 @@ public class Hands extends AccessibilityService {
     }
 
     synchronized Object look() throws Exception {
-        unmark(); settle(0);
+        unmark(); did = false; settle(0);
         JSONObject o = null;
         for (int i = 0; i < 5; i++) { AccessibilityNodeInfo r = root(); if (r != null) { o = read(r); if (o.getJSONArray("items").length() > 0) break; } SystemClock.sleep(500); }
         if (o == null) throw new Exception("화면을 읽지 못했습니다.");
@@ -341,11 +344,11 @@ public class Hands extends AccessibilityService {
     /** 테두리만 먼저 두른다. 말로가 말하는 동안, 함께 보시는 분은 자리를 아신다. 톡백의 초점은 건드리지 않는다 */
     synchronized Object mark(int id) throws Exception {
         Rect r = new Rect(); AccessibilityNodeInfo n = spots.containsKey(id) ? null : get(id); if (n == null) r.set(spots.get(id)); else n.getBoundsInScreen(r); if (mark == null) mark = new Mark(this); Mark m = mark; if (r.isEmpty()) return false;
-        App.core().main.post(() -> m.frame(r)); ringed(n, r); return true;
+        did = false; App.core().main.post(() -> m.frame(r)); ringed(n, r); return true;
     }
     synchronized Object aim(int id, String label, boolean stay) throws Exception {
         boolean talk = App.core().reader.on(); Rect r = new Rect(); android.os.Handler ui = App.core().main; if (mark == null) mark = new Mark(this); Mark m = mark;
-        ringed = null;
+        ringed = null; if (did && !talk) { did = false; ui.post(() -> clear(r, stay)); return new JSONObject().put("ok", true); }
         if (spots.containsKey(id)) {
             r.set(spots.get(id)); int x = r.centerX(), y = r.centerY();
             if (talk) ui.post(() -> { clear(r, stay); m.stand(r, label, () -> new Thread(() -> press(x, y)).start()); }); else ui.post(() -> { clear(r, stay); m.frame(r); });
