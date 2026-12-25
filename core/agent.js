@@ -132,9 +132,9 @@ export class Agent {
   /** 어디까지 했는지, 들려드릴 말 */
   get soFar() { const d = [...(this.held?.done ?? this.done ?? []), ...(this.mid ? [this.mid.say] : [])]; return d.length ? `${d.slice(-2).join(' ')}` : ''; }
 
-  /** @returns {Promise<{summary, details, private}>} */
   /** 전화나 문자 화면을 열어 드린 것이 이번 일의 마지막인지. 그 뒤에 다른 앱의 화면을 읽었으면 아니다 */
   get away() { return !!this.left && this.left.all === this.screens && this.left.seen === this.screens[this.dev]; }
+  /** @returns {Promise<{summary, details, private}>} */
   async run(request, { resume = false, path = null, here = false } = {}) {
     const held = resume ? this.held : null; this.paused = null;
     this.cancelled = false; this.dropped = new Promise((_, j) => { this.drop = j; }); this.dropped.catch(() => {}); this.extra = []; this.screens = {}; this.pics = []; this.okPics = new Set(); this.done = held?.done ?? []; this.path = held ? null : []; this.sealed = false; this.mid = null;
