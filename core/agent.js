@@ -246,7 +246,7 @@ export class Agent {
   #end(request, r, judged = false) {
     const out = { summary: this.vault.restore(r.summary), details: (Array.isArray(r.details) ? r.details : []).map((d) => this.vault.restore(String(d))), private: !!r.private };
     const at = this.lastWhere && this.screens[this.lastWhere]?.title; // 이어지는 부탁("두 번째 걸로 해 줘")이 어디 이야기인지
-    out.open = judged && this.own.open(r, [request, this.about], this.history.slice(-8)); if (r.search) out.search = r.search;
+    out.open = judged && this.own.open(r, [request, this.about], this.history.slice(-8)); if (r.search) out.search = r.search; if (r.letter && this.platform.lite) lite.wrote(out, this.vault.restore(String(r.letter)));
     this.history.push({ role: 'user', content: this.vault.redact(request) }, { role: 'assistant', content: this.vault.redact([out.summary, ...out.details].join('\n')) + (at ? `\n(마지막에 본 곳: ${this.vault.redact(at)})` : '') });
     out.path = this.path; this.own.keep(out, this.history.slice(-2));
     this.history = this.history.slice(-12);

@@ -2,6 +2,7 @@
 // 못 하는 일에 AI를 권하면 어려운 로그인까지 하시고 헛걸음하신다. 까닭을 한마디로 말하고, 바로 누르실 수 있는 찾기 버튼을 드린다.
 import { josa, CARE } from './text.js';
 import { what } from './basic.js';
+import { told } from './messages.js';
 
 export const naver = (q) => ({ label: `네이버에서 ${q} 찾기`, url: `https://search.naver.com/search.naver?query=${encodeURIComponent(q)}` });
 const tube = (q) => ({ label: `유튜브에서 ${q} 찾기`, url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}` });
@@ -130,12 +131,46 @@ const LOOSE = is(`(.+?)(?:을|를|이|가|은|는|에\\s?대해서?)?\\s?(?:좀\
 /** AI를 연결하지 않으시겠다고 하셨을 때, 물으신 것을 직접 찾아보실 버튼. 찾을 말이 아니면 null */
 export function instead(text) { const t = clean(text), m = t.length <= 40 && !TALK.test(t) && !points(t) && !/(^|\s)(나|내|우리|저|말로|너|네)(가|는|도|한테)?(\s|$)/.test(t) && t.match(LOOSE), q = m && tidy(m[1]); return q && q.length > 1 ? { q, link: naver(q), say: `네. 직접 찾아보시려면 화면의 ${naver(q).label} 버튼을 누르세요.` } : null; }
 
+// ── 남에게 보낼 글 ──
+// 웹은 앱을 정해 열 수도, 받는 분을 넣어 드릴 수도 없다. 보내기 창과 복사는 누르신 그 순간에만 되므로, 글을 담은 버튼을 드리고 나머지는 직접 하시게 한다
+const MADE = '(?:(?:쓴|써\\s?준|지은|지어\\s?준|한|말한|말해\\s?준|알려\\s?준|읽어\\s?준|답한|대답한|만든|만들어\\s?준|보여\\s?준)\\s?)', THING = '(?:거|것|걸|글|답|대답|답변|내용|문자|편지|말|문장|인사말|메시지|카톡)(?:을|를|은|는|도|이|좀)?(?=\\s|$)';
+const IT = new RegExp(`(^|\\s)(?:(?:(?:방금|아까|지금|네가|말로가|이|그|저)\\s?)+${MADE}?|${MADE})${THING}`), BARE = new RegExp(`^\\s*${THING}\\s*$`), GIVE = is(`(.*?)\\s?(?:(?:좀|다시|한\\s?번|빨리)\\s?)*(복사|공유|보내|전송|전해)(?:하|해)?${P}`);
+/** 방금 드린 글을 보내거나 복사해 달라는 말. fresh: 조금 전에 담아 드린 글이 있어 "엄마한테 보내 줘"만으로도 그 글을 가리킨다 */
+export function pass(text, fresh = false) {
+  const m = clean(text).replace(/^(네|예|응|그래|좋아)[,\s]+/, '').match(GIVE); if (!m) return null;
+  const copy = m[2] === '복사'; let rest = ` ${m[1]} `, it = m[2] === '공유', who = null, app = null;
+  rest = rest.replace(IT, () => { it = true; return ' '; }).replace(/(^|\s)(카카오톡|카톡|톡|문자|메시지|이?메일)(으로|로|에)(?=\s)/, (_, a, n) => { app = /문자|메시지/.test(n) ? 'sms' : /메일/.test(n) ? 'mail' : 'kakao'; return ' '; }).replace(/^\s*(\S{1,8}(?:\s\S{1,6})?)\s?(?:한테|에게|께)(?=\s)/, (_, n) => { who = n; return ' '; });
+  if (copy ? who || app || rest.trim() && !BARE.test(rest) : rest.trim()) return null;
+  return copy || it || fresh ? { do: 'pass', copy, it, who, app } : { do: 'send', who, text: null, app };
+}
+const step = ({ who, app }, send) => { const n = app === 'sms' ? '메시지' : app === 'mail' ? '메일' : '카카오톡', to = who ? josa(who, '을/를') : '받는 분을'; return send ? `화면의 보내기 창 열기 버튼을 누르고 ${josa(n, '을/를')} 고른 다음, ${to} 찾아 보내세요.` : `화면의 글 복사하기 버튼을 누르고, ${n}${app === 'sms' || app === 'mail' ? ' 앱' : ''}에서 ${to} 찾아 붙여 넣으세요.`; };
+/** 보내기 부탁. c: 말하기와 여쭙기, 버튼에 담기(card), 방금 드린 글(made)을 app.js가 빌려준다. r: messages.js의 parse, 위의 pass, 또는 AI가 써 드린 글({do: 'wrote', text}) */
+export async function give(c, r) {
+  const pf = c.pf, send = !!pf.send, phone = send || !!(pf.copy && pf.outside?.tel);
+  if (r.do === 'wrote') { c.card(r.text, { wrote: true }); return c.say(send ? '보내시려면 화면의 보내기 창 열기 버튼을, 다른 곳에 붙여 넣으시려면 글 복사하기 버튼을 누르세요.' : '다른 곳에 붙여 넣으시려면 화면의 글 복사하기 버튼을 누르세요.', { remember: false }); }
+  if (r.do === 'pass') {
+    const x = c.made(), n = x?.mine ? '보낼 글' : x?.wrote ? '써 드린 글' : '방금 드린 답', o = { who: r.who ?? x?.who ?? null, app: r.app ?? x?.app ?? null, mine: x?.mine, wrote: x?.wrote };
+    if (!x) return c.say(`${r.copy ? '복사할' : '보낼'} 글이 아직 없어요. ${phone ? '엄마한테 지금 간다고 카톡 보내 줘처럼 말씀하시면, 보낼 글을 담아 드려요.' : '제가 답해 드린 다음에 말씀하시면, 그 답을 복사해 드려요.'}`);
+    if (x.held) return c.say('가려 둔 내용이 있어요. 혼자 계실 때 가린 것 읽어 줘라고 하신 다음에, 다시 말씀해 주세요.');
+    c.card(x.text, o); return c.say(r.copy ? `화면의 글 복사하기 버튼을 누르시면 ${josa(n, '이/가')} 복사돼요.` : phone ? `${josa(n, '을/를')} 담았어요. ${step(o, send)}` : `여기서는 보내지 못해요. 화면의 글 복사하기 버튼을 누르시면 ${josa(n, '이/가')} 복사돼요. 메일이나 카카오톡에 붙여 넣어 보내세요.`);
+  }
+  if (r.do === 'read' || !phone) return c.say(pf.lite.letters);
+  let text = r.text ?? null; if (text == null) { const a = await c.ask(`${r.who ? `${r.who}에게 ` : ''}뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`); if (c.quit(a)) return c.say('네, 보내지 않았어요.'); if (!clean(a).replace(/\s?(요|이요|로|으로)$/, '').replace(IT, '').trim() && c.made()) return give(c, { do: 'pass', copy: false, it: true, who: r.who ?? null, app: r.app ?? null }); text = told(a); } // "방금 쓴 글"은 보낼 말이 아니라 그 글이다
+  const o = { who: r.who ?? null, app: r.app ?? null, mine: true }; c.card(text, o); return c.say(`보낼 글이에요. ${text.replace(/([^.!?~…])$/, '$1.')} ${step(o, send)}`);
+}
+/** AI가 써 준 글. 버튼에 담기 전에 꼭 들려드린다. 답에 빠져 있으면 넣는다 */
+export function wrote(out, letter) {
+  const flat = (s) => s.replace(/\s/g, ''), t = letter.trim(); if (!t) return; out.letter = t;
+  if (!flat([out.summary, ...out.details].join('')).includes(flat(t))) out.details.unshift(t);
+}
+
 // ── AI를 연결하신 뒤 ──
 /** 연결하시기 전에 무엇이 되고 무엇이 안 되는지 먼저 말한다. 두 번째부터는 짧게 */
 export const link = (told) => (told ? 'AI를 연결해야 답해 드릴 수 있어요. 지금 연결할까요?' : '이 말씀에는 AI를 연결해야 답해 드릴 수 있어요. 여기서 AI는 묻고 답하기와 글쓰기, 사진 설명을 해요. 인터넷 찾기, 전화, 다른 앱 쓰기는 연결해도 못 해요. 지금 연결할까요?');
 /** 웹의 AI에게 주는 도구. 넘겨 드릴 화면이 없으니 handoff를 빼고, 찾아봐야 하는 것은 버튼으로 드리게 한다 */
 export function tools(t) {
   t.find((x) => x.function.name === 'finish').function.parameters.properties.search = { type: 'string', description: '찾아봐야 아는 것을 물었을 때만. 네이버에서 찾을 말. 예: 점자 도서관 전화번호. 답과 함께 찾기 버튼이 나간다. 개인정보는 넣지 않는다' };
+  t.find((x) => x.function.name === 'finish').function.parameters.properties.letter = { type: 'string', description: '남에게 보내거나 어딘가에 옮겨 적을 글을 써 주었을 때만. 그 글만 그대로 넣는다(제목이나 설명 없이). details에도 같은 글을 넣는다. 답과 함께 보내기와 복사하기 버튼이 나간다' };
   t.splice(t.findIndex((x) => x.function.name === 'handoff'), 1);
 }
 export const HAND = '여기에는 넘겨 드릴 화면이 없습니다. 여기서는 할 수 없다고 말하고 finish로 끝내세요.';
@@ -144,6 +179,7 @@ export const prompt = (d, about) => `너는 '말로'다. 화면을 보지 못하
 
 하는 일
 - 아는 것으로 바로 답한다. 문자, 편지, 인사말, 민원 글을 써 준다. 긴 글을 줄이거나 쉬운 말로 풀어 준다. 셈을 한다.
+- 남에게 보낼 글을 써 주었으면 그 글만 finish의 letter에도 넣는다. 사용자가 버튼을 눌러 직접 보낸다.
 - 빠진 것이 결과를 크게 바꿀 때만 ask_user로 한 번에 하나를 묻는다.
 - 여기서는 인터넷 검색도, 기기 조작도 못 한다. 전화, 메시지 보내기, 예매, 주문, 알람, 다른 앱 열기도 못 한다. 해 보겠다거나 찾아보겠다고 하지 않는다. 못 한다고 짧게 말하고, 사용자가 직접 할 수 있는 길을 하나만 알려 준다.
 - 전화번호, 주소, 가격, 시세, 시간표, 여는 시간, 요즘 소식은 외운 것을 말하지 않는다. 틀린 번호로 전화하시게 된다. 여기서는 찾아볼 수 없다고 말하고, finish의 search에 찾을 말을 넣는다. 가게나 병원의 이름도 지어내지 않는다. 119와 112는 말해도 된다.

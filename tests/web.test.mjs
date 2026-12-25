@@ -181,3 +181,38 @@ test('휴대폰의 웹에서는 119를 부르시면 누르실 전화 걸기 버�
 test('1577로 시작하는 대표 번호도 한 자리씩 읽는다. 해를 적은 것은 그대로 읽는다', () => {
   for (const [a, b] of [['코레일은 1544-7788이에요.', '코레일은 1 5 4 4, 7 7 8 8이에요.'], ['1577-1577로 전화하세요.', '1 5 7 7, 1 5 7 7로 전화하세요.'], ['고객센터 1588-1234', '고객센터 1 5 8 8, 1 2 3 4'], ['02-123-4567', '0 2, 1 2 3, 4 5 6 7'], ['임진왜란은 1592-1598년이에요.', '임진왜란은 1592-1598년이에요.'], ['1811-1822', '1811-1822'], ['1588-1599 년', '1588-1599 년'], ['11588-1234', '11588-1234'], ['1577-12345', '1577-12345']]) assert.equal(speakable(a), b);
 });
+// ── 남에게 보낼 글: 보내기 창과 복사는 누르신 순간에만 되므로 글을 담은 버튼을 드린다
+const phone = (o = {}) => web({ lite: L, send: async () => 'ok', copy: async () => true, outside: { tel: true }, ...o }), cards = (p) => p.events.filter((e) => e.type === 'share').map((e) => e.text), last = (p) => p.events.filter((e) => e.type === 'say').at(-1)?.text;
+test('휴대폰의 웹: 보낼 글을 버튼에 담아 드리고, 앱과 받는 분을 고르시라고 말한다. 대신 보냈다고 하지 않는다', async () => {
+  for (const [t, text, say1] of [['엄마한테 저녁 먹고 간다고 카톡 보내 줘', '저녁 먹고 간다', '보낼 글이에요. 저녁 먹고 간다. 화면의 보내기 창 열기 버튼을 누르고 카카오톡을 고른 다음, 엄마를 찾아 보내세요.'], ['영희에게 늦는다고 문자 보내 줘', '늦는다', '보낼 글이에요. 늦는다. 화면의 보내기 창 열기 버튼을 누르고 메시지를 고른 다음, 영희를 찾아 보내세요.'], ['고맙다고 답장해 줘', '고맙다', '보낼 글이에요. 고맙다. 화면의 보내기 창 열기 버튼을 누르고 카카오톡을 고른 다음, 받는 분을 찾아 보내세요.']]) {
+    const { p, m } = await phone(); m.ai = null; await say(m, t); assert.equal(m.pending, null, t); assert.deepEqual(cards(p), [text], t); assert.equal(last(p), say1); assert.doesNotMatch(heard(p), /보냈어요|AI를 연결/);
+  }
+  const { p, m } = await phone(); await say(m, '엄마한테 카톡 보내 줘'); assert.match(m.pending.question, /^엄마에게 뭐라고 보낼까요\?/); await say(m, '지금 출발한다고 해 줘'); assert.deepEqual(cards(p), ['지금 출발한다']);
+  const q = await phone(); await all(q.m, '카톡 보내 줘', '안 보낼래'); assert.deepEqual(cards(q.p), []); assert.match(heard(q.p), /보내지 않았어요/);
+});
+test('담은 글을 고치시거나 받는 분을 바꾸신다. 다른 부탁은 그대로 다른 부탁으로 듣는다', async () => {
+  const { p, m } = await phone(); await say(m, '엄마한테 일곱 시에 간다고 카톡 보내 줘'); await say(m, '엄마 말고 아빠한테 보내 줘'); assert.deepEqual(cards(p), ['일곱 시에 간다', '일곱 시에 간다']); assert.match(last(p), /아빠를 찾아 보내세요\.$/);
+  await say(m, '아니 여덟 시로 바꿔'); assert.match(m.pending.question, /^아빠에게 뭐라고 보낼까요\?/); await say(m, '여덟 시에 간다'); assert.equal(cards(p).at(-1), '여덟 시에 간다');
+  await say(m, '네 보내 줘'); assert.equal(cards(p).length, 4); assert.equal(last(p), '보낼 글을 담았어요. 화면의 보내기 창 열기 버튼을 누르고 카카오톡을 고른 다음, 아빠를 찾아 보내세요.');
+  await say(m, '지금 몇 시야'); assert.equal(cards(p).length, 4); assert.match(heard(p), /오전|오후/);
+});
+test('컴퓨터의 웹과 보내기 창이 없는 인터넷 앱에서는 되는 것만 말한다', async () => {
+  const a = await web({ lite: L, copy: async () => true }); a.m.ai = null; await say(a.m, '엄마한테 간다고 카톡 보내 줘'); assert.deepEqual(cards(a.p), []); assert.equal(last(a.p), L.letters);
+  const b = await phone({ send: undefined }); await say(b.m, '엄마한테 간다고 카톡 보내 줘'); assert.deepEqual(cards(b.p), ['간다']); assert.match(last(b.p), /화면의 글 복사하기 버튼을 누르고, 카카오톡에서 엄마를 찾아 붙여 넣으세요\.$/);
+  const c = await phone(); await say(c.m, '카톡 읽어 줘'); assert.equal(last(c.p), L.letters); await say(c.m, '이거 복사해 줘'); assert.match(last(c.p), /^복사할 글이 아직 없어요\. 엄마한테 지금 간다고 카톡 보내 줘처럼/); assert.deepEqual(cards(c.p), []);
+});
+test('AI가 써 드린 글은 들려드린 뒤 보내기와 복사 버튼을 드린다. AI가 답에 빠뜨려도 꼭 들려드린다', async () => {
+  const x = await phone(); x.task = () => done('생일 축하 문자예요.', { letter: '어머니, 생신 축하드려요. 늘 건강하세요.' }); await say(x.m, '어머니께 보낼 생일 축하 문자 써 줘'); await until(() => cards(x.p).length);
+  assert.deepEqual(cards(x.p), ['어머니, 생신 축하드려요. 늘 건강하세요.']); assert.match(heard(x.p), /생일 축하 문자예요\..*어머니, 생신 축하드려요/s); assert.match(last(x.p), /^보내시려면 화면의 보내기 창 열기 버튼을, 다른 곳에 붙여 넣으시려면 글 복사하기 버튼을 누르세요\.$/);
+  await say(x.m, '이거 엄마한테 카톡으로 보내 줘'); assert.equal(cards(x.p).at(-1), '어머니, 생신 축하드려요. 늘 건강하세요.'); assert.match(last(x.p), /^써 드린 글을 담았어요\. .*엄마를 찾아 보내세요\.$/); assert.equal(x.sent.length, 1, 'AI에게 다시 묻지 않는다');
+  await say(x.m, '방금 글 복사해 줘'); assert.match(last(x.p), /^화면의 글 복사하기 버튼을 누르시면 써 드린 글이 복사돼요\.$/);
+  const y = await web({ lite: L, copy: async () => true }); y.task = () => done('무지개는 물방울에 햇빛이 꺾여서 생겨요.', { details: ['비가 그친 뒤 해를 등지면 보여요.'] }); await say(y.m, '무지개는 왜 생겨'); await until(() => /햇빛/.test(heard(y.p))); await say(y.m, '이거 메일로 보내 줘');
+  assert.deepEqual(cards(y.p), ['무지개는 물방울에 햇빛이 꺾여서 생겨요.\n비가 그친 뒤 해를 등지면 보여요.']); assert.match(last(y.p), /^여기서는 보내지 못해요\. 화면의 글 복사하기 버튼을 누르시면 방금 드린 답이 복사돼요\./);
+});
+test('엄마에게 뭐라고 보낼까요에 방금 쓴 글이라고 하시면 그 글을 담는다. 가려 둔 내용은 먼저 들으신 뒤에 드린다', async () => {
+  const x = await phone(); x.task = () => done('감사 인사예요. 선생님, 고맙습니다.'); await say(x.m, '감사 인사 한 줄만 지어 줘'); await until(() => /고맙습니다/.test(heard(x.p))); await say(x.m, '엄마한테 카톡 보내 줘'); await say(x.m, '방금 쓴 글이요'); assert.deepEqual(cards(x.p), ['감사 인사예요. 선생님, 고맙습니다.']);
+  const y = await phone(); y.task = () => done('혈압약은 아침에 드세요.', { private: true }); await say(y.m, '혈압약 언제 먹는지 정리해 줘'); await until(() => y.m.pending); await say(y.m, '아니 옆에 사람 있어'); await until(() => !y.m.busy); await say(y.m, '이거 복사해 줘'); assert.deepEqual(cards(y.p), []); assert.match(last(y.p), /^가려 둔 내용이 있어요\./);
+});
+test('보내 달라는 말 전체가 덮일 때만 받는다', () => {
+  for (const t of ['문자 보내 줘', '엄마한테 카톡 보내 줘', '사진 보내 줘', '이 사진 엄마한테 보내 줘', '파일 보내 줘', '택배 보내 줘', '엄마한테 전화번호 보내 줘', '화면 복사해 줘', '열쇠 복사해 줘', '이거 번역해서 보내 줘', '엄마한테 늦는다고 보내 줘', '안부 전해 줘', '이거 버려 줘', '보내는 방법 알려 줘', '이 글 요약해 줘']) { assert.equal(lite.pass(t), null, t); assert.equal(lite.pass(t, true), null, t); }
+});

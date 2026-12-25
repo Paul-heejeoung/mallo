@@ -36,7 +36,7 @@ window.__malloBack = () => (view === 'chat' ? false : (go('chat'), true));
 window.__malloWrite = () => { go('chat', false); setTimeout(() => $('text').focus(), 500); };
 
 const THINGS = [
-  ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(!platform.messages && !platform.pc && !trial && !lite, [['카카오 연결해 줘', '카카오 연결']])]],
+  ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(platform.send || platform.full === false && platform.share, [['카톡 보내 줘', '카카오톡으로 보낼 글 담기']]), ...has(!platform.messages && !platform.pc && !trial && !lite, [['카카오 연결해 줘', '카카오 연결']])]],
   ['다른 프로그램 대신 쓰기', has(platform.pc, [['지금 창 읽어 줘', '지금 창 읽기'], ['버튼 이름 알려 줘', '버튼 이름 듣기'], ['화면 찍어서 읽어 줘', '그림 속 글자 읽기'], ['사진 설명해 줘', '화면의 사진 설명'], ['열려 있는 창 알려 줘', '열린 창 듣기']])],
   ['다른 앱 대신 쓰기', has(platform.phone && !platform.pc, [['화면 읽어 줘', '지금 화면 읽기'], ['씽큐에서 에어컨이 켜져 있는지 봐 줘', '에어컨 켜져 있는지 보기'], ['스마트싱스에서 집에 켜져 있는 것을 알려 줘', '집에 켜져 있는 것 보기'], ['패스 앱 인증하는 것 도와줘', '패스 인증 도움받기']])],
   ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
@@ -113,6 +113,11 @@ app.on((e) => {
   if (e.type === 'ask') choose(e.choices);
   if (e.type === 'camera') { choose([]); if (e.on) { const c = $('choices'); c.hidden = false; c.replaceChildren(press('사진 찍기', () => platform.camera.open(true)), press('저장된 사진 고르기', () => platform.camera.open(false)), press('그만두기', () => app.stop())); $('acts').hidden = true; bottom(); } }
   if (e.type === 'link') { linked = true; const c = $('choices'); c.hidden = false; c.replaceChildren(/^tel:/.test(e.url) ? dial(e.label, e.url) : press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
+  if (e.type === 'share') { // 말로가 말을 마치기를 기다리면 보내기 창이 열리지 않는다. 누르신 그 순간에 바로 부른다
+    linked = true; const c = $('choices'), tell = (t) => speaker.say(t, { remember: false, show: false }); c.hidden = false; $('acts').hidden = true;
+    c.replaceChildren(...has(platform.send, [press('보내기 창 열기', () => { speaker.stop(); platform.send(e.text).then((r) => (r === 'closed' ? tell('아직 보내지 않았어요. 보내시려면 보내기 창 열기 버튼을 다시 누르세요.') : r === 'no' ? tell('보내기 창을 열지 못했어요. 글 복사하기 버튼을 누르고, 카카오톡에 붙여 넣으세요.') : null)); })]),
+      ...has(platform.copy, [press('글 복사하기', () => { speaker.stop(); platform.copy(e.text).then((ok) => tell(ok ? '복사했어요. 보내실 곳에 붙여 넣으세요.' : '복사하지 못했어요. 다시 누르셔도 안 되면, 크롬이나 사파리에서 말로를 열어 주세요.')); })])); bottom();
+  }
   if (e.type === 'ready') status();
   if (e.type === 'settings') fill();
   if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; go('settings'); if (e.at) $(e.at === 'theme' ? 's-theme' : 's-size').focus(); }

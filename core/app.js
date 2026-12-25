@@ -291,7 +291,10 @@ export class Mallo {
     // 컴퓨터에는 알림과 카메라가 없다. AI를 이어도 안 되는 일이니 헛걸음시키지 않는다
     if (!this.platform.messages && this.platform.full === undefined && !forced && !this.pending && !this.agent && !this.busy) {
       const r = parse(text), paper = !this.platform.eyes && (eyes.wants(text) || eyes.wantsDate(text) || eyes.wantsMoney(text));
-      if (r && !r.soft && this.platform.lite) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(this.platform.lite.letters)); }
+      if (this.platform.lite) { // 웹: 방금 드린 글을 보내 달라고 하시거나, 보낼 글을 고치신다
+        const d = this.draft && this.now() - this.draft.at < 600000 ? this.draft : null, fix = d?.mine && FIX(text) && change(text, d.who ?? '', d.text), g = fix ? { do: 'send', app: d.app, who: fix.who ?? d.who, text: fix.text ?? null } : lite.pass(text, !!d) ?? (r && !r.soft ? r : null);
+        if (g) { this.platform.signal('heard'); return this.#guard(() => this.#give(g)); }
+      }
       if (r && !r.soft || paper) { this.platform.signal('heard'); return this.#guard(() => (!paper && this.platform.pc && r.app !== 'sms' && !/문자/.test(text) ? this.#deskTalk(r, text) : this.speaker.say(paper ? '컴퓨터에서는 카메라로 종이를 읽지 못해요. 휴대폰 말로에서는 할 수 있어요. 그림 파일이면 열어 두시고, 그림에 있는 글자 읽어 줘라고 하세요.' : `컴퓨터에서는 ${this.platform.pc ? '문자를' : '카카오톡과 문자를'} 읽거나 보내지 못해요. 휴대폰 말로에서는 할 수 있어요.`))); }
     }
     if (!forced && !this.agent) {
@@ -1179,7 +1182,15 @@ export class Mallo {
     if (!r.stuck && !resume && !/못\s?(했|찾|하|봤)|없어요/.test(r.summary)) await this.recipes.learn(text, r.path); else if (path) await this.recipes.forget(text);
     const more = this.platform.lite && lite.after(r, text, [text, this.about, ...this.worker.history.filter((x) => x.role === 'user').map((x) => this.worker.vault.restore(x.content)), ...(this.shot?.talk ?? []).flatMap((x) => [x.ask, x.said])]); // 웹의 AI가 외운 번호면 그렇다고 밝힌다
     if (await this.speaker.present(r) !== 'stopped' && !r.details?.length && Date.now() - from > (this.longMs ?? 15000)) await this.#offerNotice(n);
+    if (r.letter && this.stops === n) return this.#give({ do: 'wrote', text: r.letter }); // 웹에서 써 드린 글
     if (more && this.stops === n) return this.#web(more);
+  }
+  /** 웹: 남에게 보낼 글을 버튼에 담아 드린다. 차례와 말은 lite.js에 있고, 여기서는 말하기와 여쭙기를 빌려준다 */
+  #give(r) {
+    const sp = this.speaker, d = sp.deck, l = this.draft, now = this.now();
+    return lite.give({ pf: this.platform, say: (t, o) => sp.say(t, o), ask: (q) => this.ask(q), quit: (a) => { const s = a.trim().replace(/[.!]+$/, ''); return HALT.test(s) || QUIT.test(s); },
+      made: () => (l && now - l.at < 600000 && !(d?.t > l.at) ? l : d && now - d.t < 1800000 ? { text: d.items.map((x) => x.text).join('\n'), held: d.items.some((x) => sp.held.includes(x)) } : null),
+      card: (text, o) => { this.draft = { text, ...o, at: this.now() }; this.emit({ type: 'share', text }); } }, r);
   }
   /** 웹 버전: 못 하는 까닭이나 다음 길을 말하고, 누르실 버튼을 함께 드린다 */
   #web({ say, link, aside }) { if (link) this.emit({ type: 'link', ...link }); return this.speaker.say(say, { remember: !aside }); }
