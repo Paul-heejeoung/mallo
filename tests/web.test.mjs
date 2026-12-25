@@ -1,5 +1,5 @@
 // 설치 없이 쓰는 웹 버전: 아이폰 받아쓰기 먹통, 사진 이어 묻기, 못 하는 부탁, 로그인하러 다녀오기
-import test from 'node:test'; import assert from 'node:assert/strict'; import { ear } from '../ui/ear.js'; import { flip } from '../core/photo.js'; import * as lite from '../core/lite.js'; import { systemPrompt, toolsFor } from '../core/agent.js'; import { fake, boot, until } from './fake.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { ear } from '../ui/ear.js'; import { flip } from '../core/photo.js'; import * as lite from '../core/lite.js'; import { twice } from '../core/sound.js'; import { systemPrompt, toolsFor } from '../core/agent.js'; import { fake, boot, until } from './fake.mjs';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── 받아쓰기(말하기 버튼)
@@ -133,4 +133,18 @@ test('이어폰을 알 수 없으면 소리가 밖으로 나간다고 단정하�
   await say(x.m, '이어폰 꼈어'); assert.match(x.m.pending?.question ?? '', /이어폰으로만 들리시나요/); await say(x.m, '네'); assert.match(heard(x.p), /0 1 0, 1 2 3 4, 5 6 7 8/, '부탁하신 번호를 들으신다'); assert.equal(x.m.gate.trust.until - x.t, 2 * 3600000);
   const y = await web({ route: { headphones: null, name: '' } }); await say(y.m, '개인정보 다섯 시간마다 물어봐'); assert.match(heard(y.p), /이 기기로는 이어폰이 빠진 것을 알 수 없어요\. 그래서 길어도 두 시간에 한 번은 여쭤볼게요\.$/); assert.doesNotMatch(heard(y.p), /그때는 바로/); await say(y.m, '개인정보 두 시간마다 물어봐'); assert.match(heard(y.p), /두 시간에 한 번 여쭤볼게요\.$/);
   const z = await web({ route: { headphones: false, name: '' } }); await say(z.m, '개인정보 다섯 시간마다 물어봐'); assert.match(heard(z.p), /다섯 시간에 한 번 여쭤볼게요\. 이어폰이 빠지면 그때는 바로 다시 여쭤봐요/);
+});
+// ── 목소리 겹침, 마이크와 아이폰
+test('목소리가 겹친다고 하시면 AI를 권하지 않는다. 화면 낭독기 이름을 말씀하시면 바로, 아니면 한 번 여쭌 뒤에 말로 목소리를 끈다', async () => {
+  for (const t of ['톡백이랑 겹쳐', '보이스오버랑 소리가 겹쳐 들려', '화면 낭독기로 바꿔 줘', '톡백으로 바꿔 줘']) { const { p, m } = await web({ lite: L }, false); m.ai = null; await say(m, t); assert.equal(m.pending, null, t); assert.equal(m.speaker.reader, true, t); assert.match(heard(p), /화면 낭독기가 읽어요/, t); }
+  for (const t of ['소리가 겹쳐', '두 목소리가 같이 나와', '소리가 두 번 들려']) { const { p, m } = await web({ lite: L }, false); m.ai = null; await say(m, t); assert.match(m.pending?.question ?? '', /함께 들리시나요/, t); assert.equal(m.speaker.reader, false, '꺼져 있는데 바꾸면 아무 소리도 나지 않는다'); await say(m, '네'); assert.equal(m.speaker.reader, true); assert.match(heard(p), /제 목소리는 끄고/); }
+  const no = await web({ lite: L }, false); await all(no.m, '소리가 겹쳐', '아니요'); assert.equal(no.m.speaker.reader, false); assert.match(heard(no.p), /그대로 둘게요/);
+  const on = await web({ lite: L }); await say(on.m, '소리가 겹쳐'); assert.equal(on.m.pending, null); assert.match(heard(on.p), /저는 말소리를 내지 않아요/);
+  for (const t of ['일정이 겹쳐', '두 번 들려 줘', '톡백이랑 같이 읽어 줘', '두 번째 소리가 뭐야', '같은 말 두 번 하지 마']) assert.equal(twice(t), null, t);
+});
+test('웹에서 마이크가 안 되거나 아이폰에서 쓰시려고 하면 AI를 권하지 않고 바로 답한다. 아이폰에 없는 앱을 쓰라고 하지 않는다', async () => {
+  for (const t of ['마이크가 안 돼', '말하기 버튼이 안 돼', '내 말을 못 알아들어']) { const { p, m } = await web({ lite: L }); m.ai = null; await say(m, t); assert.equal(m.pending, null, t); assert.match(heard(p), /허용을 누르세요.*키보드의 받아쓰기로 말씀하셔도 돼요\.$/, t); }
+  for (const t of ['아이폰에서도 돼?', '아이폰에 말로 어떻게 깔아', '아이폰에서 쓸 수 있어?']) { const { p, m } = await web({ lite: L }); m.ai = null; await say(m, t); assert.equal(m.pending, null, t); assert.match(heard(p), /아이폰에서는 설치하지 않고 이 화면에서 바로 쓰시면 돼요/, t); assert.deepEqual(links(p), ['홈 화면에 추가하는 방법 열기']); }
+  const a = await web({ lite: L }); await say(a.m, '10분 뒤에 알려 줘'); assert.match(heard(a.p), /안드로이드 휴대폰에 설치한 말로에서 할 수 있어요/);
+  for (const t of ['아이폰 화면 캡처 어떻게 해', '아이폰 얼마야', '아이폰에서 톡백 되나', '노래방 마이크 추천해 줘', '엄마가 내 말을 못 알아들어']) assert.equal(lite.usage(t), null, t);
 });

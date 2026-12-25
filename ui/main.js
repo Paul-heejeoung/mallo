@@ -15,8 +15,15 @@ const press = (text, fn) => { const b = el('button', text); b.type = 'button'; b
 
 // ── 세 화면: 대화, 할 수 있는 일, 설정
 let view = 'chat', opener = null;
+/** 인터넷 앱: 설정이나 할 수 있는 일에서 뒤로 가시면 말로를 떠나지 않고 대화로 돌아온다. 떠나시면 AI 연결도 사라진다 */
+const trail = platform.kind !== 'web' ? null : (() => {
+  let deep = false, leaving = false; history.scrollRestoration = 'manual';
+  const put = () => { deep = true; history.pushState('mallo', ''); };
+  addEventListener('popstate', () => { if (leaving) { leaving = false; if (view !== 'chat') put(); return; } deep = false; if (view !== 'chat') go('chat'); });
+  return (to) => { if (leaving) return; if (to !== 'chat') { if (!deep) put(); } else if (deep) { deep = false; leaving = true; history.back(); } }; // 버튼으로 돌아오시면 넣어 둔 기록을 뺀다. 남겨 두면 뒤로 가기를 한 번 더 누르셔야 한다
+})();
 function go(to, focus = true) {
-  if (view === to) return; const from = view; view = to;
+  if (view === to) return; const from = view; view = to; trail?.(to);
   for (const k of ['chat', 'things', 'settings']) $(k).hidden = k !== to;
   if (to === 'settings') { status(); tones(); }
   if (to === 'chat') { bottom(); if (focus) (opener ?? $('talk')).focus({ preventScroll: true }); opener = null; } else { opener = from === 'chat' ? document.activeElement?.closest?.('#chat button') : opener; scrollTo(0, 0); $(to === 'things' ? 'h-things' : 'h-set').focus(); }
@@ -206,12 +213,13 @@ $('s-about').onchange = (e) => app.setAbout(e.target.value);
 
 await look();
 const ring = platform.ready?.(); await platform.gate?.();
-/** 화면 낭독기로 듣기를 잘못 누르시면 아무 소리도 나지 않는다. 되돌리는 버튼을 맨 앞에 둔다 */
+/** 화면 낭독기로 듣기를 잘못 누르시면 아무 소리도 나지 않고, 말로 목소리를 잘못 누르시면 톡백과 겹쳐 들린다. 되돌리는 버튼을 맨 앞에 둔다 */
 function oops() {
-  const b = press('소리가 안 나면 누르세요. 말로 목소리로 듣기', async () => { b.remove(); $('talk').focus({ preventScroll: true }); await app.setVoice('mallo'); speaker.say('네, 이제 제 목소리로 읽을게요. 말하기 버튼을 누르고 말씀하세요.'); });
-  b.id = 'oops'; $('log').before(b); const off = app.on((e) => { if (e.type === 'settings' && !speaker.reader) { b.remove(); off(); } });
+  const back = speaker.reader; // 지금 화면 낭독기로 읽는 중이면 말로 목소리로, 아니면 화면 낭독기로 되돌린다
+  const b = press(back ? '소리가 안 나면 누르세요. 말로 목소리로 듣기' : '톡백이나 보이스오버를 쓰시면 누르세요. 화면 낭독기로 듣기', async () => { $('talk').focus({ preventScroll: true }); speaker.stop(); await app.setVoice(back ? 'mallo' : 'reader'); speaker.say(back ? '네, 이제 제 목소리로 읽을게요. 말하기 버튼을 누르고 말씀하세요.' : '네, 이제 제 목소리는 끄고, 답은 화면 낭독기가 읽어요.'); });
+  b.id = back ? 'oops' : 'to-reader'; $('log').before(b); const off = app.on((e) => { if (e.type === 'settings' && speaker.reader !== back) { b.remove(); off(); oops(); } });
 }
 addEventListener('mallo-mute', () => { const p = el('p', '이 인터넷 앱에서는 말로 목소리가 나오지 않아요. 크롬이나 사파리에서 열거나, 설정에서 “화면 낭독기로 읽기”를 고르세요.', 'mute'); p.setAttribute('role', 'alert'); $('log').before(p); });
-if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); if (speaker.reader) oops(); } }); });
+if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); oops(); } }); });
 await Promise.race([app.start({ quiet: !!(platform.lite && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();

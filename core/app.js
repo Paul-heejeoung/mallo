@@ -232,7 +232,7 @@ export class Mallo {
     if (!forced && !this.pending && !this.agent && !this.busy && this.rang && this.now() - this.rang.at < 1800000 && TOOK.test(text)) { this.platform.signal('heard'); return this.speaker.say('네, 알겠어요.', { remember: false }); }
     const me = !forced && !this.pending && !this.agent && !this.busy && basic.self(text, this.platform, !!this.ai, !!this.worker?.history?.length); // 말로 자신에 대한 말씀
     if (me) { this.platform.signal('heard'); if (me === 'again') return this.speaker.repeat(); return this.#guard(() => (me === 'edition' ? this.#edition() : me === 'kakao' ? this.speaker.say(basic.KAKAO_SAY) : this.#help())); }
-    const site = this.platform.site && !forced && !this.pending && !this.agent && !this.busy && about(text); if (site) { this.platform.signal('heard'); return this.#guard(() => this.#toSite(site)); }
+    const site = this.platform.site && !forced && !this.pending && !this.agent && !this.busy && (about(text) ?? lite.usage(text)); if (site) { this.platform.signal('heard'); return this.#guard(() => this.#toSite(site)); }
     if (!forced && !this.pending && !this.agent && !this.busy && this.sky && this.now() - this.sky.at < 300000) { const d = text.match(/^(그럼\s?|그러면\s?|그리고\s?)?(오늘|내일|모레|글피|주말|이번\s?주말|[월화수목금토일]요일)(은|는|에는|엔)?(요|\s?어때|\s?어때요|\s?날씨(는)?)?[.!?]*$/); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#route(`${this.sky.city} ${d[2]} 날씨`, 'weather', 1)); } }
     const care = !forced && !this.pending && !this.agent && !this.busy && (trap(text) ?? undo(text));
     if (care) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(care)); }
@@ -256,8 +256,9 @@ export class Mallo {
     if (ring && !this.pending && !this.agent && !this.busy) { this.platform.signal('heard'); return this.#guard(() => this.#alarms(ring)); }
     const mem = !forced && !this.pending && !this.agent && !this.busy && memory.wants(text);
     if (mem) { this.platform.signal('heard'); return this.#guard(() => this.#memory(mem)); }
-    const by = !forced && !this.pending && !this.agent && !this.busy && text.match(/^(?:(화면\s?낭독기|톡백|보이스\s?오버|센스\s?리더|엔브이디에이|NVDA)|(말로|네|니)?\s?(?:목소리|음성))(?:으로|로)\s?(?:만\s?)?(?:읽어|말해|들려|들을래|듣기|답해)\s?(?:줘|줘요|주세요|줄래)?[.!?]?$/i);
+    const by = !forced && !this.pending && !this.agent && !this.busy && text.match(/^(?:(화면\s?낭독기|톡백|보이스\s?오버|센스\s?리더|엔브이디에이|NVDA)|(말로|네|니)?\s?(?:목소리|음성))(?:으로|로)\s?(?:만\s?)?(?:읽어|말해|들려|들을래|듣기|답해|바꿔)\s?(?:줘|줘요|주세요|줄래)?[.!?]?$/i);
     if (by && (by[1] || by[2])) { this.platform.signal('heard'); return this.#guard(async () => { await this.setVoice(by[1] ? 'reader' : 'mallo'); return this.speaker.say(by[1] ? '네, 이제 답은 화면 낭독기가 읽어요. 되돌리시려면 말로 목소리로 읽어 줘라고 하세요.' : '네, 이제 제 목소리로 읽을게요.'); }); }
+    const din = !forced && !this.pending && !this.agent && !this.busy && sound.twice(text); if (din) { this.platform.signal('heard'); return this.#guard(() => this.#din(din)); } // 말로 목소리와 톡백이 함께 들리신다
     if (this.platform.callKey && !forced && !this.pending && !this.agent && !this.busy) { const d = desk.wants(text) ?? desk.wants(text.split(/(?<=[.?!])\s+/).at(-1)); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#desk(d)); } }
     const idle = !forced && !this.pending && !this.agent && !this.busy, dk = this.speaker.deck, held = this.worker?.held;
     if (idle && HALT.test(text)) return this.#control('stop').then(() => this.#state('idle'));
@@ -988,7 +989,7 @@ export class Mallo {
   async #alarmList() { const r = await this.platform.alarms.list(); return { ...r, l: (r?.list ?? []).map((a) => ({ ...a, every: a.every == null ? null : /^\d$/.test(a.every) ? Number(a.every) : a.every })).sort((a, b) => a.at - b.at) }; }
   async #alarms(r) {
     const say = (t) => this.speaker.say(t), now = this.now(), pf = this.platform;
-    if (!pf.alarms) return say(`여기서는 때맞춰 알려 드리지 못해요. ${pf.trial || pf.lite ? '휴대폰에 설치한' : '휴대폰'} 말로에서 할 수 있어요. 급하시면 휴대폰의 시계 앱에서 알람을 맞춰 주세요.`);
+    if (!pf.alarms) return say(`여기서는 때맞춰 알려 드리지 못해요. ${pf.trial || pf.lite ? '안드로이드 휴대폰에 설치한' : '휴대폰'} 말로에서 할 수 있어요. 급하시면 휴대폰의 시계 앱에서 알람을 맞춰 주세요.`);
     if (r.do === 'tell') return say(r.say);
     if (r.do === 'loud') { await pf.alarms.loud(r.on); return say(r.on ? '네, 휴대폰이 잠겨 있어도 알림 내용을 바로 읽을게요. 옆 사람이 들을 수 있어요.' : '네, 휴대폰이 잠겨 있으면 알림이 왔다고만 할게요.'); }
     const { l } = await this.#alarmList();
@@ -1422,9 +1423,16 @@ export class Mallo {
     if (this.gate.trust?.how !== 'company' && !this.speaker.held.length) return this.speaker.say('네, 알겠어요.');
     return (await this.confirm('이제 혼자 계세요?')) ? this.#stateChange('alone') : this.speaker.say('네, 개인정보는 계속 가릴게요.');
   }
+  /** 화면 낭독기 이름을 말씀하지 않으셨으면 여쭌 뒤에 바꾼다. 꺼져 있는데 바꾸면 아무 소리도 나지 않는다 */
+  async #din(how) {
+    if (this.speaker.reader) return this.speaker.say('지금도 답은 화면 낭독기만 읽고, 저는 말소리를 내지 않아요. 다른 앱에서 나는 소리일 수 있어요.');
+    if (how !== 'sure' && !(await this.confirm('톡백이나 보이스오버 같은 화면 낭독기와 제 목소리가 함께 들리시나요?'))) return this.speaker.say('네, 그대로 둘게요. 제 목소리를 끄시려면 화면 낭독기로 읽어 줘라고 말씀하세요.');
+    await this.setVoice('reader'); return this.speaker.say('네, 이제 제 목소리는 끄고, 답은 화면 낭독기가 읽어요. 되돌리시려면 말로 목소리로 읽어 줘라고 하세요.');
+  }
   /** 웹 버전: 말로 홈페이지의 알맞은 화면으로 가는 버튼을 드린다 */
   async #toSite(what) {
-    const [label, page, tell] = { install: ['설치 방법 열기', 'install.html', '카카오톡 읽기와 다른 앱 대신 쓰기는 안드로이드 휴대폰에 설치하시면 돼요.'], home: ['말로 홈페이지 열기', 'index.html', ''], screen: ['홈 화면에 추가하는 방법 열기', 'homescreen.html', ''] }[what];
+    if (what === 'mic') return this.speaker.say(lite.MIC);
+    const [label, page, tell] = { iphone: ['홈 화면에 추가하는 방법 열기', 'homescreen.html', '아이폰에서는 설치하지 않고 이 화면에서 바로 쓰시면 돼요. 홈 화면에 추가하시면 앱처럼 열려요. 카카오톡 읽기는 안드로이드 휴대폰에서만 돼요.'], install: ['설치 방법 열기', 'install.html', '카카오톡 읽기와 다른 앱 대신 쓰기는 안드로이드 휴대폰에 설치하시면 돼요.'], home: ['말로 홈페이지 열기', 'index.html', ''], screen: ['홈 화면에 추가하는 방법 열기', 'homescreen.html', ''] }[what];
     this.emit({ type: 'link', label, url: this.platform.site + page }); return this.speaker.say(`${tell ? `${tell} ` : ''}화면의 ${label} 버튼을 누르세요.`);
   }
 }

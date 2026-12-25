@@ -3,7 +3,7 @@ import { tone, VIBES } from './signals.js';
 import { ear } from './ear.js';
 
 // 설치하지 않고 써 보는 체험판. 두뇌는 앱과 같고, 메시지만 지어낸 것이다. 진짜 카카오톡과 문자에는 닿지 않는다.
-const ONLY = '휴대폰에 설치한 말로에서 할 수 있어요.';
+const ONLY = '안드로이드 휴대폰에 설치한 말로에서 할 수 있어요.'; // 아이폰에는 설치하는 말로가 없다
 /** 홈페이지의 보기 설정에서 고르신 글자 크기와 색을 처음 값으로 이어받는다. 여기서 따로 고르시면 그것을 쓴다 */
 function chosen() {
   try { const v = JSON.parse(localStorage.getItem('mallo.view')); if (!v || !(v.size || v.theme || v.width)) return undefined; const s = Number(v.size) || 1; return { size: [1, 1.3, 1.7, 2.4].reduce((a, x) => (Math.abs(x - s) < Math.abs(a - s) ? x : a)), theme: v.theme || 'auto', width: v.width || 'full' }; } catch { return undefined; }
@@ -58,7 +58,7 @@ export function web() {
 /** 설치 없이 진짜로 쓰는 말로. 설정만 이 브라우저에 남고, AI 열쇠는 화면을 닫으면 사라진다 */
 function live(pf, reading) {
   let box; try { box = localStorage; box.getItem('mallo.x'); } catch { const m = new Map(); box = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; } // 저장을 막아 둔 브라우저에서도 열린다
-  const P = 'mallo.', L = box, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), NO = '휴대폰에 설치한 말로에서 할 수 있어요.';
+  const P = 'mallo.', L = box, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), NO = ONLY;
   const load = (k) => { try { return JSON.parse(L.getItem(P + k)) ?? undefined; } catch { return undefined; } };
   let key = null, done = null, saved = null; try { saved = JSON.parse(sessionStorage.getItem(P + 'login')); sessionStorage.removeItem(P + 'login'); } catch { /* 없음 */ }
   const back = saved && !q.has('shared') ? { ...saved, code: q.get('code'), got: q.get('state') } : null, shared = q.has('shared'); if (location.search) history.replaceState(null, '', location.pathname); // 주소에 남은 확인 번호를 바로 지운다

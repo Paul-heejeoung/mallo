@@ -26,7 +26,7 @@ async function open(o = {}, sw = 'block') {
 const jobs = {
   '말로 목소리: 안 되는 일을 알려 주고, 로그인하고 돌아와 이어서 쓴다': async () => {
     const x = await open({ bypassCSP: true }); await x.check('시작'); await x.p.click('#begin'); await x.said(/말로예요/); await x.check('대화');
-    for (const [q, re] of [['카카오톡 읽어 줘', /카카오톡과 문자는 휴대폰에 설치한/], ['뉴스 읽어 줘', /뉴스는 휴대폰/], ['업데이트해 줘', /항상 최신/], ['화면 읽어 줘', /다른 앱 화면 읽기는/], ['10분 뒤에 알려 줘', /여기서는 때맞춰/], ['30분 타이머 맞춰 줘', /여기서는 때맞춰/]]) { await x.tell(q); await x.said(re); await x.p.waitForTimeout(900); }
+    for (const [q, re] of [['카카오톡 읽어 줘', /카카오톡과 문자는 안드로이드 휴대폰에 설치한 말로에서/], ['뉴스 읽어 줘', /뉴스는 안드로이드 휴대폰에 설치한 말로에서.*오늘 뉴스 찾기 버튼/], ['업데이트해 줘', /항상 최신/], ['화면 읽어 줘', /다른 앱 화면 읽기는/], ['10분 뒤에 알려 줘', /여기서는 때맞춰.*안드로이드 휴대폰에 설치한/], ['30분 타이머 맞춰 줘', /여기서는 때맞춰/]]) { await x.tell(q); await x.said(re); await x.p.waitForTimeout(900); }
     await x.tell('글자 크게'); await x.p.waitForTimeout(1200); await x.tell('AI 연결해 줘'); await x.said(/무료로 쓸까요/); await x.pick('무료'); await x.said(/준비되셨으면/); await x.pick('네');
     await x.p.waitForFunction(() => /로그인이 끝났어요/.test(document.querySelector('#intro .big1')?.textContent) && !document.getElementById('begin').disabled, null, { timeout: 30000 }); assert.equal(new URL(x.p.url()).search, ''); assert.equal(x.auth.at(-1).searchParams.get('expiration'), '1-day'); assert.equal(x.auth.at(-1).searchParams.get('code_challenge_method'), 'S256');
     await x.p.click('#begin'); await x.said(/AI가 연결됐어요/); await x.p.waitForTimeout(1500); await x.tell('장애인 활동지원은 어디에 신청해?'); await x.said(/주민센터에/);
