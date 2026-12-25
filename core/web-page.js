@@ -1,6 +1,6 @@
 // 웹 화면을 글로 읽고 누르는 부분. 페이지 안에서 돈다. 두 기기가 같이 쓴다.
 const page = function () {
-  const M = (window.__mallo ??= { els: [], items: [], turn: new WeakMap() });
+  const M = (window.__mallo ??= (performance.setResourceTimingBufferSize?.(4000), { els: [], items: [], turn: new WeakMap() }));
   const ROLE = { a: '링크', button: '버튼', select: '선택 상자', textarea: '입력칸', summary: '버튼' };
   const AR = { button: '버튼', link: '링크', tab: '탭', checkbox: '체크', radio: '라디오', option: '선택지', menuitem: '메뉴', treeitem: '메뉴', menuitemcheckbox: '체크', menuitemradio: '라디오', switch: '스위치', combobox: '입력칸', searchbox: '입력칸', textbox: '입력칸' };
   const PRESS = 'a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=link],[role=tab],[role=checkbox],[role=radio],[role=switch],[onclick]', FIELD = 'input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=image]),select,textarea';
@@ -173,9 +173,10 @@ const page = function () {
   const busyMarks = (t) => (t.match(WAIT) ?? []).length + (t.match(WORK) ?? []).length + [...document.querySelectorAll('[aria-busy=true],[role=progressbar],[class*=loading i],[class*=spinner i],[class*=loader i],img[src*=loading i]')].filter(vis).length;
   M.busy = () => (M.was ? busyMarks(body()) > M.was.n : WAIT.test(body()) || !!document.querySelector('[aria-busy=true]'));
   const state = () => `${body()}\n${[...document.querySelectorAll('input,select,textarea')].map((x) => (x.type === 'password' ? x.value.length : x.checked ? 1 : x.value)).join('|')}`, shape = (e) => (e?.parentElement ?? e)?.outerHTML.slice(0, 4000) ?? '';
-  const mark = (e) => { M.hit = e; M.bad = []; M.was = { n: busyMarks(body()), s: state(), c: shape(e), lit: lit(e), up: new Set(layers()), url: location.href }; };
-  /** 누른 뒤: 달라진 것이 있는지, 채우지 않아 막힌 칸이 있는지. 새 쪽이 떴으면 null */
-  M.after = () => { const w = M.was; if (!w) return null; const same = w.s === state() && w.c === shape(M.hit); if (M.hit.isConnected && w.s === state()) { const n = lit(M.hit); if (n !== w.lit) M.turn.set(M.hit, Math.max(n, w.lit)); } return { same, bad: same ? M.bad.slice(0, 4) : [] }; };
+  const sent = () => performance.getEntriesByType('resource').filter((x) => /^(xmlhttprequest|fetch|beacon)$/.test(x.initiatorType) && !/analytics|tagmanager|doubleclick|facebook|clarity|hotjar|amplitude|mixpanel|beusable|wcs\.|\/(log|collect|track)/i.test(x.name)).length; // 방문 기록을 보내는 것은 빼고
+  const mark = (e) => { M.hit = e; M.bad = []; M.was = { net: sent(), n: busyMarks(body()), s: state(), c: shape(e), lit: lit(e), up: new Set(layers()), url: location.href }; };
+  /** 누른 뒤: 달라진 것이 있는지, 채우지 않아 막힌 칸이 있는지, 무언가 보냈는지. 새 쪽이 떴으면 null */
+  M.after = () => { const w = M.was; if (!w) return null; const same = w.s === state() && w.c === shape(M.hit); if (M.hit.isConnected && w.s === state()) { const n = lit(M.hit); if (n !== w.lit) M.turn.set(M.hit, Math.max(n, w.lit)); } return { same, bad: same ? M.bad.slice(0, 4) : [], sent: sent() > w.net }; };
 
   // ── 누르기: 손가락이 내는 신호를 차례대로 다 보낸다. 닿는 순간 열리는 목록 상자도 알아듣는다 ──
   const watch = (f) => { const bad = (v) => M.bad.push([nameOf(v.target).slice(0, 40), v.target.validationMessage]); document.addEventListener('invalid', bad, true); try { f(); } finally { document.removeEventListener('invalid', bad, true); } return true; };
@@ -246,40 +247,44 @@ export function easy(url) {
 }
 
 /** native: {load(url), run(js, act), loading(), back(), show(), hide(), said(), answer(list)}. act: 누르거나 보내는 것이면 true
- *  said: 그사이 사이트가 띄운 창 [{type, text, ok}]. answer: 다음에 이 글과 똑같은 확인창이 뜨면 한 번만 확인으로 답한다 */
+ *  said: 그사이 사이트가 띄운 창 [{type, text, ok}]. 화면에는 now(누르는 그 순간에 뜬 것)를 붙이고, did는 누른 뒤 화면이 바뀌었거나 무언가 보냈다, sent는 무언가 보냈다는 뜻이다. answer: 다음에 이 글과 똑같은 확인창이 뜨면 한 번만 확인으로 답한다 */
 export function makeWeb(native) {
   const run = async (expr, act = false) => { const r = await native.run(`(()=>{try{${SETUP};return JSON.stringify({v:${expr}})}catch(e){return JSON.stringify({e:String(e&&e.stack||e)})}})()`, act); if (r == null) return null; const j = JSON.parse(r); if (j.e) throw new Error(`페이지 안 오류 ${j.e.slice(0, 300)}`); return j.v; };
   const loaded = async () => { for (let i = 0; i < 40 && (await native.loading()); i++) await wait(250); };
   const busy = async () => { let n = 0; while (n < 24 && (await run('__mallo.busy()').catch(() => false))) { n++; await wait(250); } if (n) await wait(200); };
   const settle = async () => { await wait(350); await loaded(); await wait(450); await busy(); };
-  let from = 'top';
+  let from = 'top', last = '';
   const read = async () => {
     let s = null, was = null; const t0 = Date.now();
     for (let i = 0; i < 4 && Date.now() - t0 < 12000; i++) { s = await run(`__mallo.look(${JSON.stringify(from)})`).catch(() => null); const now = s?.items.length ? JSON.stringify(s.items) : null; if (s?.items.length > 2 || from === 'here' || now && now === was) break; was = now; await wait(900); }
     if (!s) throw new Error('페이지를 열지 못했습니다.');
     return s;
   };
+  const told = async () => (await native.said?.().catch(() => null)) ?? [];
   const NAME = { alert: '알림창', confirm: '확인창', prompt: '입력창' };
   /** 읽고, 그사이 사이트가 띄운 창의 글을 맨 앞에 붙인다. 지도처럼 못 읽는 주소로 갔으면 읽기 쉬운 주소로 바꿔 연다 */
-  const look = async (hop = true) => {
+  const look = async (hop = true, early = [], late = []) => {
     let s = await read(); const to = easy(s.url); if (hop && to !== s.url) { await native.load(to); await settle(); s = await read(); }
-    const all = (await native.said?.().catch(() => null)) ?? [], said = all.filter((x, i) => all.findIndex((y) => y.type === x.type && y.text === x.text) === i);
+    const all = [...early.map((x) => ({ ...x, now: true })), ...late, ...(await told())], said = all.filter((x, i) => all.findIndex((y) => y.type === x.type && y.text === x.text && y.ok === x.ok) === i);
     if (said.length) { s.said = said; s.items = [...said.map((x, i) => ({ id: -1 - i, role: NAME[x.type] ?? NAME.alert, label: x.text })), ...s.items]; }
-    return s;
+    last = JSON.stringify(s.items); return s;
   };
   /** 누르거나 보낸 뒤: 달라진 것이 없으면 조금 더 기다려 보고, 채우지 않아 막혔으면 어느 칸인지 말한다 */
-  const landed = async () => {
-    await settle(); let a = await run('__mallo.after()').catch(() => null); if (a?.same) { await wait(1200); await loaded(); await busy(); a = await run('__mallo.after()').catch(() => null); }
-    await native.answer?.([]); const s = await look(); if (!a?.same || s.said) return s;
+  const after = () => run('__mallo.after()').catch(() => null);
+  const landed = async (yes = 0) => {
+    const early = await told(); await settle(); let a = await after(); if (a?.same) { await wait(1200); await loaded(); await busy(); a = await after(); }
+    const late = await told(), asked = (l) => l.some((x) => x.type === 'confirm'); // 서버에 물어보고 나서 되묻는 쪽도 있다. 네라고 하신 창이 뜨기를 조금 더 기다린다
+    if (yes && !asked(early) && !asked(late)) { for (let i = 0; i < 12 && !asked(late); i++) { await wait(400); late.push(...(await told())); } if (asked(late)) { await settle(); a = await after(); } }
+    await native.answer?.([]); const s = await look(true, early, late); if (s.said) Object.assign(s, { did: !a?.same || a.sent, sent: !a || a.sent }); if (!a?.same || s.said) return s;
     if (a.bad.length) s.bad = a.bad.map(([n, m]) => `${n || '이름 없는 칸'}(${m})`).join(', '); else s.same = true; return s;
   };
   return {
-    /** 다시 읽기. 늦게 뜨는 결과를 기다렸다가 읽는다 */
-    async look() { await loaded(); await busy(); return look(); },
+    /** 다시 읽기. 늦게 뜨는 결과를 기다렸다가 읽는다. 아까와 똑같으면 바뀌기를 잠깐 더 기다려 본다 */
+    async look() { await loaded(); await busy(); const was = last; let s = await look(); for (let i = 0; i < 4 && last === was; i++) { await wait(400); await busy(); s = await look(); } return s; },
     async open(url) { from = 'top'; await native.load(easy(url)); await settle(); return look(); },
     async tap(id) { from = 'top'; const r = await run(`__mallo.tap(${Number(id)})`, true); if (r !== true) throw new Error(why(r)); return landed(); },
-    /** 방금 누른 것을 한 번 더 누르되, 이 글들과 똑같은 확인창에는 확인으로 답한다. 사용자가 네라고 하신 뒤에만 쓴다 */
-    async again(yes) { from = 'top'; await native.answer?.(yes); const r = await run('__mallo.hit?.isConnected ? __mallo.redo() : "gone"', true); if (r !== true) { await native.answer?.([]); throw new Error(why(r)); } return landed(); },
+    /** 방금 누른 것을 한 번 더 누르되, 이 글들과 똑같은 확인창에는 확인으로 답한다. 사용자가 네라고 하신 뒤에만 쓴다. id: 화면이 새로 그려져 그 버튼이 바뀌었을 때 누를 것 */
+    async again(yes, id) { from = 'top'; await native.answer?.(yes); const r = await run('__mallo.hit?.isConnected ? __mallo.redo() : ' + (id > 0 ? `__mallo.tap(${Number(id)})` : '"gone"'), true); if (r !== true) { await native.answer?.([]); throw new Error(why(r)); } return landed(yes.length); },
     async type(id, text, submit) { from = 'top'; const r = await run(`__mallo.type(${Number(id)},${JSON.stringify(String(text ?? ''))},${!!submit})`, true); if (r !== true) throw new Error(why(r)); if (submit) return landed(); await settle(); return look(); },
     async scroll(d) {
       await run(`__mallo.scroll(${JSON.stringify(d)})`); from = 'here'; await wait(700); await busy(); let s = await look(); if (d === 'up') return s;

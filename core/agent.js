@@ -1,6 +1,6 @@
 // 큰일을 맡아 여러 단계를 거쳐 끝내는 일꾼.
 import { Vault, mask } from './privacy.js';
-import { checkTap, checkType, checkKey, checkSubmit, checkService, before, among, vague } from './guard.js';
+import { checkTap, checkType, checkKey, checkSubmit, checkService, checkAsk, before, among, vague } from './guard.js';
 import { josa } from './text.js';
 import { SECRET_APP } from './photo.js';
 import { safe, same } from './recipes.js';
@@ -17,17 +17,18 @@ const N = (description) => ({ type: 'integer', description });
 export function toolsFor(platform, services) {
   const t = [
     fn('finish', '일이 끝났거나 더 할 수 없을 때 결과를 전한다.', {
-      summary: S('결론 한 문장. 귀로만 듣는다. 가장 궁금한 답(개수, 가장 이른 시각, 가격, 됐는지 안 됐는지)을 바로 넣는다. 나쁜 예: 기차가 있어요. 좋은 예: 아침 기차는 다섯 편이고, 가장 이른 것은 5시 13분이에요.'),
-      details: { type: 'array', items: { type: 'string' }, description: '더 듣고 싶을 때 하나씩 들려줄 항목. 중요한 것부터 많아도 일곱 개. 항목마다 한두 문장. 표·기호·주소 금지.' },
+      summary: S('결론 한 문장. 귀로만 듣는다. 가장 궁금한 답(가장 이른 시각, 가격, 됐는지 안 됐는지)을 바로 넣는다. 없다거나 모두 몇 개라는 말은 끝까지 본 뒤에만 한다. 나쁜 예: 기차가 있어요. 좋은 예: 내일 부산 가는 첫 기차는 5시 13분이고, 값은 59,800원이에요. 좋은 예: 앞의 스무 곳만 봤는데, 그 안에는 지금 문 연 약국이 없어요.'),
+      details: { type: 'array', items: { type: 'string' }, description: '더 듣고 싶을 때 하나씩 들려줄 항목. 중요한 것부터 많아도 일곱 개. 항목마다 한두 문장. 시각이나 값은 한 항목에 다섯 개까지. 표·기호·주소 금지.' },
       private: { type: 'boolean', description: '메시지, 메일, 일정, 건강, 돈, 가족 이야기처럼 남이 들으면 곤란한 내용이 있으면 true' },
     }, ['summary', 'private']),
-    fn('ask_user', '꼭 필요한 것이 빠졌을 때만 한 가지를 묻는다.', { question: S('한 가지 질문. 고를 것이 있으면 무엇이 다른지 붙여 셋까지 말로 알려 준다.'), choices: { type: 'array', items: { type: 'string' }, description: '고를 것이 있으면 버튼으로 보일 짧은 이름 둘에서 넷. 예: 아침 7시 기차' } }, ['question']),
+    fn('ask_user', '꼭 필요한 것이 빠졌을 때만 한 가지를 묻는다.', { question: S('한 가지 질문. 묻는 말을 맨 앞에 쉰 자 안팎으로 쓴다. 고를 것이 있으면 그 뒤에 무엇이 다른지 붙여 셋까지 짧게 알려 준다. 예: 몇 시 기차로 할까요? 7시는 2시간 40분, 8시는 3시간 걸려요.'), choices: { type: 'array', items: { type: 'string' }, description: '고를 것이 있으면 버튼으로 보일 짧은 이름 둘에서 넷. 예: 아침 7시 기차' } }, ['question']),
     fn('remember', '다음에도 쓸 만한 취향이나 습관을 기억해 둔다. 사용자에게 자동으로 여쭌다. 번호, 건강, 돈 이야기는 안 된다.', { text: S('한 문장. 예: 기차는 늘 창가 자리로 고르세요') }, ['text']),
     fn('handoff', '로그인, 비밀번호, 결제, 로봇 방지처럼 사용자가 직접 해야 할 때 넘긴다. 끝나면 이어서 한다.', { what: S('사용자가 할 일. 화면을 못 보는 분께 버튼 이름으로 설명한다.') }, ['what']),
   ];
   if (platform.web) t.push(
-    fn('web_search', '인터넷에서 찾는다. 결과 화면을 돌려준다.', { query: S('찾을 말') }, ['query']),
+    fn('web_search', '인터넷에서 찾는다. 결과 화면을 돌려준다.', { query: S('찾을 말. 두세 낱말로 짧게. 오늘이나 지금에 대한 것이면 날짜와 시각을 넣지 않는다. 예: MBC 편성표, 수원역 문 연 약국, 서울역 대전역 기차 시간표') }, ['query']),
     fn('web_open', '인터넷 주소를 연다.', { url: S('https로 시작하는 주소') }, ['url']),
+    fn('web_look', '웹 화면을 다시 읽는다. 조회 중처럼 결과가 덜 떴을 때 쓴다.'),
     fn('web_tap', '웹 화면의 항목을 누른다.', { id: N('항목 번호'), about: S(ABOUT) }, ['id']),
     fn('web_type', '웹 화면의 칸에 쓴다.', { id: N('칸 번호'), text: S('쓸 내용'), submit: { type: 'boolean', description: '쓰고 나서 엔터' } }, ['id', 'text']),
     fn('web_scroll', '웹 화면을 넘긴다.', { direction: { type: 'string', enum: ['down', 'up'] } }, ['direction']),
@@ -92,10 +93,18 @@ ${platform.phone && platform.pc ? `- 먼저 pc_look으로 사용자가 쓰던 �
 ` : platform.phone ? `- 화면에 이름이 없거나 글이 거의 없으면 phone_see로 찍어서 읽는다. 켜짐이나 꺼짐이 글자로 보이면 그림을 보지 말고, 그 기기 이름의 글자를 눌러 본 뒤 바뀐 글자로 확인한다. 색이나 그림으로만 보이는 것은 phone_picture로 본다. 자리 숫자는 왼쪽 위가 0,0이고 오른쪽 아래가 100,100이다. 가까이 있는 글자끼리 한 묶음이다.
 - 켜고 끄거나 온도를 바꾼 뒤에는 화면을 다시 보고, 정말 바뀐 상태를 확인해서 말한다. 확인하지 못했으면 못 했다고 말한다.
 - 본인 인증(PASS, 은행, 지문, 비밀번호, 인증번호)은 그 화면까지 데려가고, 무엇을 해야 하는지 버튼 이름과 순서로 알려 준 뒤 handoff로 넘긴다. 그 화면의 비밀번호와 번호를 대신 넣지 않는다. 끝났다고 하면 화면을 다시 읽고 이어서 한다.
-` : ''}- 빨리 끝낸다. 화면을 다시 읽지 않아도 되는 일은 한 번에 여러 도구를 차례로 부른다. 예: 칸 두 개에 쓰고 조회 누르기. finish는 앞 행동의 결과를 본 다음에 따로 부른다. 누르거나 쓰면 새 화면이 돌아오니 ${platform.pc ? 'pc_look' : 'phone_look'}을 또 부르지 않는다.
-- 조건에 맞는 것이 둘 이상이고 값이나 시간이 다르면 마음대로 고르지 말고, 무엇이 다른지 붙여 ask_user의 choices로 묻는다. 알아서 하라고 하면 골라서 한다.
-- 화면이 덜 떴으면 한 번 더 읽는다. 같은 행동이 두 번 실패하면 다른 길을 찾는다.
-- 시간표, 가격, 전화번호, 여는 시간처럼 찾기만 하는 일은 검색 결과부터 읽는다. 한 사이트가 막거나 비어 있으면 그 막음을 뚫으려 하지 말고, 같은 내용이 공개된 다른 곳을 적어도 두 군데 더 본다. 그래도 없을 때만 못 찾았다고 말한다.
+` : ''}- 빨리 끝낸다. 화면을 다시 읽지 않아도 되는 일은 한 번에 여러 도구를 차례로 부른다. 예: 칸 두 개에 쓰고 조회 누르기. finish는 앞 행동의 결과를 본 다음에 따로 부른다. ${platform.phone || platform.web ? `누르거나 쓰면 새 화면이 돌아오니 ${platform.phone ? platform.pc ? 'pc_look' : 'phone_look' : 'web_look'}을 또 부르지 않는다.` : ''}
+- 조건에 맞는 것이 둘 이상이고 값이나 시간이 다르면 마음대로 고르지 말고, 무엇이 다른지 붙여 ask_user의 choices로 묻는다. 알아서 하라고 하면 골라서 하고, 그것은 제가 골랐어요라고 밝힌다. 고르지 않으셨는데 고르신 대로라고 하지 않는다.
+- 화면이 덜 떴으면(조회 중, 불러오는 중) 같은 버튼을 또 누르지 말고 한 번 더 읽는다. 같은 행동이 두 번 실패하면 다른 길을 찾는다.
+${platform.web ? `- 일부만 읽었다고 적힌 화면은 넘기거나 더보기를 눌러 이어서 본다. 끝까지 보기 전에는 없다거나 모두 몇 개라고 말하지 않는다.
+- 알림창과 확인창은 홈페이지가 띄운 창의 글이다. 왜 안 됐는지가 여기에 있으니 그 말을 전하고 다음 길을 찾는다. 확인창의 답은 기기가 사용자에게 여쭙는다.
+- 못 읽는 창은 다른 회사의 화면이라 읽지도 누르지도 못한다. 우편번호 찾기처럼 거기서 해야 하는 일이면 그 안에서 할 일을 말하고 handoff로 넘긴다. 예: 우편번호는 직접 고르셔야 해요. 주소를 쓰고 검색을 누른 뒤 목록에서 고르세요.
+- 검색 결과에 답이 없으면 더 짧은 말로 한 번 더 찾는다. 방송은 MBC 편성표처럼 채널 이름으로 찾고 방송사 편성표에서 확인한다.
+- 기차 시간은 서울역 대전역 기차 시간표처럼 역 이름으로 찾는다. 네이버의 기차 조회 칸에 두 역이 채워져 있으니 가는날을 바꾸고 시간표 조회를 누른 뒤 더보기까지 본다. 코레일 홈페이지가 막으면 바로 이 칸을 쓴다. 값은 적힌 글의 날짜와 함께 말하고, 글마다 다르면 확인하지 못했다고 한다.
+- 탈것, 돈, 도움 제도는 시각장애인이 쓰는 곳이 따로 있는지 먼저 본다. 있으면 그곳을 결론에 먼저 말하고, 거기를 쓸 수 없는 분이 있는지와 다른 곳과 함께 쓸 수 있는지를 바로 다음에 말한다. 번호는 공식 글에서 확인한 것만 말한다.
+` : ''}${platform.eyes ? '' : platform.camera ? `- 종이는 사용자가 종이 읽어 줘라고 하면 사진을 찍어 읽을 수 있다고 알려 준다. 불러 달라거나 옮겨 적으라고 하지 않는다.
+` : `- 종이는 여기서 읽지 못한다. 불러 달라거나 옮겨 적으라거나 사진을 올리라고 하지 말고, 휴대폰 말로에서 종이 읽어 줘라고 하시라고 한다. 안내문이나 편지를 물으면 먼저 종이인가요, 컴퓨터에 있는 파일인가요라고 묻는다.
+`}- 시간표, 가격, 전화번호, 여는 시간처럼 찾기만 하는 일은 검색 결과부터 읽는다. 한 사이트가 막거나 비어 있으면 그 막음을 뚫으려 하지 말고, 같은 내용이 공개된 다른 곳을 적어도 두 군데 더 본다. 그래도 없을 때만 못 찾았다고 말한다.
 - ${platform.alarms ? '약 시간, 타이머, 깨워 달라는 말은 alarm_set으로 맞춘다.' : '알람과 타이머는 여기서 맞추지 못한다. 맞췄다고 하지 말고 휴대폰의 시계 앱을 쓰시라고 한다.'}
 - 결제와 송금은 하지 않는다. 직전까지 가서 handoff로 넘긴다. 로그인, 비밀번호, 로봇 방지도 handoff로 넘긴다.
 - [가림:종류번호] 모양은 기기가 가린 개인정보다. 그대로 옮겨 쓰면 기기가 알아서 채운다. 원래 값을 묻거나 짐작하지 않는다.
@@ -171,7 +180,7 @@ export class Agent {
   #note(t) { this.done.push(t); if (this.done.length > 12) this.done.shift(); }
 
   async #loop(msgs, tools, request) {
-    let nudges = 0;
+    let nudges = 0, back = false; this.hit = null;
     for (let step = 0; step < MAX_STEPS; step++) {
       this.#check();
       trim(msgs);
@@ -202,6 +211,8 @@ export class Agent {
         if (this.extra.length) { msgs.push({ role: 'tool', tool_call_id: c.id, content: '하지 않음: 사용자가 새로 말했습니다.' }); continue; }
         let args = {}; try { args = JSON.parse(c.function.arguments || '{}'); } catch { /* 아래에서 오류로 답한다 */ }
         if (c.function.name === 'finish') {
+          // 앞부분만 보고 "없어요", "다섯 편이에요"라고 하면 한 번 돌려보낸다. 그래도 같으면 끝까지 보지 못했다는 말을 기기가 붙인다
+          if (!acted && args.summary && hasty(args.summary, this.screens.last, this.screens.last === this.screens.web)) { if (!back) { back = true; msgs.push({ role: 'tool', tool_call_id: c.id, content: MORE }); continue; } args.details = ['끝까지 다 보지는 못했어요. 더 있을 수 있어요.', ...(Array.isArray(args.details) ? args.details : [])]; }
           // 앞 행동의 결과를 보기 전에 적어 둔 "했어요"는 짐작이다. 거절하셨거나 안 눌렸을 수 있다
           if (acted) { msgs.push({ role: 'tool', tool_call_id: c.id, content: '아직 끝내지 않음: 앞 행동의 결과를 보고, 정말 된 것만 담아 finish를 다시 부르세요.' }); continue; }
           if (args.summary) return this.#end(request, args);
@@ -246,9 +257,10 @@ export class Agent {
     if (!snap) throw new Error('화면을 읽지 못했습니다.');
     this.screens[where] = snap;
     const flat = this.vault.redactAll(snap.items.flatMap((e) => [e.label ?? '', e.password ? '' : e.value ?? ''])); // 이름은 앞 글에, 번호는 입력란에 있기도 하다
-    const lines = snap.items.map((e, i) => `[${e.id}] ${e.role}${e.label ? ` "${flat[i * 2]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : flat[i * 2 + 1]}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.open != null ? (e.open ? ' 펼쳐짐' : ' 접힘') : ''}${e.focus ? ' 지금 자리' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}`);
-    const body = this.vault.redact(lines.join('\n')).slice(0, 14000);
-    return `<화면 어디="${where}" 제목="${this.vault.redact(snap.title ?? '')}"${snap.url ? ` 주소="${this.vault.redact(cleanUrl(snap.url))}"` : ''}>\n${body}${snap.more ? '\n(더 있음: 화면을 넘기면 보임)' : ''}${snap.locked ? '\n(관리자 권한으로 켜진 창이라 읽을 수 없음)' : ''}${snap.none ? '\n(열려 있는 창이 없음)' : ''}${snap.busy ? '\n(프로그램이 아직 바빠서 읽지 못함. 방금 한 일은 이미 했으니 또 누르지 말고, 화면을 다시 읽어 됐는지 확인)' : ''}${snap.noshot ? '\n(이 앱은 화면 찍기를 막아 두어 그림 속 글자는 읽을 수 없음)' : ''}\n</화면>`;
+    const lines = snap.items.map((e, i) => `${e.id < 0 ? '' : `[${e.id}] `}${e.role}${e.label ? ` "${flat[i * 2]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : flat[i * 2 + 1]}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.ro ? ' (쓰지 못하고 눌러서 고르는 칸)' : ''}${e.col ? ` 칸="${e.col}"` : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.open != null ? (e.open ? ' 펼쳐짐' : ' 접힘') : ''}${e.focus ? ' 지금 자리' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}${e.id < 0 ? ANSWERED[snap.said?.[-1 - e.id]?.type]?.(snap.said[-1 - e.id].ok) ?? '' : ''}`);
+    const all = this.vault.redact(lines.join('\n')), body = all.slice(0, 14000), more = snap.more ||= all.length > body.length; this.screens.last = snap;
+    const top = `${more ? '(일부만 읽음: 넘기면 더 있음. 다 보기 전에는 없다거나 모두 몇 개라고 하지 않는다)\n' : ''}${snap.bad ? `(채워야 할 칸이 있어 넘어가지 못함: ${this.vault.redact(snap.bad)})\n` : ''}${snap.same ? '(방금 한 일로 화면에 달라진 것이 없음. 같은 것을 또 하지 말고 다른 길을 찾는다)\n' : ''}`;
+    return `<화면 어디="${where}" 제목="${this.vault.redact(snap.title ?? '')}"${snap.url ? ` 주소="${this.vault.redact(cleanUrl(snap.url))}"` : ''}>\n${top}${body}${more ? '\n(더 있음: 화면을 넘기면 보임)' : snap.end ? '\n(끝까지 넘겼음)' : ''}${snap.locked ? '\n(관리자 권한으로 켜진 창이라 읽을 수 없음)' : ''}${snap.none ? '\n(열려 있는 창이 없음)' : ''}${snap.busy ? '\n(프로그램이 아직 바빠서 읽지 못함. 방금 한 일은 이미 했으니 또 누르지 말고, 화면을 다시 읽어 됐는지 확인)' : ''}${snap.noshot ? '\n(이 앱은 화면 찍기를 막아 두어 그림 속 글자는 읽을 수 없음)' : ''}\n</화면>`;
   }
   #el(where, id) {
     const e = this.screens[where]?.items.find((x) => x.id === Number(id));
@@ -277,14 +289,30 @@ export class Agent {
     const dev = this.platform[where];
     const e = this.#el(where, id);
     if (e.disabled) throw new Error('지금은 누를 수 없는 버튼입니다. 먼저 채우거나 골라야 할 것이 있는지 화면에서 보세요.');
+    if (e.role === '못 읽는 창') throw new Error('다른 회사의 화면이라 읽지도 누르지도 못합니다. 그 안에서 해야 하는 일이면 무엇을 할지 말하고 handoff로 넘기세요.');
     const name = e.label ? `'${short(e.label)}' 버튼을` : `이름이 없는 ${e.role === '링크' ? '링크를' : '버튼을'}`;
     const s = this.screens[where], near = before(s.items, e), v = checkTap(e, s.title, near), side = v === 'ok' ? '' : await this.#beside(dev, s, e, near);
     const no = await this.#permit(v, v === 'handoff' ? `${side}${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.${/\d\s?원/.test(side) ? '' : amounts(s)}` : `${about ? `${this.vault.restore(about).replace(/[.\s]+$/, '')}.` : ''}${BUY.test(e.label ?? '') ? amounts(s) || ' 금액은 화면에서 찾지 못했어요.' : ''} ${side}${name} 누를까요?`.trim(), e);
     if (no) return no;
     if (where === this.dev && this.path && !this.sealed) { if (safe(e, s.title, near) && same(s.items, e)) this.path.push({ do: 'tap', label: e.label, role: e.role, app: s.app }); else this.#seal(); }
     this.mid = pressed(e.label, this.callId);
-    const out = await dev.tap(Number(id)); this.mid = null; this.#note(`${short(e.label) || '이름 없는'} 버튼을 눌렀어요.`);
-    return this.#screen(where, out);
+    const out = await dev.tap(Number(id)); this.mid = null; if (where === 'web') this.hit = [e];
+    return this.#landed(where, e, out, { note: `${short(e.label) || '이름 없는'} 버튼을 눌렀어요.` });
+  }
+  /** 누른 뒤의 화면. 홈페이지가 되물었으면, 취소로 답해 둔 그 글을 그대로 여쭙고 네라고 하시면 같은 버튼을 다시 눌러 똑같은 글에만 확인으로 답한다 */
+  async #landed(where, e, out, { note = '', enter = false } = {}) {
+    const yes = [], bare = (t) => t.replace(/[\d\s]/g, ''), name = short(e.label); let tell = '';
+    for (let q; where === 'web' && (q = out.said?.find((x) => x.type === 'confirm' && !x.ok));) {
+      this.hit = null; const v = checkAsk(q, { label: e.label, past: out.said.slice(0, out.said.indexOf(q)), moved: out.did, sent: out.sent });
+      if (v === 'ok') { tell = '확인창에는 취소로 답해 두었습니다. 누른 일은 이미 됐을 수 있으니 같은 버튼을 또 누르지 말고, 됐는지 화면에서 확인하세요. 안 됐으면 handoff로 넘겨 그 창에 직접 답하시게 하세요.\n'; break; }
+      const t = mask(q.text.trim().replace(/([.?!,:])?\s*\n\s*/g, (_, p) => (p ? `${p} ` : ', '))).text, turns = yes.some((x) => x !== q.text && bare(x) === bare(q.text)), own = v === 'handoff' || turns || yes.length > 3;
+      const no = await this.#permit(own ? 'handoff' : 'confirm', !own ? `홈페이지에서 이렇게 물어요. '${t}' 확인을 누를까요?` : v === 'handoff' ? `홈페이지에서 이렇게 물어요. '${t}' 돈이 나갈 수 있어서 직접 누르셔야 해요.${name ? ` ${josa(name, '을/를')} 누르시면 이 물음이 다시 나와요.` : ''}` : `${turns ? '홈페이지가 묻는 글이 누를 때마다 바뀌어서' : '홈페이지가 자꾸 되물어서'} 제가 대신 답하지 못했어요. ${josa(name || '그 버튼', '을/를')} 직접 눌러 주세요.`);
+      if (own) return `확인창은 사용자가 직접 답하도록 넘겼고, 사용자가 끝났다고 했습니다.\n${this.#screen(where, await this.platform.web.look())}`;
+      if (no) return `홈페이지의 확인창에 사용자가 아니요라고 했습니다. 취소로 답한 그대로이고, 그 일은 되지 않았습니다. 다른 방법을 묻거나 끝내세요.\n${this.#screen(where, out)}`;
+      yes.push(q.text); this.mid = pressed(e.label, this.callId); out = await this.platform.web.again(yes, enter ? null : same(out.items, e)?.id); this.mid = null;
+      if (!out.said?.some((x) => x.type === 'confirm')) { tell = '사용자가 네라고 했지만 그 확인창이 다시 뜨지 않아 확인으로 답하지 못했습니다. 됐는지 화면에서 확인하세요.\n'; break; }
+    }
+    if (note) this.#note(note); return `${tell}${this.#screen(where, out)}`;
   }
   /** 여쭐 때 덧붙이는 화면 글: '확인'이 무엇을 확인하는지, 같은 이름의 버튼 가운데 어느 줄의 것인지. AI 말이 아니라 기기가 본 것이다 */
   async #beside(dev, s, e, near) {
@@ -302,7 +330,8 @@ export class Agent {
     if (a.submit) { const n2 = await this.#permit(checkSubmit(e), `'${short(e.label) || '이름 없는'}' 칸의 내용을 보낼까요?`, e); if (n2) return n2; }
     this.#seal(); if (a.submit) this.mid = pressed(e.label, this.callId, '칸에 쓰고 보내기를 이미 눌렀어요.');
     const out = await dev.type(Number(a.id), this.vault.restore(a.text), !!a.submit); this.mid = null; this.#note(`${short(e.label) || '이름 없는'} 칸에 썼어요.`);
-    return this.#screen(where, out);
+    if (where === 'web') this.hit = a.submit ? [e, { enter: true }] : null;
+    return this.#landed(where, e, out, { enter: true });
   }
 
   /** 키 누르기 (컴퓨터) */
@@ -331,6 +360,7 @@ export class Agent {
 
   async #do(name, a) {
     const { web, phone, calendar } = this.platform, D = this.dev;
+    if (/^(web_(search|open|back)|handoff)$/.test(name)) this.hit = null;
     switch (name.replace(/^pc_/, 'phone_')) {
       case 'ask_user': { this.#seal(); return `사용자의 대답: ${this.vault.redact(await this.ui.ask(this.vault.restore(a.question), (Array.isArray(a.choices) ? a.choices : []).slice(0, 4).map((x) => this.vault.restore(String(x)))))}`; }
       case 'alarm_set': return this.ui.alarm ? this.ui.alarm(a) : '알림을 맞출 수 없습니다.';
@@ -349,6 +379,7 @@ export class Agent {
         if (!/^https?:\/\//i.test(a.url ?? '')) throw new Error('https 주소만 열 수 있습니다.');
         this.lastWhere = 'web'; return this.#screen('web', await web.open(a.url));
       }
+      case 'web_look': { this.lastWhere = 'web'; const s = await web.look(); return this.hit ? this.#landed('web', this.hit[0], s, this.hit[1]) : this.#screen('web', s); } // 조회를 기다리는 사이에 되묻기도 한다
       case 'web_tap': this.lastWhere = 'web'; return this.#tap('web', a.id, a.about);
       case 'web_type': return this.#type('web', a);
       case 'web_scroll': return this.#screen('web', await web.scroll(a.direction));
@@ -402,6 +433,11 @@ export class Agent {
 }
 
 const BUY = /예매|예약|구매|주문|신청|발권|결제/;
+const NONE = /(?<!(?:수|문제|걱정|상관|틀림|변함)\s?)없(어요|습니다|었|네요|다고|고\s|지만|는\s?것)|못\s?찾|찾지\s?못|확인(되|하)지\s?(않|못)|확인\s?못|보이지\s?않|안\s?보(여|이)/, COUNT = /(\d+|(열|스물)?(한|두|세|네|다섯|여섯|일곱|여덟|아홉)|열|스무|서너|몇)\s?(편|곳|군데|개|건|명|대|가지|권|채|석|자리|종류)(이에요|예요|이고|고|입니다|뿐|밖에|[이가]?\s?(있|남|나와|나왔|열))/;
+const PARTLY = /만\s?(봤|보았|보고|확인했|읽었|살펴)|까지만|끝까지\s?(다\s?)?(는\s?)?(보지|읽지|확인하지|못)/, MORE = '아직 끝내지 않음: 마지막 화면은 일부만 읽은 것이라 더 있을 수 있다. 넘기거나 더보기를 눌러 더 본 뒤에 finish를 부른다. 더 볼 수 없거나 이미 충분하면, 어디까지 봤는지를 summary에 넣는다. 예: 앞의 스무 곳만 봤는데, 그 안에는 지금 문 연 약국이 없어요.';
+/** 목록을 다 보지 않고 한 말인가. '서비스 더보기'는 네이버의 어느 쪽에나 있는 메뉴다. 앱에서는 개수가 배지에 적혀 있고 '더보기'가 메뉴 이름이라, 없다는 말만 본다 */
+const hasty = (t, s, web) => !!s && !PARTLY.test(t) && (NONE.test(t) && !!s.more || web && COUNT.test(t) && (!!s.more || s.items.some((e) => e.tap && /더\s?보기$/.test(e.label ?? '') && !/^서비스/.test(e.label))));
+const ANSWERED = { confirm: (ok) => (ok ? ' (확인으로 답함)' : ' (취소로 답함)'), prompt: () => ' (빈칸으로 닫음)' };
 const WON = /(?<![\d,.])(?:\d[\d,]*(?:\.\d+)?\s?억\s?)?(?:\d[\d,]*(?:\.\d+)?\s?만\s?)?(?:\d[\d,]*\s?천?\s?)?원/g, SUM = /총\s?(액|합|결제|금액|주문|운임|요금|$)|총\s*$|합계|결제\s?(예정\s?)?금액|최종|납부|낼\s?돈/;
 /** 누르는 바로 그 순간에 멈추면, 눌렸는지 모른다. 안 한 일로 치지 않는다 */
 const pressed = (label, id = null, how = '버튼은 이미 눌렀어요.') => ({ id, say: `${short(label) || '이름 없는'} ${how} 됐는지는 확인하지 못했어요.` });

@@ -57,6 +57,20 @@ function around(sure, near) {
   if (/(선택|입력|로그인|작성|문의|다시)[^.]{0,8}(주세요|주십시오|바랍니다|하세요)|수\s?(있|없)|불가|마감/.test(t)) return 'ok'; // 잘못 넣었거나 안 된다는 알림
   return ANY.test(t) ? 'confirm' : 'ok';
 }
+// 방금 누른 일이 됐다고 알리면서 다음을 묻는 창: "장바구니에 담았습니다. 이동하시겠습니까?" 확인으로 답하려고 버튼을 또 누르면 두 번 담긴다
+const DID = new RegExp(`담(았|겼)(습니다|어요)|(?<!이미\\s?)(${MONEY}|${DEED.replace(/\|(변경|동의)/g, '')}|저장|추가|처리)\\S{0,2}\\s?(정상\\S*\\s?|성공\\S*\\s?)?(완료|처리|접수|확정)?\\s?(되었|됐|했|하였)(습니다|어요)`);
+const IDLE = /(로그인|접속|세션|이용)\S{0,3}\s?(시간|상태|유지)|로그\s?아웃|만료/; // 누른 것과 상관없이 때가 되면 뜨는 창
+/** 홈페이지가 띄운 확인창(취소로 답해 두었다)을 어떻게 할지. 'handoff' 돈 이야기라 직접 하신다, 'confirm' 그 글을 여쭙고 네면 같은 버튼을 다시 눌러 확인으로 답한다,
+ *  'ok' 여쭙지 않는다: 이미 된 일이거나 누른 것과 상관없는 창이라, 다시 누르면 같은 일이 두 번 될 수 있다
+ *  @param {{text:string, now?:boolean}} q  now: 누르는 바로 그 순간에 뜬 것
+ *  @param {{label?:string, past?:object[], moved?:boolean, sent?:boolean}} o  past: 이 창보다 먼저 뜬 창들, moved: 누른 뒤 화면이 바뀌었거나 무언가 보냈다, sent: 누른 뒤 무언가 보냈다 */
+export function checkAsk(q, { label = '', past = [], moved = false, sent = false } = {}) {
+  const t = q.text.replace(/\s+/g, ' '), deed = label?.match(ANY)?.[0];
+  if (DID.test(t) || past.some((x) => DID.test(x.text) || moved && x.type === 'confirm' && x.ok)) return 'ok';
+  if (PAYS.test(t) || WON.test(t.replace(PROMO, '').replace(/(?<![\d,.])0\s?원/g, ''))) return 'handoff';
+  if (q.now && !sent) return 'confirm'; // 아무것도 보내지 않고 바로 물었으니 다시 눌러도 된다
+  return !IDLE.test(t) && (DOES.test(t) || !!deed && t.includes(deed) && /맞(습니까|나요|으|죠)|진행|계속|이대로/.test(t)) ? 'confirm' : 'ok'; // 보낸 뒤에는 그 일을 할지 묻는 창일 때만. "신청 내역으로 이동하시겠습니까?"는 이미 신청된 뒤일 수 있다
+}
 /** "예매하기, 59,800원"처럼 이름에 값이나 개수가 붙어도 알아보게, 쉼표로 나누고 끝에 붙은 것을 뗀다 */
 function pieces(label) {
   const l = (label ?? '').split(/,(?!\d{3})|[\n·|/]/).map((x) => {
