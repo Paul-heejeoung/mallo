@@ -297,6 +297,7 @@ final class Core {
             case "msg.ready": re.ok(Letters.self != null); break;
             case "msg.openSettings": Letters.openSettings(this); re.ok(null); break;
             case "msg.list": re.ok(Letters.list()); break;
+            case "msg.open": Letters.open(this, a.getString(0), re); break;
             case "msg.reply": Letters.reply(app, a.getString(0), a.getString(1), re); break;
             case "openUrl": openOutside(a.getString(0)); re.ok(null); break;
             case "log": log(a.optString(0)); re.ok(null); break;

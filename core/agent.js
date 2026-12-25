@@ -439,7 +439,8 @@ export class Agent {
       case 'phone_back': this.path = null; return this.#screen(D, await phone.back());
       case 'messages_read': {
         const L = this.platform.messages; if (!(await L.ready())) throw new Error('알림을 볼 수 있는 권한이 없습니다. 사용자에게 카카오톡 읽어 줘라고 말해 켜라고 알려 주세요.');
-        return `<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: ((l) => { const safe = this.vault.redactAll(l.map((x) => x.text ?? '')); return l.map((x, i) => ({ from: x.from, text: safe[i] })); })(t.items.slice(-6)) }))))}\n</메시지>`;
+        const veil = ((await L.veiled?.()) ?? []).filter((t) => t.fresh).length;
+        return `${veil ? `(휴대폰이 중요한 내용일 수 있다고 보고 가려서 볼 수 없는 새 메시지가 ${veil}개 더 있다. 새 메시지가 없다고 말하지 말고, 문자 읽어 줘라고 하시면 그 대화를 열어 드린다고 알려라.)\n` : ''}<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: ((l) => { const safe = this.vault.redactAll(l.map((x) => x.text ?? '')); return l.map((x, i) => ({ from: x.from, text: safe[i] })); })(t.items.slice(-6)) }))))}\n</메시지>`;
       }
       case 'camera_read': { const l = await this.ui.look(); if (!l) throw new Error('글자를 찾지 못했습니다.'); return `<종이의 글>\n${this.vault.redact(this.vault.redactAll(l).join('\n'))}\n</종이의 글>`; }
       case 'open_outside': { // 가린 번호와 글은 이 기기에서만 되돌린다

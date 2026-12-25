@@ -32,5 +32,10 @@ try {
   await step('이름표도 단서도 없는 광고 닫기: 자리로 짐작했다고 말하고 옮긴다', async () => { await show('ad'); from = focus().length; await hear('광고 닫는 버튼 어디 있어'); await on(/이름표가 없는 작은 버튼이 .*왼쪽에 있어요\. 자리로 보아 닫기일 수 있어요/); await on(/focus com\.kakao\.talk .*ImageView/); await tap2(); await until(() => pressed().at(-1) === 'PRESS CLOSE', '눌림', 6000); });
   await step('결제하기 눌러 줘: 누르지 않고 대 놓는다', async () => { await show('shop'); from = focus().length; const n = pressed().length; await hear('결제하기 눌러 줘'); await on(/돈이 나갈 수 있어서 제가 누르지 않아요/); await on(/focus com\.kakao\.talk .*결제하기/); await stays(/결제하기/); assert.equal(pressed().length, n); });
   await step('톡백 없이 보시는 분께는 테두리를 두른다', async () => { talkback(false); await wait(1800); await show('shop'); await hear('쿠폰 적용 버튼 어디 있어'); await until(() => /말로 표시/.test(sh('dumpsys window windows')), '테두리'); await wait(300); shot('4-frame'); assert.ok(!pressed().slice(-1).includes('PRESS COUPON')); });
+  await step('테두리를 두른 버튼이 사라지면 테두리도 함께 사라진다', async () => {
+    const html = '<body style="margin:0;font-size:24px"><p style="margin-top:300px">오늘의 이벤트</p><button style="font-size:24px;padding:20px" onclick="this.remove()">이벤트 닫기</button><p>아래 글</p>'; talkback(false); await wait(1200);
+    sh(`am start -S -W -n com.kakao.talk/app.mallo.fakechat.Main --es show page --es html ${Buffer.from(html).toString('base64')}`); await wait(1500); await hear('이벤트 닫기 버튼 어디 있어'); const w = () => sh('dumpsys window windows'); await until(() => /말로 표시/.test(w()), '테두리'); await wait(2500); assert.match(w(), /말로 표시/, '가만히 두면 테두리는 그대로 있다');
+    const b = sh('uiautomator dump /sdcard/m.xml >/dev/null; cat /sdcard/m.xml; rm -f /sdcard/m.xml').match(/text="이벤트 닫기"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/); sh(`input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`); await until(() => !/말로 표시/.test(w()), '버튼이 사라졌으니 테두리도 사라진다', 4000);
+  });
 } catch (e) { bad++; console.error('✖', e.message); } finally { ws?.close(); talkback(false); adb('forward', '--remove', `tcp:${PORT}`); }
 console.log(bad ? `실패 ${bad}` : '전부 통과'); process.exitCode = bad ? 1 : 0;

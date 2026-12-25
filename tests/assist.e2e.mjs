@@ -88,10 +88,9 @@ try {
     const at = (t) => over('talk', `--es android.intent.extra.TEXT '${t}'`); await at('고객님 택배 주소 불일치로 배송이 멈췄습니다. 확인 http://han.jin-kr.xyz/a'); await ask('이 문자 사기야?', /카카오톡 화면의 글을 봤어요\. 의심되는 점이 있어요\. 택배나 벌금, 부고 같은 일로 인터넷 주소를 누르라고 해요/); assert.doesNotMatch((await spoken()).join('\n'), /불일치|han\.jin/);
     await at('저녁 먹고 오니'); await ask('이거 사기야?', /의심되는 점은 찾지 못했어요\. 그래도 안전하다는 뜻은 아니에요/); await over('safe'); await ask('이 문자 사기야?', /화면 읽기를 막아 두었어요[\s\S]*1 3 9 4번/);
   });
-  await step('홈 화면은 홈 화면이라고 하고, 손전등은 알림창에 있다고 하고, 말로 꺼 달라고 하시면 닫힌다', async () => {
-    await close(); sh('input keyevent KEYCODE_HOME'); await wait(1500); await call(); await ask('지금 무슨 앱이야', /홈 화면이에요/); await ask('이 문자 사기야?', /지금은 홈 화면이에요\. 그 문자를 여신 뒤/); await ask('손전등 켜 줘', /알림창을 여시면 맨 위쪽 버튼 가운데 손전등이 있어요/);
+  await step('홈 화면은 홈 화면이라고 하고, 손전등은 바로 켜고 끄고, 말로 꺼 달라고 하시면 닫힌다', async () => {
+    await close(); sh('input keyevent KEYCODE_HOME'); await wait(1500); await call(); await ask('지금 무슨 앱이야', /홈 화면이에요/); await ask('이 문자 사기야?', /지금은 홈 화면이에요\. 그 문자를 여신 뒤/); const torch = () => sh('dumpsys media.camera').match(/Torch for camera id \S+ turned (on|off)/)?.[1]; await ask('손전등 켜 줘', /손전등을 켰어요/); await until(() => torch() === 'on', '불빛이 정말 켜짐', 5000); await ask('손전등 꺼 줘', /손전등을 껐어요/); await until(() => torch() === 'off', '불빛이 정말 꺼짐', 5000);
     await page('window.mallo.hear("말로 꺼 줘"),1'); await until(async () => !(await up()), '닫힘'); await call(); await page('window.mallo.hear("이제 됐어"),1'); await until(async () => !(await up()), '닫힘');
-    sh('cmd statusbar expand-notifications'); await wait(1500); const x = sh('uiautomator dump /sdcard/m.xml >/dev/null; cat /sdcard/m.xml; rm -f /sdcard/m.xml; cmd statusbar collapse'); assert.match(x, /(?:text|content-desc)="손전등/, '알림창에 정말 손전등이 있다'); await wait(800);
   });
   await step('화면을 돌려도 판이 화면 안에 있다', async () => {
     await over('mart'); await ask('담기 버튼 어디 있어', /담기 버튼이 2개예요/); sh('settings put system accelerometer_rotation 0; settings put system user_rotation 1'); await wait(2200); shot('d1-land');

@@ -26,7 +26,10 @@ const dialed = async (num) => { const D = role('DIALER'); await until(() => fron
 const only = process.env.ONLY && new RegExp(process.env.ONLY); let bad = 0;
 const step = async (n, f) => { if (only && !only.test(n)) return; const t = Date.now(); try { if (!ev) { sh('am start -W -n app.mallo/.MainActivity'); await attach(); } await home(); await f(); console.log(`✔ ${n} (${Date.now() - t}ms)`); } catch (e) { bad++; console.log(`✘ ${n}\n  ${e.message}`); } };
 sh('cmd statusbar collapse'); const AX = 'enabled_accessibility_services', had = sh(`settings get secure ${AX}`), bare = () => { sh(`settings delete secure ${AX}`); sh('settings put secure accessibility_enabled 0'); }, hands = () => { if (ED === 'full') { sh(`settings put secure ${AX} app.mallo/app.mallo.Hands`); sh('settings put secure accessibility_enabled 1'); } }; // 전체판은 접근성을 켠 채로 쓴다
-if (!only) { adb('install', '-r', '-d', APK); sh('pm clear app.mallo'); for (const p of ['RECORD_AUDIO', 'POST_NOTIFICATIONS', 'CAMERA']) sh(`pm grant app.mallo android.permission.${p}`); hands(); sh('am start -W -n app.mallo/.MainActivity'); await attach(); await until(() => ev('!!mallo.pending'), '처음 인사'); await hear('괜찮아요'); await idle(); }
+const bound = async () => { if (ED !== 'full') return; for (let i = 0; i < 2; i++) { try { return await until(() => ev('mallo.platform.phone.ready()'), '접근성 켜짐', 8000); } catch (e) { if (i) throw e; bare(); await wait(1500); hands(); } } }; // 접근성이 붙은 뒤에 시작한다. 안 붙은 채로 하면 말로가 설정 화면만 열고 만다
+sh('cmd notification set_dnd off'); // 앞 시험이 켜 둔 채 끝났을 수 있다
+if (!only) { bare(); await wait(1500); adb('install', '-r', '-d', APK); // 붙어 있는 채로 앱을 바꾸면 고장 난 서비스로 남아 다시 붙지 않는다
+  sh('pm clear app.mallo'); for (const p of ['RECORD_AUDIO', 'POST_NOTIFICATIONS', 'CAMERA']) sh(`pm grant app.mallo android.permission.${p}`); hands(); sh('am start -W -n app.mallo/.MainActivity'); await attach(); await until(() => ev('!!mallo.pending'), '처음 인사'); await hear('괜찮아요'); await idle(); await bound(); }
 const CHAT = new URL('../android/fakechat/build/outputs/apk/debug/fakechat-debug.apk', import.meta.url).pathname; adb('install', '-r', '-d', CHAT); sh('pm grant com.kakao.talk android.permission.POST_NOTIFICATIONS');
 const ringer = () => sh('dumpsys audio').match(/Ringer mode:[\s\S]*?mode \(external\) = (\w+)/)?.[1], vol = () => +sh('cmd media_session volume --stream 2 --get').match(/volume is (\d+)/)[1], song = () => sh('logcat -d -s fakechat:I').split('\n').filter((l) => /SONG/.test(l)).at(-1)?.match(/SONG (.*)/)?.[1];
 const playing = () => /package=com\.kakao\.talk[\s\S]*?state=PlaybackState \{state=PLAYING/.test(sh('dumpsys media_session')), sing = async () => { sh('logcat -c'); sh('am start -S -W -n com.kakao.talk/app.mallo.fakechat.Main --es show song'); await until(playing, '노래가 나옴'); await wait(700); await home(); };
@@ -45,7 +48,7 @@ try {
   });
   await step('손전등: 불빛이 정말 켜지고 꺼진다. 카메라 권한은 묻지 않는다', async () => {
     sh('pm revoke app.mallo android.permission.CAMERA'); sh('am start -W -n app.mallo/.MainActivity'); await attach(); await home(); sh('logcat -c');
-    await answer('손전등 켜 줘'); const s = (await said()).at(-1); assert.match(s, /손전등을 켰어요|쓸 불이 없어요/); console.log(`   (${s})`); if (/켰어요/.test(s)) { await until(() => /torch|Torch/.test(sh('dumpsys media.camera')), '불빛'); await answer('손전등 꺼 줘'); await heard(/손전등을 껐어요/); }
+    await answer('손전등 켜 줘'); const s = (await said()).at(-1); assert.match(s, /손전등을 켰어요|쓸 불이 없어요/); console.log(`   (${s})`); if (/켰어요/.test(s)) { const torch = () => sh('dumpsys media.camera').match(/Torch for camera id \S+ turned (on|off)/)?.[1]; await until(() => torch() === 'on', '불빛이 정말 켜짐'); await answer('손전등 꺼 줘'); await heard(/손전등을 껐어요/); await until(() => torch() === 'off', '불빛이 정말 꺼짐'); }
     assert.notEqual(front(), 'com.google.android.permissioncontroller'); sh('pm grant app.mallo android.permission.CAMERA');
   });
   const listen = (on) => sh(`cmd notification ${on ? 'allow' : 'disallow'}_listener app.mallo/app.mallo.Letters`), ways = ED === 'full' ? ['그 앱에 바로 말해서', '이어폰 버튼을 누른 것처럼'] : ['이어폰 버튼을 누른 것처럼'];

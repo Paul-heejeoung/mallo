@@ -28,7 +28,10 @@ const step = async (n, f) => { if (only && !only.test(n)) return; const t = Date
 const rows = (uri, where) => { const r = sh(`content query --uri ${uri} --projection _id --where "${where}"`); return [...r.matchAll(/_id=(\d+)/g)].map((m) => m[1]); };
 
 sh('cmd statusbar collapse'); const AX = 'enabled_accessibility_services', had = sh(`settings get secure ${AX}`), bare = () => { sh(`settings delete secure ${AX}`); sh('settings put secure accessibility_enabled 0'); }, hands = () => { if (ED === 'full') { sh(`settings put secure ${AX} app.mallo/app.mallo.Hands`); sh('settings put secure accessibility_enabled 1'); } }; // 전체판은 접근성을 켠 채로 쓴다
-if (!only) { adb('install', '-r', '-d', APK); sh('pm clear app.mallo'); for (const p of ['RECORD_AUDIO', 'POST_NOTIFICATIONS', 'CAMERA']) sh(`pm grant app.mallo android.permission.${p}`); hands(); sh('am start -W -n app.mallo/.MainActivity'); await attach(); await until(() => ev('!!mallo.pending'), '처음 인사'); await hear('괜찮아요'); await idle(); }
+const bound = async () => { if (ED !== 'full') return; for (let i = 0; i < 2; i++) { try { return await until(() => ev('mallo.platform.phone.ready()'), '접근성 켜짐', 8000); } catch (e) { if (i) throw e; bare(); await wait(1500); hands(); } } }; // 접근성이 붙은 뒤에 시작한다
+sh('cmd notification set_dnd off'); // 앞 시험이 켜 둔 채 끝났을 수 있다
+if (!only) { bare(); await wait(1500); adb('install', '-r', '-d', APK); // 붙어 있는 채로 앱을 바꾸면 고장 난 서비스로 남아 다시 붙지 않는다
+  sh('pm clear app.mallo'); for (const p of ['RECORD_AUDIO', 'POST_NOTIFICATIONS', 'CAMERA']) sh(`pm grant app.mallo android.permission.${p}`); hands(); sh('am start -W -n app.mallo/.MainActivity'); await attach(); await until(() => ev('!!mallo.pending'), '처음 인사'); await hear('괜찮아요'); await idle(); await bound(); }
 
 const clean = { 소리() { sh('cmd audio set-ringer-mode NORMAL'); }, 연락처() { for (const id of rows('content://com.android.contacts/raw_contacts', "sync1='mallo-test'")) sh(`content delete --uri content://com.android.contacts/raw_contacts/${id}?caller_is_syncadapter=true`); }, 사진() { sh('rm -f /sdcard/Pictures/mallo-*.jpg'); sh('content call --uri content://media/ --method scan_volume --arg external_primary'); } };
 try {

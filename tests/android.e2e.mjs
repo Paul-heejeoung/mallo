@@ -125,6 +125,15 @@ try {
     post({ who: '형', room: '가족', text: '몇 시에 와' }); await wait(700); await mark(); await hear('새 카톡 왔어?'); await said(/가족 방, 방금\. 형이, 몇 시에 와/); await idle();
     post({ who: '이모', room: '친척', text: '설에 보자', old: true }); await wait(700); await mark(); await hear('새 카톡 왔어?'); await said(/친척 방, 방금\. 이모가, 설에 보자/); await idle();
   });
+  await step('휴대폰이 가려서 넘겨준 문자: 없다고 하지 않고, 물어본 뒤 그 대화를 연다 (안드로이드 15부터)', async () => {
+    const SMS = +sh('getprop ro.build.version.sdk') < 35 ? '' : sh('cmd role get-role-holders android.app.role.SMS').trim(); if (!/messag/.test(SMS)) return console.log('  (이 휴대폰에서는 볼 수 없어 건너뜀)');
+    const send = (n, t) => adb('emu', 'sms', 'send', n, t); sh(`cmd notification allow_listener ${LETTERS}`); sh(`pm grant ${SMS} android.permission.POST_NOTIFICATIONS || true`);
+    send('01099990000', '인증번호 482913 입니다'); await until(() => /mSensitiveContent=true/.test(sh(`dumpsys notification --noredact | grep -A90 'pkg=${SMS}' | grep mSensitiveContent || true`)), '휴대폰이 가림', 15000); await wait(800);
+    await page.ev(async () => { const m = window.mallo; m.seen ??= new Map(); for (const t of await m.platform.messages.list()) m.seen.set(t.id, t.items.at(-1).time); }); // 전에 와 있던 다른 문자는 들으신 것으로 친다
+    await mark(); await hear('방금 온 문자 읽어 줘'); await said(/방금 온 문자( \d+개)?는 휴대폰이 중요한 내용일 수 있다고 보고 가려 두어서, 저는 읽지 못해요/); assert.ok(!(await spoken()).some((x) => /새로 온 문자는 없어요|482913/.test(x))); await until(() => page.ev('!!window.mallo.pending'), '여쭘');
+    await hear('네'); await until(() => front() === SMS, '문자 앱이 열림', 15000); await wait(1500); assert.match(tree(), /482913/, '그 대화가 열려 있다'); sh('input keyevent KEYCODE_HOME'); await wait(500); sh("am start -n app.mallo/.MainActivity"); await idle();
+    send('01099990000', '저녁에 봐'); await wait(3000);
+  });
   await step('카카오톡 먼저 보내기: 친구를 찾아 보내고, 같은 이름이 둘이면 보내지 않는다', async () => {
     await mark(); await hear('김철수한테 지금 간다고 카톡 보내 줘'); await said(/김철수에게 카카오톡으로, 지금 간다, 이렇게 보낼까요/); await hear('네'); await said(/김철수에게 보냈어요/, 40000); assert.ok(chat().includes('SENT 김철수 = 지금 간다')); await until(() => front() === 'app.mallo', '말로로 돌아옴'); shot('9-sent'); await idle();
     await mark(); await hear('박영희한테 늦는다고 카톡 보내 줘'); await said(/보낼까요/); await hear('네'); await said(/이름이 여럿이라 보내지 않았어요/, 40000); assert.ok(!chat().includes('SENT 박영희')); await idle();
