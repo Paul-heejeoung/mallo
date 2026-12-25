@@ -214,7 +214,9 @@ test('엄마에게 뭐라고 보낼까요에 방금 쓴 글이라고 하시면 �
   const y = await phone(); y.task = () => done('혈압약은 아침에 드세요.', { private: true }); await say(y.m, '혈압약 언제 먹는지 정리해 줘'); await until(() => y.m.pending); await say(y.m, '아니 옆에 사람 있어'); await until(() => !y.m.busy); await say(y.m, '이거 복사해 줘'); assert.deepEqual(cards(y.p), []); assert.match(last(y.p), /^가려 둔 내용이 있어요\./);
 });
 test('보내 달라는 말 전체가 덮일 때만 받는다', () => {
-  for (const t of ['문자 보내 줘', '엄마한테 카톡 보내 줘', '사진 보내 줘', '이 사진 엄마한테 보내 줘', '파일 보내 줘', '택배 보내 줘', '엄마한테 전화번호 보내 줘', '화면 복사해 줘', '열쇠 복사해 줘', '이거 번역해서 보내 줘', '엄마한테 늦는다고 보내 줘', '안부 전해 줘', '이거 버려 줘', '보내는 방법 알려 줘', '이 글 요약해 줘', '인증번호 영희한테 보내 줘', '날씨 영희한테 보내 줘', '말로 알려 줘', '말로 소개해 줘']) { assert.equal(lite.pass(t), null, t); assert.equal(lite.pass(t, true), null, t); }
+  for (const t of ['문자 보내 줘', '엄마한테 카톡 보내 줘', '사진 보내 줘', '이 사진 엄마한테 보내 줘', '파일 보내 줘', '택배 보내 줘', '영희 전화번호 엄마한테 보내 줘', '화면 복사해 줘', '열쇠 복사해 줘', '이거 번역해서 보내 줘', '엄마한테 늦는다고 보내 줘', '안부 전해 줘', '이거 버려 줘', '보내는 방법 알려 줘', '이 글 요약해 줘', '사진 엄마한테 보내 줘', '노래 할머니한테 보내 줘', '번호 보내 줘', '날씨 영희한테 보내 줘', '말로 알려 줘', '말로 소개해 줘']) { assert.equal(lite.pass(t), null, t); assert.equal(lite.pass(t, true), null, t); }
+  for (const t of ['엄마한테 전화번호 보내 줘', '우리 집 주소 엄마한테 보내 줘']) { assert.deepEqual(lite.pass(t, true), { do: 'send', who: '엄마', text: null, app: null }, t); assert.equal(lite.pass(t, true, true), null, `${t}: 기억해 둔 것은 AI가 안다`); }
+  assert.deepEqual(lite.pass('인증번호 영희한테 보내 줘', false, true), { do: 'send', who: '영희', text: null, app: null, code: '인증번호' }); assert.equal(lite.pass('전화번호 복사해 줘')?.do, 'pass');
   for (const [t, who] of [['우리 딸한테 보내 줘', '우리 딸'], ['민서 엄마한테 이거 보내 줘', '민서 엄마'], ['큰 아들에게 이 글 보내 줘', '큰 아들']]) assert.equal(lite.pass(t)?.who, who, t);
 });
 test('말로를 남에게 알려 주시려는 말은 방금 드린 답이 아니라 말로 주소를 담는다. 받는 분 앞의 말은 이름이 아니다', async () => {
@@ -226,4 +228,15 @@ test('웹: 이름 없이 가까운 곳을 물으시거나, 경기와 택배와 �
     for (const o of [{ ai: null }, {}]) { const x = await web({ lite: L }); if ('ai' in o) x.m.ai = null; await say(x.m, t); assert.equal(links(x.p).at(-1), `네이버에서 ${q} 찾기`, t); assert.equal(x.sent.length, 0, t); assert.equal(x.m.pending, null, t); }
   for (const [t, re] of [['카톡 왜 안 돼', /메시지는 못 해요/], ['카톡은 돼?', /메시지는 못 해요/], ['내일 두 시에 안과 가는 거 일정에 넣어 줘', /달력은/], ['병원 예약 언제야', /달력은/], ['표 끊어 줘', /예매를 대신 하지 못해요\. 휴대폰의 앱이나 전화로/], ['말로 지워 줘', /지우실 것이 없어요/], ['톡백이 이상해', /휴대폰을 껐다 켜시면/], ['전화번호 저장해 줘', /휴대폰의 연락처 앱에서/]]) { const x = await web({ lite: { ...L, calendar: '달력은 못 해요.' } }); x.m.ai = null; await say(x.m, t); assert.match(heard(x.p), re, t); assert.equal(x.m.pending, null, t); assert.equal(links(x.p).length, 0, t); }
   for (const t of ['병원에서 뭐라고 했어', '야구가 뭐야', '택배 상자 버리는 법', '신문에 낼 글 써 줘', '은행 이자 계산해 줘', '일정 짜 줘']) { const x = await web({ lite: L }); await say(x.m, t); assert.equal(x.sent.length, 1, t); }
+});
+test('웹: 번호나 주소를 보내 달라고 하시면 받는 분을 바로 듣고 보낼 말을 여쭌다. 인증번호면 사기일 수 있다고 먼저 알린다', async () => {
+  for (const [t, who] of [['주소 엄마한테 보내 줘', '엄마'], ['엄마한테 우리 집 주소 보내 줘', '엄마'], ['계좌번호 아빠한테 카톡으로 보내 줘', '아빠']]) { const x = await phone(); x.m.ai = null; await say(x.m, t); assert.equal(x.m.pending?.question, `${who}에게 뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`, t); await say(x.m, '서울 강서구 화곡로 1'); assert.deepEqual(cards(x.p), ['서울 강서구 화곡로 1'], t); }
+  for (const t of ['인증번호 딸한테 보내 줘', '딸한테 인증번호 보내 줘', '딸한테 인증 번호 카톡으로 보내 줘']) { const x = await phone(); x.m.ai = null; await say(x.m, t); assert.match(x.m.pending?.question ?? '', /^인증\s?번호를 달라는 연락은 사기일 때가 많아요\. 보내시기 전에 딸에게 전화해서 확인하세요\. 그래도 보내시려면, 보낼 말만/, t); await say(x.m, t.length % 2 ? '아니' : '네'); assert.equal(last(x.p), '네, 보내지 않았어요.'); assert.equal(cards(x.p).length, 0); }
+  { const x = await phone(); await say(x.m, '인증번호 딸한테 보내 줘'); assert.match(x.m.pending?.question ?? '', /사기일 때가 많아요/); await say(x.m, '483920'); assert.deepEqual(cards(x.p), ['483920']); assert.equal(x.sent.length, 0, '번호가 AI로 가지 않는다'); }
+  for (const [t, re] of [['사진 엄마한테 보내 줘', /사진은 제가 보내지 못해요/], ['동영상 딸한테 카톡으로 보내 줘', /동영상은 제가 보내지 못해요\. 휴대폰의 사진 앱에서 동영상을/], ['딸한테 내 위치 보내 줘', /계신 곳은 제가 보내지 못해요/], ['여기가 어디야', /계신 곳을 알지 못해요/], ['5만원 엄마한테 보내 줘', /돈을 보내는 일은/]]) { const x = await phone(); x.m.ai = null; await say(x.m, t); assert.match(heard(x.p), re, t); assert.equal(x.m.pending, null, t); assert.equal(cards(x.p).length, 0, t); }
+  { const x = await phone(); x.m.ai = null; await all(x.m, '엄마한테 지금 간다고 카톡 보내 줘', '계좌번호 아빠한테 보내 줘'); assert.match(x.m.pending?.question ?? '', /^아빠에게 뭐라고 보낼까요/); } // 조금 전에 담아 드린 글을 대신 보내지 않는다
+});
+test('웹: 사진을 보신 뒤에 여기가 어디야라고 물으시면 사진 이야기로 듣는다', async () => {
+  const x = await web({ lite: L }); x.photo = '바닷가 사진이에요.'; await all(x.m, '이 사진 뭐야', '네'); const n = x.sent.length; await say(x.m, '여기가 어디야'); assert.ok(x.sent.length > n); assert.doesNotMatch(heard(x.p), /계신 곳을 알지 못해요/);
+  const y = await web({ lite: L }); await say(y.m, '여기가 어디야'); assert.equal(y.sent.length, 0); assert.match(heard(y.p), /계신 곳을 알지 못해요/);
 });

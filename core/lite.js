@@ -2,7 +2,7 @@
 // 못 하는 일에 AI를 권하면 어려운 로그인까지 하시고 헛걸음하신다. 까닭을 한마디로 말하고, 바로 누르실 수 있는 찾기 버튼을 드린다.
 import { josa, CARE } from './text.js';
 import { what, KAKAO } from './basic.js';
-import { told, INVITE } from './messages.js';
+import { told, INVITE, STUFF } from './messages.js';
 
 export const naver = (q) => ({ label: `네이버에서 ${q} 찾기`, url: `https://search.naver.com/search.naver?query=${encodeURIComponent(q)}` });
 const tube = (q) => ({ label: `유튜브에서 ${q} 찾기`, url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}` });
@@ -36,7 +36,6 @@ const HALL = /(도서관|박물관|미술관|복지관|주민\s?센터|행정\s?
 const DO = '예매|예약|주문|구매|구입|신청|발급|접수|배달|결제|가입';
 const ORDER = [is(`(.{0,24}?)(${DO})${J}(?:대신\\s?)?(?:해|부탁해|하고\\s?싶어|할래|해야\\s?(?:돼|해))${P}`), is(`(.{1,20}?)${J}(?:하나\\s?|한\\s?\\S\\s?)?(시켜|주문해|사|배달시켜|배달해|예약해|예매해)\\s?(?:줘|주세요|줄래|줘요)(?:요)?`), is(`(.{0,24}?(?:표|티켓|항공권|승차권))${J}(?:\\S{1,2}\\s?장\\s?)?(끊어|구해)\\s?(?:줘|주세요|줄래|줘요)(?:요)?`)];
 const CAB = is(`(?:(장애인|시각\\s?장애인|서울|교통\\s?약자)\\s?)*(복지\\s?콜|장콜|콜\\s?택시|택시|대리(?:\\s?(?:운전|기사))?(?:님)?)${J}(?:한\\s?대\\s?)?(?:불러|부르고\\s?싶어|부를래|잡아|호출해|호출|타고\\s?싶어|필요해)${P}`);
-const WHERE = is(`(?:(?:내가|나|제가|지금|여기가?|여긴)\\s?)*(?:(?:있는\\s?(?:곳|데)|위치)${J})?(?:어디(?:야|에\\s?있어|예요|에요|지|인지\\s?알려${P})|(?:내|현재|지금)\\s?위치${J}(?:알려|찾아|말해|확인해)${P})(?:요)?`);
 const WAY = is(`(?:(.{1,20}?)(?:까지|으로|로|에)?\\s?(?:가는\\s?(?:길|법|방법)|어떻게\\s?(?:가|가면\\s?돼|가야\\s?(?:돼|해)))|(.{1,20}?)(?:까지|으로|로)\\s?길|길\\s?안내|길\\s?찾기|길)${J}(?:${TELL}|안내해${P}|안내|뭐야|어떻게\\s?돼)?(?:요)?`);
 const RADIO = is(`(.{0,16}?)\\s?(라디오)${J}(?:틀어|켜|들려|듣고\\s?싶어)${P}`), SITE = is(`(유튜브|유투브|네이버|구글)(?:\\s?(?:앱|어플|홈페이지|사이트))?${J}(?:열어|켜|틀어|들어가|실행해|보여)${P}`), ADDR = { 유튜브: 'https://www.youtube.com/', 네이버: 'https://www.naver.com/', 구글: 'https://www.google.com/' };
 const MY = is(`(?:내|제|나의|내\\s?휴대폰|내\\s?핸드폰)\\s?(?:전화\\s?)?번호${J}(?:뭐야|몇\\s?번이야|${TELL})(?:요)?`);
@@ -93,8 +92,9 @@ function sorry(w, L) {
     case 'pause': return say('다른 앱의 소리는 제가 멈추지 못해요. 톡백이나 보이스오버를 쓰시면 두 손가락으로 두 번 탭하세요. 그러면 멈춰요.');
     case 'hang': return say('전화를 받거나 끊는 것은 제가 하지 못해요. 톡백이나 보이스오버를 쓰시면 두 손가락으로 두 번 탭해서 받고, 끊을 때도 그렇게 하세요.');
     case 'shot': return say('화면 캡처는 제가 하지 못해요. 갤럭시는 전원 버튼과 볼륨 내리기 버튼을, 아이폰은 옆 버튼과 볼륨 올리기 버튼을 함께 짧게 누르시면 찍혀요. 찍은 것을 들으시려면, 사진 설명해 줘라고 하고 그 사진을 골라 주세요.');
-    case 'app': return say(/^말로를/.test(w.why) ? '설치하지 않고 쓰시는 중이라 지우실 것이 없어요. 홈 화면에 추가해 두셨으면, 홈 화면에서 말로를 지우시면 돼요.' : w.app === '카메라' ? '사진을 찍어 저장하는 것은 제가 하지 못해요. 찍어서 무엇인지 들으시려면, 사진 설명해 줘라고 하세요.' : w.app === '플레이 스토어' ? '앱을 설치하는 것은 제가 하지 못해요. 갤럭시는 플레이 스토어, 아이폰은 앱 스토어에서 하시면 돼요.' : /지우는/.test(w.why) ? '앱을 지우는 것은 제가 하지 못해요. 휴대폰에서 직접 지우셔야 해요.' : w.app === '갤러리' ? '사진은 제가 보내지 못해요. 휴대폰의 사진 앱에서 사진을 고르고 공유를 누르시면 카카오톡으로 보낼 수 있어요.' : `${w.why} 휴대폰의 ${w.app} 앱에서 하시면 돼요.`);
+    case 'app': return say(/^말로를/.test(w.why) ? '설치하지 않고 쓰시는 중이라 지우실 것이 없어요. 홈 화면에 추가해 두셨으면, 홈 화면에서 말로를 지우시면 돼요.' : w.app === '카메라' ? '사진을 찍어 저장하는 것은 제가 하지 못해요. 찍어서 무엇인지 들으시려면, 사진 설명해 줘라고 하세요.' : w.app === '플레이 스토어' ? '앱을 설치하는 것은 제가 하지 못해요. 갤럭시는 플레이 스토어, 아이폰은 앱 스토어에서 하시면 돼요.' : /지우는/.test(w.why) ? '앱을 지우는 것은 제가 하지 못해요. 휴대폰에서 직접 지우셔야 해요.' : w.app === '갤러리' ? `${w.thing ?? '사진'}은 제가 보내지 못해요. 휴대폰의 사진 앱에서 ${w.thing ?? '사진'}을 고르고 공유를 누르시면 카카오톡으로 보낼 수 있어요.` : `${w.why} 휴대폰의 ${w.app} 앱에서 하시면 돼요.`);
     case 'money': return say('돈을 보내는 일은 안전을 위해 제가 하지 않아요. 은행 앱에서 직접 하시거나, 은행에 전화해서 물어보세요.');
+    case 'where': return say('저는 계신 곳을 알지 못해요. 휴대폰의 시리나 빅스비, 구글 어시스턴트에게 여기가 어디야라고 물어보세요.');
     case 'bank': return say('통장 내용은 제가 보지 못해요. 은행 앱에서 보시거나, 은행에 전화해서 물어보세요.');
     case 'torch': return say('손전등은 제가 켜거나 끄지 못해요. 시리나 빅스비, 구글 어시스턴트에게 손전등 켜 줘라고 하시면 돼요.');
     case 'power': return say('휴대폰 전원은 제가 끄지 못해요. 갤럭시는 전원 버튼과 볼륨 내리기 버튼을, 아이폰은 옆 버튼과 볼륨 버튼을 함께 길게 누르시면 전원 끄기가 나와요.');
@@ -123,7 +123,6 @@ export function cannot(text, L, ai = false) {
   if ((m = t.match(RADIO))) { const l = naver(`${tidy(`${m[1]} 라디오`)} 듣기`); return { say: `여기서는 라디오를 틀어 드리지 못해요. ${press(l)}`, link: l }; }
   if (MY.test(t)) return { say: '쓰시는 전화번호는 제가 알지 못해요. 휴대폰 설정에 적혀 있어요.' };
   if ((m = t.match(CAB))) { const drive = /대리/.test(m[2]), l = naver(drive ? '대리운전 전화번호' : /장애인|복지|장콜|약자/.test(t) ? '장애인 콜택시 전화번호' : '콜택시 전화번호'); return { say: `여기서는 ${drive ? '대리운전을' : '택시를'} 부르지 못해요. ${press(l)}`, link: l }; }
-  if (WHERE.test(t)) return { say: '저는 계신 곳을 알지 못해요. 휴대폰의 시리나 빅스비, 구글 어시스턴트에게 여기가 어디야라고 물어보세요.' };
   if ((m = t.match(WAY)) && !((m[1] ??= m[2]) && (/(고|서|면|는|데|인생|성공|천국)$/.test(m[1]) || points(t)))) { const to = tidy(m[1] ?? ''); if (!to || /^((우리|내|저희)\s?)?(집|회사|직장|학교|사무실)$/.test(to)) return { say: '여기서는 길을 찾아 드리지 못해요. 시청역 가는 길 알려 줘처럼 가실 곳을 넣어 말씀하시면, 네이버에서 찾는 버튼을 드려요.' }; const l = naver(`${to} 가는 길`); return { say: `여기서는 길을 찾아 드리지 못해요. ${press(l)}`, link: l }; }
   if (!TALK.test(t) && !/어디|어떻게|어느|언제|누가|누구|무엇|무슨|뭐|뭘|얼마|몇\s|꼭|(해도|하면|해야)\s?(돼|되|하)/.test(t)) for (const re of ORDER) if ((m = t.match(re)) && !/(고|서|면)$/.test(m[1].trim()) && !points(t)) {
     const did = is(DO).test(m[2]) ? m[2] : m[2].replace(/해$/, '').replace(/^(시켜|사|배달시켜|배달)$/, '주문').replace(/^(끊어|구해?)$/, '예매'), thing = tidy(m[1]).replace(/^(표|티켓|승차권)$/, ''); if (/^(운동|공부|인사|소개|연습|일|심부름)$/.test(thing)) return null;
@@ -139,20 +138,23 @@ export function instead(text) { const t = clean(text), m = t.length <= 40 && !TA
 
 // ── 남에게 보낼 글 ──
 // 웹은 앱을 정해 열 수도, 받는 분을 넣어 드릴 수도 없다. 보내기 창과 복사는 누르신 그 순간에만 되므로, 글을 담은 버튼을 드리고 나머지는 직접 하시게 한다
-const MADE = '(?:(?:쓴|써\\s?준|지은|지어\\s?준|한|말한|말해\\s?준|알려\\s?준|읽어\\s?준|답한|대답한|만든|만들어\\s?준|보여\\s?준)\\s?)', THING = '(?:거|것|걸|글|답|대답|답변|내용|문자|편지|말|문장|인사말|메시지|카톡)(?:을|를|은|는|도|이|좀)?(?=\\s|$)';
+const MADE = '(?:(?:쓴|써\\s?준|지은|지어\\s?준|한|말한|말해\\s?준|알려\\s?준|읽어\\s?준|답한|대답한|만든|만들어\\s?준|보여\\s?준)\\s?)', THING = '(?:거|것|걸|글|답|대답|답변|내용|문자|편지|말|문장|인사말|메시지|카톡|(?:전화\\s?)?번호|주소)(?:을|를|은|는|도|이|좀)?(?=\\s|$)';
 const IT = new RegExp(`(^|\\s)(?:(?:(?:방금|아까|지금|네가|말로가|이|그|저)\\s?)+${MADE}?|${MADE})${THING}`), BARE = new RegExp(`^\\s*${THING}\\s*$`), GIVE = is(`(.*?)\\s?(?:(?:좀|다시|한\\s?번|빨리)\\s?)*(복사|공유|보내|전송|전해)(?:하|해)?${P}`);
 /** 받는 분. "날씨 영희"나 "도착했다고 딸"은 이름이 아니다 */
 const WHOM = /^\s*((?:(?:우리|내|제|저희|큰|작은|첫째|둘째|셋째|막내|친구|옆집|앞집|윗집|아랫집)\s)?[^\s]{1,8}|[가-힣]{2,4}\s(?:엄마|아빠|씨|님|선생님|이모|고모|삼촌|언니|누나|오빠|형|할머니|할아버지|아줌마|아저씨|사장님|과장님|부장님|팀장님|대리님))\s?(?:한테|에게|께)(?=\s)/;
+/** 받는 분과 함께 말씀하신 보낼 것. 번호나 주소는 보낼 말로 직접 말씀하시면 되고, 사진이나 노래는 글이 아니라 담아 드릴 수 없다 */
+const SPELL = /^\s*(?:(?:우리|내|제|저희)\s)?(?:집\s?)?((?:(?:인증|비밀|전화|휴대폰|핸드폰|계좌|카드|주민|주민\s?등록|우편)\s?)?번호|주소|일정)(?:을|를|은|는|도|좀)?(?=\s)/, STRAY = new RegExp(`^\\s*${STUFF}`), CODE = /(인증|비밀|카드|주민|주민\s?등록)\s?번호/;
 /** 남에게 말로를 알려 주시려는 말. "말로 알려 줘"는 소리로 알려 달라는 말이다 */
 const TELLS = is(`(?:말로\\s?앱|이\\s?앱|말로를|말로\\s?(?:주소|링크))(?:\\s?(?:주소|링크))?(?:을|를)?\\s(?:좀\\s?)?(\\S{1,8}(?:\\s\\S{1,6})?)\\s?(?:한테|에게|께)\\s?(?:좀\\s?)?(?:보내|알려|공유해|소개해|추천해)${P}|(?:말로|말로를|말로\\s?앱|이\\s?앱)(?:을|를|좀)?\\s?공유(?:해)?${P}|(?:말로|이\\s?앱|말로\\s?앱)\\s?(?:주소|링크)(?:을|를|좀)?\\s?(?:보내|공유해|복사해)${P}`);
-/** 방금 드린 글을 보내거나 복사해 달라는 말. fresh: 조금 전에 담아 드린 글이 있어 "엄마한테 보내 줘"만으로도 그 글을 가리킨다 */
-export function pass(text, fresh = false) {
+/** 방금 드린 글을 보내거나 복사해 달라는 말. fresh: 조금 전에 담아 드린 글이 있어 "엄마한테 보내 줘"만으로도 그 글을 가리킨다. ai: 기억해 둔 주소나 번호는 AI가 알고 써 드릴 수 있어 맡긴다 */
+export function pass(text, fresh = false, ai = false) {
   const inv = text.trim().replace(/[.!?~…]+$/, '').match(TELLS); if (inv) return { do: 'send', who: inv[1] ?? null, text: INVITE, app: null };
   const m = clean(text).replace(/^(네|예|응|그래|좋아)[,\s]+/, '').match(GIVE); if (!m) return null;
-  const copy = m[2] === '복사'; let rest = ` ${m[1]} `, it = m[2] === '공유', who = null, app = null;
-  rest = rest.replace(IT, () => { it = true; return ' '; }).replace(/(^|\s)(카카오톡|카톡|톡|문자|메시지|이?메일)(으로|로|에)(?=\s)/, (_, a, n) => { app = /문자|메시지/.test(n) ? 'sms' : /메일/.test(n) ? 'mail' : 'kakao'; return ' '; }).replace(WHOM, (_, n) => { who = n; return ' '; });
+  const copy = m[2] === '복사'; let rest = ` ${m[1]} `, it = m[2] === '공유', who = null, app = null, own = null;
+  rest = rest.replace(IT, () => { it = true; return ' '; }).replace(/(^|\s)(카카오톡|카톡|톡|문자|메시지|이?메일)(으로|로|에)(?=\s)/, (_, a, n) => { app = /문자|메시지/.test(n) ? 'sms' : /메일/.test(n) ? 'mail' : 'kakao'; return ' '; });
+  const cut = () => { if (!it && !copy) rest = rest.replace(SPELL, (_, n) => { own = n; return ' '; }); }; cut(); if (!copy && !it && STRAY.test(rest)) return null; rest = rest.replace(WHOM, (_, n) => { who = n; return ' '; }); cut(); if (own && (!who || ai && !CODE.test(own))) return null;
   if (copy ? who || app || rest.trim() && !BARE.test(rest) : rest.trim()) return null;
-  return copy || it || fresh ? { do: 'pass', copy, it, who, app } : { do: 'send', who, text: null, app };
+  return copy || it || fresh && !own ? { do: 'pass', copy, it, who, app } : { do: 'send', who, text: null, app, ...(CODE.test(own) ? { code: own } : {}) };
 }
 const step = ({ who, app }, send) => { const n = app === 'sms' ? '메시지' : app === 'mail' ? '메일' : '카카오톡', to = who ? josa(who, '을/를') : '받는 분을'; return send ? `화면의 보내기 창 열기 버튼을 누르고 ${josa(n, '을/를')} 고른 다음, ${to} 찾아 보내세요.` : `화면의 글 복사하기 버튼을 누르고, ${n}${app === 'sms' || app === 'mail' ? ' 앱' : ''}에서 ${to} 찾아 붙여 넣으세요.`; };
 /** 보내기 부탁. c: 말하기와 여쭙기, 버튼에 담기(card), 방금 드린 글(made)을 app.js가 빌려준다. r: messages.js의 parse, 위의 pass, 또는 AI가 써 드린 글({do: 'wrote', text}) */
@@ -166,7 +168,7 @@ export async function give(c, r) {
     c.card(x.text, o); return c.say(r.copy ? `화면의 글 복사하기 버튼을 누르시면 ${josa(n, '이/가')} 복사돼요.` : phone ? `${josa(n, '을/를')} 담았어요. ${step(o, send)}` : `여기서는 보내지 못해요. 화면의 글 복사하기 버튼을 누르시면 ${josa(n, '이/가')} 복사돼요. 메일이나 카카오톡에 붙여 넣어 보내세요.`);
   }
   if (r.do === 'read' || !phone) return c.say(pf.lite.letters);
-  let text = r.text ?? null; if (text == null) { const a = await c.ask(`${r.who ? `${r.who}에게 ` : ''}뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`); if (c.quit(a)) return c.say('네, 보내지 않았어요.'); if (!clean(a).replace(/\s?(요|이요|로|으로)$/, '').replace(IT, '').trim() && c.made()) return give(c, { do: 'pass', copy: false, it: true, who: r.who ?? null, app: r.app ?? null }); text = told(a); } // "방금 쓴 글"은 보낼 말이 아니라 그 글이다
+  let text = r.text ?? null; if (text == null) { const a = await c.ask(r.code && r.who ? `${josa(r.code, '을/를')} 달라는 연락은 사기일 때가 많아요. 보내시기 전에 ${r.who}에게 전화해서 확인하세요. 그래도 보내시려면, 보낼 말만 그대로 말씀해 주세요.` : `${r.who ? `${r.who}에게 ` : ''}뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`); if (c.quit(a) || r.code && /^(네|예|응|어|그래|알았어|알겠어|아니|아냐|아니야|싫어|됐어|괜찮아|고마워)(요)?[.!]?$/.test(a.trim())) return c.say('네, 보내지 않았어요.'); if (!clean(a).replace(/\s?(요|이요|로|으로)$/, '').replace(IT, '').trim() && c.made()) return give(c, { do: 'pass', copy: false, it: true, who: r.who ?? null, app: r.app ?? null }); text = told(a); } // "방금 쓴 글"은 보낼 말이 아니라 그 글이다
   const o = { who: r.who ?? null, app: r.app ?? null, mine: true }; c.card(text, o); return c.say(`보낼 글이에요. ${text.replace(/([^.!?~…])$/, '$1.')} ${step(o, send)}`);
 }
 /** AI가 써 준 글. 버튼에 담기 전에 꼭 들려드린다. 답에 빠져 있으면 넣는다 */

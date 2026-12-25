@@ -292,7 +292,7 @@ export class Mallo {
     if (!this.platform.messages && this.platform.full === undefined && !forced && !this.pending && !this.agent && !this.busy) {
       const r = parse(text), paper = !this.platform.eyes && (eyes.wants(text) || eyes.wantsDate(text) || eyes.wantsMoney(text));
       if (this.platform.lite) { // 웹: 방금 드린 글을 보내 달라고 하시거나, 보낼 글을 고치신다
-        const d = this.draft && this.now() - this.draft.at < 600000 ? this.draft : null, fix = d?.mine && FIX(text) && change(text, d.who ?? '', d.text), s = lite.pass(text, !!d), g = fix ? { do: 'send', app: d.app, who: fix.who ?? d.who, text: fix.text ?? null } : s && (s.it || s.copy || s.text) || !r || r.soft ? s : r;
+        const d = this.draft && this.now() - this.draft.at < 600000 ? this.draft : null, fix = d?.mine && FIX(text) && change(text, d.who ?? '', d.text), s = lite.pass(text, !!d, !!this.ai), g = fix ? { do: 'send', app: d.app, who: fix.who ?? d.who, text: fix.text ?? null } : s && (s.it || s.copy || s.text) || !r || r.soft ? s : r;
         if (g) { this.platform.signal('heard'); return this.#guard(() => this.#give(g)); }
       }
       if (r && !r.soft || paper) { this.platform.signal('heard'); return this.#guard(() => (!paper && this.platform.pc && r.app !== 'sms' && !/문자/.test(text) ? this.#deskTalk(r, text) : this.speaker.say(paper ? '컴퓨터에서는 카메라로 종이를 읽지 못해요. 휴대폰 말로에서는 할 수 있어요. 그림 파일이면 열어 두시고, 그림에 있는 글자 읽어 줘라고 하세요.' : `컴퓨터에서는 ${this.platform.pc ? '문자를' : '카카오톡과 문자를'} 읽거나 보내지 못해요. 휴대폰 말로에서는 할 수 있어요.`))); }
@@ -535,8 +535,9 @@ export class Mallo {
       for (const t of text.split(/(?<=[.?!,])\s+/)) { const w = screen.wants(t, true); if (w && w.sure !== false && w.do !== 'windows' && !w.into) return this.#onScreen(w, t); }
       if (/(화면|창|팝업|페이지|공지|오류|에러|경고|표|단추|버튼)/.test(text) && /(읽어|말해|알려|찾아|뭐|뭘|무슨|왜|됐)/.test(text) && await pf.phone.ready().catch(() => false)) return this.#onScreen({ do: 'read', part: true }, text);
     }
-    const no = pf.full === false && basic.what(text), way = no && basic.reply(no); if (way) return this.#cannot(way); // AI를 이어도 못 하는 일이면 AI를 권하지 않는다
-    const web = pf.lite && !['weather', 'time', 'date'].includes(intent) && (intent === 'news' ? lite.news(pf.lite) : lite.cannot(text, pf.lite, !!this.ai)); if (web) return this.#web(web); // 웹에서는 AI를 이어도 못 하는 일이다
+    const seen = this.ai && this.shot && this.now() - this.shot.at < 600000 && basic.what(text)?.k === 'where'; // 사진을 보신 뒤의 "여기가 어디야"는 사진 속의 곳을 물으신 것이다
+    const no = !seen && pf.full === false && basic.what(text), way = no && basic.reply(no); if (way) return this.#cannot(way); // AI를 이어도 못 하는 일이면 AI를 권하지 않는다
+    const web = !seen && pf.lite && !['weather', 'time', 'date'].includes(intent) && (intent === 'news' ? lite.news(pf.lite) : lite.cannot(text, pf.lite, !!this.ai)); if (web) return this.#web(web); // 웹에서는 AI를 이어도 못 하는 일이다
     const cant = (pf.trial ?? pf.lite)?.[intent]; if (cant) return say(cant);
     if (ANSWERS[intent]) { for (const a of ANSWERS[intent]) if (await say(a) === 'stopped') return; return; }
     switch (intent) {
