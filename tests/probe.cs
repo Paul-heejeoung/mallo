@@ -106,7 +106,7 @@ static class Probe {
     }
     // 관리자 권한 창에서 단축키를 누르셨을 때, 그 단축키를 등록해 둔 보통 권한 프로그램은 앞으로 나올 수 있나
     static void Tall() {
-        new Thread(() => { for (;; Thread.Sleep(30)) if (File.Exists("tall.key")) { File.Delete("tall.key"); foreach (var (k, up) in new[] { (17, false), (16, false), (32, false), (32, true), (16, true), (17, true) }) { SendInput(1, new[] { K(k, up) }, 40); Thread.Sleep(15); } } }) { IsBackground = true }.Start();
+        new Thread(() => { for (;; Thread.Sleep(30)) if (File.Exists("tall.key")) { try { File.Delete("tall.key"); } catch (IOException) { continue; } /* 저쪽이 아직 쓰고 있다 */ foreach (var (k, up) in new[] { (17, false), (16, false), (32, false), (32, true), (16, true), (17, true) }) { SendInput(1, new[] { K(k, up) }, 40); Thread.Sleep(15); } } }) { IsBackground = true }.Start();
         for (;;) { while (!File.Exists("tall.flag")) Thread.Sleep(50); var f = new Form { Text = "관리자 창", Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(240, 160) }; var w = new System.Windows.Forms.Timer { Interval = 50, Enabled = true }; w.Tick += (s, e) => { if (!File.Exists("tall.flag")) f.Close(); }; f.Shown += (s, e) => Raise(f.Handle); Application.Run(f); w.Dispose(); }
     }
     sealed class Caller : Form {
