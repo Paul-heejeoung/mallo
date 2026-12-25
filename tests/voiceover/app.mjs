@@ -1,5 +1,5 @@
 // 말로 맥판을 진짜 보이스오버로, 키보드만으로 써 보고 들리는 말을 그대로 적는다. 깃허브의 맥에서만 돈다(먼저 ready.sh).
-// 사용: node tests/voiceover/app.mjs (--app /Applications/Mallo.app | --source) [--out 폴더] [--only ear,first,weather,...] [--sec 430] [--models 소리 알아듣기 모델 폴더]
+// 사용: node tests/voiceover/app.mjs (--app /Applications/Mallo.app | --source) [--out 폴더] [--only ear,first,weather,...] [--mic BlackHole: 스피커 소리가 마이크로 들어가게] [--sec 430] [--models 소리 알아듣기 모델 폴더]
 //  --app 공개된 앱을 켠다 / --source 이 저장소의 소스를 일렉트론으로 켠다(먼저 npm run bundle)
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { Hands, Sound, Ear, Book, startVO, stopVO, inside, memo, writer, osa, sh, wait, flat } from './mac.mjs';
@@ -16,17 +16,23 @@ async function tabTo(re, key = 'tab', max = 30) { let v; for (let i = 0; i <= ma
 const input = async () => { const n = await tabTo(/^메시지 입력/); await calm(); if (n) book.say(`    (입력란까지 탭 ${n}번)`); };
 /** 입력란에 쓰고 엔터 */
 async function ask(text, o = {}) { await input(); await hands.text(text); await wait(600); await calm(); return step(`"${text}" 쓰고 엔터`, () => hands.key('enter'), { least: 3500, quiet: 2500, ...o }); }
-const see = async (name = '') => book.say(`    말로 안${name ? `(${name})` : ''}: ${JSON.stringify(await page.eval(`({ reader: mallo.speaker.reader, state: document.documentElement.dataset.state, active: document.activeElement?.textContent?.trim().slice(0, 60) || document.activeElement?.id, hasFocus: document.hasFocus(), last: [...document.querySelectorAll('#log .turn')].at(-1)?.innerText.slice(0, 400), choices: [...document.querySelectorAll('#choices button')].map((x) => x.textContent) })`))}`);
+const see = async (name = '') => book.say(`    말로 안${name ? `(${name})` : ''}: ${JSON.stringify(await page.eval(`({ reader: mallo.speaker.reader, state: document.documentElement.dataset.state, at: document.activeElement?.tagName, active: document.activeElement?.textContent?.trim().slice(0, 60) || document.activeElement?.id, hasFocus: document.hasFocus(), last: [...document.querySelectorAll('#log .turn')].at(-1)?.innerText.slice(0, 400), choices: [...document.querySelectorAll('#choices button')].map((x) => x.textContent) })`))}`);
 const cursor = () => (hands.ear === '오사스크립트' ? osa('tell application "VoiceOver" to return text under cursor of vo cursor') : hands.do('cursor')).then(flat, (e) => `(못 물음: ${e.message})`);
 /** 보이스오버 키와 화살표로 그 자리까지 간다. 지나는 것마다 적는다 */
 async function voTo(re, key = 'ctrl+alt+right', max = 14) { for (let i = 0; i <= max; i++) { if (re.test(await cursor())) return i; await step(`보이스오버 키와 ${/right/.test(key) ? '오른쪽' : '왼쪽'} 화살표 ${i + 1}번`, () => hands.key(key), { least: 700, quiet: 900 }); } throw new Error(`보이스오버 커서로 가지 못함: ${re}. 지금은 ${await cursor()}`); }
 const go = async (bundle) => { for (let i = 0; i < 4; i++) { await hands.do('raise', { bundle }); await wait(500); if ((await hands.front()).bundle === bundle) return; } throw new Error(`${bundle}을 앞으로 가져오지 못함`); };
+/** 마이크를 써도 되는지 맥이 묻는 창이 떠 있으면, 들리는 대로 가서 허용을 누른다 */
+async function allow() {
+  if ((await hands.front()).bundle !== 'com.apple.UserNotificationCenter') return;
+  for (let i = 0; i < 4 && !/^(Allow|허용)(?! ?안)/.test(await cursor()); i++) await step('마이크를 묻는 창에서 보이스오버 키와 오른쪽 화살표', () => hands.key('ctrl+alt+right'), { least: 700, quiet: 900, most: 4000 });
+  await step('허용에서 보이스오버 키와 스페이스', () => hands.key('ctrl+alt+space'), { least: 4500, quiet: 2500 }); await see();
+}
 /** 파인더에서 두 번 누른 것처럼 연다 */
 async function open(name, { fresh = false, more = '' } = {}) {
   if (fresh || !data) data = fs.mkdtempSync(path.join(os.tmpdir(), 'mallo-vo-'));
   const cmd = src ? `open -n -a "${path.resolve('node_modules/electron/dist/Electron.app')}" --env MALLO_DATA="${data}" --args "${process.cwd()}" --remote-debugging-port=${PORT} ${more}` : `open -n -a "${path.resolve(arg('app'))}" --args --remote-debugging-port=${PORT} --user-data-dir="${data}" ${more}`;
   await step(name, async (t) => { const r = sh(cmd); if (r) book.say(`    ${r}`); for (let i = 0; i < 150 && !hands.all.some((e) => e.t >= t && e.k === '앞' && e.bundle === APP); i++) await wait(200); }, { least: 6000, quiet: 3500, most: 80000 });
-  page = await inside(PORT); await see();
+  page = await inside(PORT); await see(); await allow();
 }
 const quit = async () => { page?.close(); page = null; await go(APP); await step('커맨드 Q로 끝내기', () => hands.key('cmd+q'), { least: 1500, quiet: 1200 }); for (let i = 0; i < 30 && /^\d/.test(sh(`pgrep -f -- "--remote-debugging-port=${PORT}"`)); i++) await wait(200); };
 /** 한 갈래. 막히면 적고 화면을 찍은 뒤 다음 갈래로 간다. need: 이만큼(초) 남지 않았으면 건너뛴다 */
@@ -34,11 +40,14 @@ async function part(key, title, fn, need = 45) {
   if (!want(key)) return; if (Date.now() > until - need * 1000) return book.say(`\n(시간이 모자라 건너뜀: ${title})`); book.head(title);
   try { await fn(); } catch (e) { book.say(`✖ ${e.stack}`); process.exitCode = 1; book.shot(`error-${key}`); try { await go(APP); await hands.key('esc'); await hands.key('esc'); await calm(); } catch { /* 다음 갈래에서 다시 본다 */ } }
 }
-const right = async (n) => { for (let i = 1; i <= n; i++) await step(`보이스오버 키와 오른쪽 화살표 ${i}번`, () => hands.key('ctrl+alt+right'), { least: 700, quiet: 800 }); };
-const tabs = async (n) => { for (let i = 1; i <= n; i++) await step(`탭 ${i}번`, () => hands.key('tab'), { least: 700, quiet: 800 }); };
+// 돌아다닐 때는 안내("이 버튼을 클릭하려면…")가 끝나기를 기다리지 않고 다음 글쇠를 누른다. 첫 번째만 끝까지 듣는다
+const each = (i) => ({ least: 700, quiet: 800, most: i > 1 ? 4500 : 20000 });
+const right = async (n) => { for (let i = 1; i <= n; i++) await step(`보이스오버 키와 오른쪽 화살표 ${i}번`, () => hands.key('ctrl+alt+right'), each(i)); };
+const tabs = async (n) => { for (let i = 1; i <= n; i++) await step(`탭 ${i}번`, () => hands.key('tab'), each(i)); };
 
 try {
   book.say(`# 보이스오버로 말로 써 보기 (${new Date().toISOString()})\n${sh('sw_vers').replace(/\s+/g, ' ')} · ${src ? `소스 ${sh('git rev-parse --short HEAD')}` : `공개된 판 ${sh(`defaults read "${path.resolve(arg('app'))}/Contents/Info" CFBundleShortVersionString`)}`}\n${JSON.stringify(await hands.do('env'))}`);
+  if (arg('mic') != null) book.say(`    마이크: ${sh(`build/vo-hand --mic "${arg('mic')}"`)}`);
   await sound.start((t) => book.say(t)); await memo(hands, out); await step('보이스오버 켜기 (텍스트 편집기가 앞에 있음)', () => startVO(hands, (t) => book.say(t)), { least: 3000, quiet: 2500 }); book.shot('voiceover');
 
   await part('ear', '귀 시험: 글이 나온 때와 소리가 난 때', async () => {
@@ -51,16 +60,16 @@ try {
   book.head('처음 켜기'); await open('말로를 처음 열기', { fresh: true }); book.shot('first'); book.say(`    보이스오버 커서 아래: ${await cursor()}`);
   await part('first', '처음 켠 화면에서 돌아다니기', async () => { await right(8); await tabs(7); });
   await part('weather', '날씨 묻기 (글로)', async () => {
-    await ask('오늘 날씨', { least: 6000, quiet: 3000 }); await see(); book.shot('weather'); await ask('수원', { least: 7000, quiet: 3000 }); await see(); await right(4); await tabs(2);
+    await ask('오늘 날씨', { least: 6000, quiet: 3000 }); await see(); book.shot('weather'); await allow(); await ask('수원', { least: 7000, quiet: 3000 }); await see(); await right(4); await tabs(2);
   });
   await part('ask', '글로 부탁하기', async () => { await ask('지금 몇 시야'); await see(); await ask('지금 몇 시야'); await see(); }); // 같은 물음을 다시: 같은 답이어도 다시 읽는지
   await part('front', '텍스트 편집기를 앞에 두고 부르기', async () => {
     const state = () => page.eval('document.documentElement.dataset.state'), at = () => hands.do('look', { bundle: EDIT }).then((v) => v.caret);
     await go(EDIT); await hands.key('cmd+up'); await hands.key('right', { times: 3 }); await hands.text('가'); await wait(300); await calm(); let st;
     await step('텍스트 편집기에서 컨트롤, 시프트, 스페이스 (처음)', async () => { await hands.key('ctrl+shift+space'); await wait(500); st = await state(); }, { least: 5000, quiet: 2000 }); book.say(`    누르고 0.5초 뒤 말로의 상태: ${st}\n    떠 있는 창: ${(await hands.do('windows')).slice(0, 5).join(' / ')}`); await see(); book.shot('hotkey');
-    for (let i = 0; i < 6; i++) { const c = await cursor(); if (!/허용|마이크/.test(c)) break; if (/^허용(?! ?안)/.test(c)) { await step('허용에서 보이스오버 키와 스페이스', () => hands.key('ctrl+alt+space'), { least: 2500 }); break; } await right(1); } // 마이크를 허락해 달라는 창
+    await allow();
     await page.eval('mallo.stop(),1'); await calm(); await go(EDIT); const c0 = await at();
-    await step('텍스트 편집기에서 단축키를 누르고 "지금 몇 시야"라고 말하기 (마이크 자리에 녹음된 목소리)', async () => { await hands.key('ctrl+shift+space'); await wait(1100); sh('/usr/bin/say -v Yuna "지금 몇 시야"'); }, { least: 7000, quiet: 3000 }); await see(); book.shot('called');
+    sh('build/vo-hand --mic BlackHole'); await step('텍스트 편집기에서 단축키를 누르고 "지금 몇 시야"라고 말하기 (마이크 자리에 다른 목소리)', async () => { await hands.key('ctrl+shift+space'); await wait(1100); sh('/usr/bin/say -v Yuna "지금 몇 시야"'); }, { least: 7000, quiet: 3000 }); sh('build/vo-hand --mic'); await see(); book.shot('called');
     await page.eval('mallo.stop(),1'); await calm(); await go(EDIT); await step('텍스트 편집기가 앞에 있는 동안 "지금 몇 시야"의 답이 도착', () => page.eval('mallo.hear("지금 몇 시야"),1'), { least: 5000 }); await see(); book.shot('behind');
     book.say(`    텍스트 편집기의 커서: ${JSON.stringify(c0)} -> ${JSON.stringify(await at())}`); await step('커맨드와 탭으로 말로에 돌아가기', () => hands.key('cmd+tab'), { least: 4000 }); await see(); await page.eval('mallo.stop(),1'); await calm();
     await go(EDIT); await step('컨트롤, 옵션, 시프트, 스페이스 (보이스오버의 마우스 누르기)', async () => { await hands.key('ctrl+alt+shift+space'); await wait(500); st = await state(); }, { least: 1500 }); book.say(`    말로의 상태: ${st}`); await go(APP); await calm();
@@ -95,7 +104,7 @@ try {
     for (let i = 1; i <= 2; i++) await step(`보이스오버 키와 커맨드 H (다음 제목) ${i}`, () => hands.key('ctrl+alt+cmd+h'), { least: 900, quiet: 900 });
     await step('보이스오버 키와 A (여기부터 읽기)', () => hands.key('ctrl+alt+a'), { least: 3000, quiet: 2000, most: 25000 }); await step('컨트롤로 멈추기', () => hands.key('ctrl'), { least: 800, quiet: 900 });
   }, 75);
-  await part('again', '두 번째로 켜기', async () => { await quit(); await open('두 번째로 켜기'); book.shot('second'); book.say(`    (오늘 날씨 알려 줘 버튼까지 탭 ${await tabTo(/^오늘 날씨 알려 줘/)}번)`); await calm(); await step('오늘 날씨 알려 줘에서 보이스오버 키와 스페이스', () => hands.key('ctrl+alt+space'), { least: 7000, quiet: 3000 }); await see(); }, 60);
+  await part('again', '두 번째로 켜기', async () => { await quit(); await open('두 번째로 켜기'); book.shot('second'); await right(3); book.say(`    (오늘 날씨 알려 줘 버튼까지 탭 ${await tabTo(/^오늘 날씨 알려 줘/)}번)`); await calm(); await step('오늘 날씨 알려 줘에서 보이스오버 키와 스페이스', () => hands.key('ctrl+alt+space'), { least: 7000, quiet: 3000 }); await see(); }, 60);
   if (page) await quit();
   if (want('closed')) { book.head('말로를 끝낸 뒤'); await go(EDIT); await calm(); await step('텍스트 편집기에서 컨트롤, 시프트, 스페이스', () => hands.key('ctrl+shift+space'), { least: 3000 }); }
 } catch (e) { book.say(`✖ ${e.stack}`); process.exitCode = 1; book.shot('error'); } finally {

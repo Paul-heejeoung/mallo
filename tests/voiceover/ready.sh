@@ -28,9 +28,9 @@ for d in "$vo/com.apple.VoiceOver4/default" "$vo/com.apple.VoiceOver4.local" com
 printf a | sudo tee /private/var/db/Accessibility/.VoiceOverAppleScriptEnabled >/dev/null; sleep 1; killall cfprefsd; sleep 0.5
 { ls -la /private/var/db/Accessibility/ "$vo" "$vo/com.apple.VoiceOver4"; for f in "$vo"/*.plist "$vo"/com.apple.VoiceOver4/*.plist "$HOME"/Library/Preferences/com.apple.VoiceOver4/*.plist; do echo "== $f"; plutil -p "$f" | cut -c1-200 | head -60; done; } >"$out/voiceover-settings.txt" 2>&1
 
-# 소리를 블랙홀로 돌린다. 스피커로 나갈 소리를 그대로 녹음하고, 마이크 자리에도 같은 소리가 들어간다
+# 소리를 블랙홀로 돌려 스피커로 나갈 소리를 그대로 녹음한다. 마이크는 조용한 것으로 둔다(이어폰을 낀 것처럼)
 sudo killall coreaudiod; for _ in $(seq 20); do sleep 0.5; build/vo-hand --sounds 2>/dev/null | grep -q BlackHole && break; done
-note "소리 길: $(build/vo-hand --route BlackHole 2>&1)"; osascript -e 'set volume output volume 100 without output muted' >>"$log" 2>&1
+build/vo-hand --route BlackHole >>"$log" 2>&1; note "소리 길: $(build/vo-hand --mic '' 2>&1)"; osascript -e 'set volume output volume 100 without output muted' >>"$log" 2>&1
 # 우리말로. 다시 로그인하지 않고도 이제부터 켜는 프로그램은 우리말로 뜬다
 defaults write -g AppleLanguages -array ko-KR en-US; defaults write -g AppleLocale ko_KR
 killall Finder Dock SystemUIServer ControlCenter >>"$log" 2>&1; sleep 2
