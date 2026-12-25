@@ -42,6 +42,8 @@ export function android() {
     alarms: { list: () => call('alarm.list'), add: (a) => call('alarm.add', a), drop: (ids) => call('alarm.drop', ids), grant: () => call('alarm.grant'), loud: (on) => call('alarm.loud', on), rang: () => call('alarm.rang') },
     battery: () => call('battery'), setVolume: (d) => call('volume', d),
     openUrl: (u) => call('openUrl', u),
+    // 휴대폰이 이미 가진 화면: 전화, 문자, 연락처 고르기, 시계 앱의 알람, 방의 밝기. 걸고 보내는 것은 본인이 누르신다
+    outside: { dial: (num) => call('out.dial', num), sos: (num, say) => call('out.sos', num, say ?? null), sms: (num, text) => call('out.sms', num, text ?? null), pick: () => call('out.pick'), light: () => call('out.light') },
     eyes: { open: () => call('see.open'), frame: (t) => call('see.frame', t), snap: () => call('see.snap'), light: (on) => call('see.light', on), close: () => call('see.close'), test: (f) => call('see.test', f) },
     share: (pkg, text) => call('share', pkg, text),
     ...(full ? { phone, messages: { ready: () => call('msg.ready'), openSettings: () => call('msg.openSettings'), list: () => call('msg.list'), reply: (id, t) => call('msg.reply', id, t) } } : {}),

@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     @Override protected void onStop() { App.core().front(false); App.core().shut(); super.onStop(); }
     @Override protected void onDestroy() { App.core().detach(this); super.onDestroy(); }
 
+    @SuppressWarnings("deprecation") @Override protected void onActivityResult(int code, int result, Intent i) { super.onActivityResult(code, result, i); App.core().outside.result(code, result == RESULT_OK ? i : null); }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { App.core().permissionResult(code); }
 
     static void makeUnfocusable(View v, boolean hide) {

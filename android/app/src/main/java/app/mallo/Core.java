@@ -59,6 +59,7 @@ final class Core {
     private final Door door;
     private final Eyes eyes;
     private final Secrets secrets;
+    final Outside outside;
     final Reader reader;
     private boolean over; // 다른 앱 위에서 부르셨으면, 끝난 뒤에도 그 앱에 그대로 둔다
     private final SharedPreferences store;
@@ -78,6 +79,7 @@ final class Core {
         ears = new Ears(this);
         door = new Door(this);
         eyes = new Eyes(this);
+        outside = new Outside(this);
         reader = new Reader(this);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         wrap = new MutableContextWrapper(c);
@@ -144,7 +146,7 @@ final class Core {
     void press() { if (ready) { if (!visible && !Hands.panelUp()) over = true; js("window.mallo.press()"); } else listenNow(); }
     void front(boolean on) {
         visible = on;
-        if (on) { over = false; Notice.clear(this); Hands.panelHide(); reader.check(); js("window.__malloFront&&window.__malloFront()"); }
+        if (on) { over = false; Notice.clear(this); Hands.panelHide(); reader.check(); outside.back(); js("window.__malloFront&&window.__malloFront()"); }
         buttons();
     }
     private boolean working;
@@ -210,6 +212,7 @@ final class Core {
     private void route(String name, JSONArray a, Reply re) throws Exception {
         if (name.startsWith("phone.")) { phone(name.substring(6), a, re); return; }
         if (name.startsWith("web.")) { web.call(name.substring(4), a, re); return; }
+        if (name.startsWith("out.")) { outside.call(name.substring(4), a, re); return; }
         if (name.equals("see.open")) { ask(() -> { if (!has(Manifest.permission.CAMERA)) re.fail("카메라를 쓸 수 있는 권한이 없습니다."); else try { eyes.call("open", a, re); } catch (Exception e) { re.fail("카메라를 켜지 못했습니다."); } }, Manifest.permission.CAMERA); return; }
         if (name.startsWith("see.")) { eyes.call(name.substring(4), a, re); return; }
         switch (name) {

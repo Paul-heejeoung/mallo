@@ -26,13 +26,13 @@ export class Speaker {
   }
 
   /** 안내 말. 혹시 번호가 섞여도 언제나 가린다. */
-  async say(text, { remember = true, show = true, keepTerms = false } = {}) {
+  async say(text, { remember = true, show = true, keepTerms = false, keep = false } = {}) { // keep: 다른 화면이 먼저 덮어 못 들으셨을 수 있는 말. 돌아오시면 다시 읽는다
     if (this.hush) { if (remember && !/\?$/.test(text)) this.missed.push({ say: text }); return 'stopped'; }
     const { text: safe } = mask(text);
     const out = speakable(keepTerms ? safe : plain(safe));
     if (remember) this.last = { text, private: false, guide: true };
     if (show) this.emit({ type: 'say', text: out });
-    if (this.reader) { if (show) this.#lead(out); else this.emit({ type: 'announce', text: out }); return 'done'; }
+    if (this.reader) { if (show) { this.kept ||= keep; this.#lead(out); } else this.emit({ type: 'announce', text: out }); return 'done'; }
     return this.#voice(out);
   }
   /** 잇달아 올라온 글은 한 덩어리로 모아, 초점을 한 번만 옮긴다 */
@@ -40,7 +40,7 @@ export class Speaker {
     this.fresh += ` ${text}`; this.away = away; clearTimeout(this.leading);
     this.leading = setTimeout(() => this.#flush(), Math.max(140, this.readyAt - Date.now()));
   }
-  #flush() { clearTimeout(this.leading); if (!this.fresh) return 0; const n = this.away ? 0 : this.fresh.length; this.fresh = ''; this.unread = n; this.emit({ type: 'focus', ...(this.away ? { away: true } : {}) }); this.away = false; return n; }
+  #flush() { clearTimeout(this.leading); if (!this.fresh) return 0; const n = this.away ? 0 : this.fresh.length; this.fresh = ''; this.unread = n; this.emit({ type: 'focus', ...(this.away ? { away: true } : {}), ...(this.kept ? { keep: true } : {}) }); this.away = this.kept = false; return n; }
   /** 화면 낭독기가 방금 올린 글을 다 읽을 때까지 기다린다. 다른 화면을 열거나 마이크를 켜기 전에 부른다 */
   async settled() {
     if (!this.reader) return;
