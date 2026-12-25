@@ -667,7 +667,7 @@ export class Mallo {
   }
   /** 전화, 문자, 택시, 버스와 길, 방의 밝기. 말과 차례는 outside.js에 있고, 여기서는 말하기와 여쭙기를 빌려준다 */
   #outside(w, text) { return outside.go(this.#lend(), w, text); }
-  #lendShared() { return { ...this.#lend(), confirm: async (q, aside) => (await this.#sure(q, aside)) === true, ai: () => this.ai, connect: async () => { await this.#connect(); return !!this.ai; }, tell: (t, o) => this.speaker.say(t, o), describe: (i, ask) => this.#describe(i, ask), paper: (r) => this.#paper(r, true), keep: (image) => { this.given = { at: this.now(), image }; }, drop: (i) => { if (this.given?.image === i) this.given = null; } }; }
+  #lendShared() { return { ...this.#lend(), confirm: async (q, aside) => (await this.#sure(q, aside)) === true, ai: () => this.ai, connect: async () => { await this.#connect(); return !!this.ai; }, tell: (t, o) => this.speaker.say(t, o), describe: (i, ask) => this.#describe(i, ask), paper: (r) => this.#paper(r, true), keep: (image) => { const g = this.given = { at: this.now(), image }; setTimeout(() => { if (this.given === g) this.given = null; }, 600000).unref?.(); }, drop: (i) => { if (this.given?.image === i) this.given = null; } }; }
   #lend() {
     return { pf: this.platform, now: this.now, ai: !!this.ai && !this.agent, snapMs: this.snapMs, say: (t) => this.#sayOrStop(t), tell: (t) => this.speaker.say(t), ask: (q, o) => this.ask(q, o), confirm: (q) => this.confirm(q),
       task: (t) => this.#task(t), alarms: (r) => this.#alarms(r), later: (t) => { this.queue.push({ text: t, at: this.now() }); }, link: (label, url) => this.emit({ type: 'link', label, url }), state: (t) => this.#state('working', t) };

@@ -93,3 +93,8 @@ test('안드로이드: 공유 목록에 사진과 글로 나오고, 다른 앱�
   for (const type of ['image/*', 'text/plain']) assert.ok(x.includes(`<intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="${type}" /></intent-filter>`), type);
   assert.match(j, /SCHEME_CONTENT\.equals\(u\.getScheme\(\)\)/); assert.match(j, /!h\.equals\(me\) && !h\.startsWith\(me \+ "\."\)/); assert.doesNotMatch(j, /openFileOutput|FileOutputStream|getCacheDir|getFilesDir/, '받은 사진을 파일로 남기지 않는다');
 });
+test('공유하신 사진은 10분 뒤에 저절로 놓는다. 그 사이에 새로 공유하신 것은 건드리지 않는다. 개인정보 안내에도 그렇게 적혀 있다', async () => {
+  const real = globalThis.setTimeout, late = []; globalThis.setTimeout = (f, ms, ...a) => (ms === 600000 ? (late.push(f), { unref() {} }) : real(f, ms, ...a));
+  try { const { m, say, give } = await mk(); await give(P); await say('글자'); assert.equal(m.given.image, 'AAA'); assert.equal(late.length, 1); await give({ ...P, image: 'CCC' }); await say('글자'); assert.equal(late.length, 2); late[0](); assert.equal(m.given.image, 'CCC'); late[1](); assert.equal(m.given, null); } finally { globalThis.setTimeout = real; }
+  const page = readFileSync(new URL('../site/pages/privacy.html', import.meta.url), 'utf8'); for (const t of ['다른 앱에서 공유하신 사진과 글', '10분 동안만 쓰고, 말로를 끄면 사라져요', '길동무', '연락처 전체를 보는 권한은 달라고 하지 않아요', '날씨와 미세먼지']) assert.ok(page.includes(t), t);
+});
