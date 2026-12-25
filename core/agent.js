@@ -1,6 +1,6 @@
 // 큰일을 맡아 여러 단계를 거쳐 끝내는 일꾼.
-import { Vault } from './privacy.js';
-import { checkTap, checkType, checkKey, checkSubmit, checkService } from './guard.js';
+import { Vault, mask } from './privacy.js';
+import { checkTap, checkType, checkKey, checkSubmit, checkService, before, among, vague } from './guard.js';
 import { josa } from './text.js';
 import { SECRET_APP } from './photo.js';
 import { safe, same } from './recipes.js';
@@ -160,7 +160,7 @@ export class Agent {
       for (const s of path) {
         this.#check(); if (this.extra.length) break;
         if (s.do === 'open') snap = await phone.open(s.name);
-        else { const e = snap && snap.app === s.app && same(snap.items, s); if (!e || !safe(e, snap.title)) break; this.mid = pressed(s.label); snap = await phone.tap(e.id); this.mid = null; }
+        else { const e = snap && snap.app === s.app && same(snap.items, s); if (!e || !safe(e, snap.title, before(snap.items, e))) break; this.mid = pressed(s.label); snap = await phone.tap(e.id); this.mid = null; }
         this.path.push(s); n++; this.#note(s.do === 'open' ? `${josa(s.name, '을/를')} 열었어요.` : `${short(s.label)} 버튼을 눌렀어요.`);
       }
     } catch (e) { if (e instanceof Cancelled) throw e; if (n) try { snap = await phone.look(); } catch { snap = null; } }
@@ -259,7 +259,7 @@ export class Agent {
   async #permit(verdict, what) {
     if (verdict === 'ok') return null;
     this.#seal(); // 여쭙거나 넘긴 뒤의 길은 외우지 않는다
-    if (verdict === 'handoff') { await this.ui.handoff(what); return '이 버튼은 사용자가 직접 해야 해서 넘겼고, 사용자가 끝났다고 했습니다. 화면을 다시 읽으세요.'; }
+    if (verdict === 'handoff') { await this.ui.handoff(what, this.lastWhere); return '이 버튼은 사용자가 직접 해야 해서 넘겼고, 사용자가 끝났다고 했습니다. 화면을 다시 읽으세요.'; }
     const yes = await this.ui.confirm(what);
     this.#check();
     return yes ? null : '사용자가 하지 말라고 했습니다. 다른 방법을 묻거나 끝내세요.';
@@ -276,14 +276,21 @@ export class Agent {
   async #tap(where, id, about) {
     const dev = this.platform[where];
     const e = this.#el(where, id);
-    const name = e.label ? `'${short(e.label)}' 버튼을` : '이름이 없는 버튼을';
-    const s = this.screens[where], v = checkTap(e, s.title);
-    const no = await this.#permit(v, v === 'handoff' ? `${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.${amounts(s)}` : `${about ? `${this.vault.restore(about).replace(/[.\s]+$/, '')}.` : ''}${BUY.test(e.label ?? '') ? amounts(s) || ' 금액은 화면에서 찾지 못했어요.' : ''} ${name} 누를까요?`.trim(), e);
+    if (e.disabled) throw new Error('지금은 누를 수 없는 버튼입니다. 먼저 채우거나 골라야 할 것이 있는지 화면에서 보세요.');
+    const name = e.label ? `'${short(e.label)}' 버튼을` : `이름이 없는 ${e.role === '링크' ? '링크를' : '버튼을'}`;
+    const s = this.screens[where], near = before(s.items, e), v = checkTap(e, s.title, near), side = v === 'ok' ? '' : await this.#beside(dev, s, e, near);
+    const no = await this.#permit(v, v === 'handoff' ? `${side}${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.${/\d\s?원/.test(side) ? '' : amounts(s)}` : `${about ? `${this.vault.restore(about).replace(/[.\s]+$/, '')}.` : ''}${BUY.test(e.label ?? '') ? amounts(s) || ' 금액은 화면에서 찾지 못했어요.' : ''} ${side}${name} 누를까요?`.trim(), e);
     if (no) return no;
-    if (where === this.dev && this.path && !this.sealed) { if (safe(e, s.title) && same(s.items, e)) this.path.push({ do: 'tap', label: e.label, role: e.role, app: s.app }); else this.#seal(); }
+    if (where === this.dev && this.path && !this.sealed) { if (safe(e, s.title, near) && same(s.items, e)) this.path.push({ do: 'tap', label: e.label, role: e.role, app: s.app }); else this.#seal(); }
     this.mid = pressed(e.label, this.callId);
     const out = await dev.tap(Number(id)); this.mid = null; this.#note(`${short(e.label) || '이름 없는'} 버튼을 눌렀어요.`);
     return this.#screen(where, out);
+  }
+  /** 여쭐 때 덧붙이는 화면 글: '확인'이 무엇을 확인하는지, 같은 이름의 버튼 가운데 어느 줄의 것인지. AI 말이 아니라 기기가 본 것이다 */
+  async #beside(dev, s, e, near) {
+    const plain = !e.label || vague(e), twins = !plain && s.items.some((x) => x !== e && x.label === e.label && x.role === e.role);
+    const t = mask(tail(plain ? near : twins ? (await dev.row?.(e.id).catch(() => '')) || among(s.items, e) : '')).text; // 전화번호나 잔액은 소리 내지 않는다
+    return !t ? '' : plain ? `화면에 '${t}'라고 적혀 있어요. ` : `이 버튼 앞에 적힌 글은 ${josa(t, '이에요/예요')}. `;
   }
   async #type(where, a) {
     const dev = this.platform[where];
@@ -300,7 +307,7 @@ export class Agent {
 
   /** 키 누르기 (컴퓨터) */
   async #key(a) {
-    const s = this.screens[this.dev], f = s?.items.find((e) => e.focus), name = spokenKeys(a.keys), v = checkKey(a.keys, f, s?.title); this.lastWhere = this.dev;
+    const s = this.screens[this.dev], f = s?.items.find((e) => e.focus), name = spokenKeys(a.keys), v = checkKey(a.keys, f, s?.title, before(s?.items, f)); this.lastWhere = this.dev;
     const no = await this.#permit(v, v === 'handoff' ? `${short(f?.label) || '지금 있는 자리'}, 여기는 직접 하셔야 해요.` : `${a.about ? `${this.vault.restore(a.about).replace(/[.\s]+$/, '')}. ` : ''}${name} 키를 누를까요?`); if (no) return no;
     this.#seal(); this.mid = pressed(name, this.callId, '키는 이미 눌렀어요.');
     const out = await this.platform[this.dev].key(a.keys); this.mid = null; this.#note(`${name} 키를 눌렀어요.`);
@@ -426,7 +433,7 @@ const KEYNAME = { ctrl: '컨트롤', cmd: '커맨드', alt: '알트', option: '�
 const spokenKeys = (k) => String(k ?? '').split('+').map((x) => KEYNAME[x.trim().toLowerCase()] ?? x.trim().toUpperCase()).join(' ');
 const hasPic = (m) => Array.isArray(m.content) && m.content.some((x) => x.type === 'image_url');
 export class Cancelled extends Error { constructor() { super('cancelled'); } }
-const short = (s) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+const short = (s) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 40), tail = (s) => (s.length > 120 ? s.slice(-120).replace(/^\S*\s/, '') : s);
 /** 밖으로 나가는 내용을 말로. 묶음 속까지 풀고, 받는 사람을 맨 앞에 둔다 */
 function describe(o) {
   const l = []; const walk = (v, k = '') => { if (v == null || v === '') return; if (typeof v === 'object') return Object.entries(v).forEach(([x, y]) => walk(y, Array.isArray(v) ? k : x)); l.push({ t: typeof v === 'boolean' ? `${k} ${v ? '예' : '아니요'}` : String(v), first: /^(to|cc|bcc|recipients?|email|who|channel|user)/i.test(k) }); };
