@@ -27,6 +27,9 @@ static class App {
         SetProcessDpiAwarenessContext(new IntPtr(-4));
         switch (a[0]) {
             case "medium": Environment.Exit(Medium(a.Skip(1).ToArray())); break;
+            case "boxes":
+                if (a.Length > 1) { var x = NewBoxes(); Lines(q => x.Dispatcher.Invoke(Take), true); new W.Application().Run(x); break; }
+                Application.EnableVisualStyles(); var y = OldBoxes(); y.Shown += (s, e) => Print(new { hwnd = y.Handle.ToInt64(), pid = Process.GetCurrentProcess().Id }); Lines(q => y.Invoke((Func<object>)Take), true); Application.Run(y); break;
             case "eye": Lines(Eye, true); Thread.Sleep(Timeout.Infinite); break;
             case "wpf": var w = Wpf(); Lines(q => w.Dispatcher.Invoke(Take), true); new W.Application().Run(w); break;
             default:
@@ -64,7 +67,7 @@ static class App {
         Put(new Label { Text = "비밀번호" }, 20, 220, 60, 20); Put(new TextBox { Name = "secret", Text = "hunter2비밀값", UseSystemPasswordChar = true }, 90, 217, 170, 24);
         Put(new Label { Text = "메모" }, 20, 250, 60, 20); Put(new TextBox { Name = "memo", Multiline = true, ScrollBars = ScrollBars.Vertical, Text = "첫째 줄입니다.\r\n둘째 줄입니다." }, 90, 247, 170, 70);
         Put(new Label { Text = "도시" }, 20, 330, 60, 20); var city = Put(new ComboBox { Name = "city", DropDownStyle = ComboBoxStyle.DropDownList }, 90, 327, 170, 24); city.Items.AddRange("서울 부산 대구 인천 광주 대전 울산 세종 수원 성남 고양 용인 부천 안산 안양 평택 의정부 파주 김포 화성 춘천 강릉 제주".Split(' ')); city.SelectedIndex = 0; city.SelectedIndexChanged += (s, e) => log.Add($"도시 {city.SelectedItem}");
-        Put(new Label { Text = "받는 곳" }, 20, 360, 60, 20); var place = Put(new ComboBox { Name = "place" }, 90, 357, 170, 24); place.Items.AddRange(new[] { "집", "회사" }); place.TextChanged += (s, e) => log.Add($"받는 곳 {place.Text}");
+        Put(new Label { Text = "받는 곳" }, 20, 360, 60, 20); var place = Put(new ComboBox { Name = "place" }, 90, 357, 170, 24); place.Items.AddRange(new[] { "집", "회사" }); place.TextChanged += (s, e) => log.Add($"받는 곳 글 {place.Text}"); place.SelectedIndexChanged += (s, e) => { if (place.SelectedIndex >= 0) log.Add($"받는 곳 고름 {place.SelectedItem}"); };
         Put(new Label { Text = "과일" }, 20, 392, 60, 20); var fruit = Put(new ListBox { Name = "fruit" }, 90, 390, 170, 56); fruit.Items.AddRange(new[] { "사과", "배", "포도" }); fruit.SelectedIndexChanged += (s, e) => log.Add($"과일 {fruit.SelectedItem}");
         var tabs = Put(new TabControl(), 290, 84, 290, 110); tabs.TabPages.Add("기본"); tabs.TabPages.Add("고급"); tabs.TabPages[0].Controls.Add(new Label { Text = "기본 설정입니다.", Location = new Point(12, 12), AutoSize = true }); tabs.TabPages[1].Controls.Add(new Label { Text = "고급 설정입니다.", Location = new Point(12, 12), AutoSize = true }); tabs.SelectedIndexChanged += (s, e) => log.Add($"탭 {tabs.SelectedTab.Text}");
         var tree = Put(new TreeView { Name = "tree" }, 290, 206, 290, 110); var d = tree.Nodes.Add("문서"); d.Nodes.Add("회사"); d.Nodes.Add("집안일"); tree.Nodes.Add("사진"); tree.AfterSelect += (s, e) => log.Add($"나무 {e.Node.Text}");
@@ -89,34 +92,50 @@ static class App {
 
     // ── 일을 시키면 10초 동안 멈추는 창. 한 번 눌렀는지 두 번 눌렀는지 센다 ──
     static bool sly; // 켜면 이름을 물을 때마다 늦게 답한다
-    static readonly System.Windows.Forms.Timer syrup = new System.Windows.Forms.Timer { Interval = 1 }; // 켜면 무엇을 물어도 1.3초씩 늦게 답한다
+    static readonly System.Windows.Forms.Timer syrup = new System.Windows.Forms.Timer { Interval = 1 }; // 켜면 무엇을 물어도 2초씩 늦게 답한다
     static void Nap(string why) { log.Add(why); Thread.Sleep(14000); log.Add("깸"); }
-    sealed class Slug : Control { protected override AccessibleObject CreateAccessibilityInstance() => new Slow1(this); sealed class Slow1 : ControlAccessibleObject { public Slow1(Control c) : base(c) { } public override string Name { get { if (sly) Thread.Sleep(3300); return "느린 이름"; } set { } } public override AccessibleRole Role => AccessibleRole.StaticText; } }
+    sealed class Slug : Control { protected override AccessibleObject CreateAccessibilityInstance() => new Slow1(this); sealed class Slow1 : ControlAccessibleObject { public Slow1(Control c) : base(c) { } public override string Name { get { if (sly) Thread.Sleep(3000); return "느린 이름"; } set { } } public override AccessibleRole Role => AccessibleRole.StaticText; } }
     sealed class Lazy : ListBox { protected override void WndProc(ref Message m) { if (sly && (m.Msg == 0x115 || m.Msg == 0x197 || m.Msg == 0x20A)) { sly = false; Nap("넘김"); } base.WndProc(ref m); } }
-    sealed class Still : Form { protected override void WndProc(ref Message m) { if (sly && m.Msg == 0) Thread.Sleep(2000); base.WndProc(ref m); } }
+    sealed class Still : Form { protected override void WndProc(ref Message m) { if (sly && m.Msg == 0) Thread.Sleep(2200); base.WndProc(ref m); } }
     static Form Slow() {
         var f = new Still { Text = "느린 창", ClientSize = new Size(500, 400), StartPosition = FormStartPosition.Manual, Location = new Point(180, 120), KeyPreview = true }; f.KeyDown += (s, e) => { if (e.KeyCode == Keys.F9) Nap("키"); };
         var b = new Button { Text = "보내기", Bounds = new Rectangle(20, 20, 100, 28) }; b.Click += (s, e) => Nap("보냄"); f.Controls.Add(b);
         var t = new TextBox { Name = "who", AccessibleName = "받는 사람", Bounds = new Rectangle(140, 22, 200, 24) }; t.TextChanged += (s, e) => { if (t.Text != "") Nap("씀"); }; f.Controls.Add(t);
-        var c = new Button { Text = "세기", Bounds = new Rectangle(20, 60, 100, 28) }; c.Click += (s, e) => log.Add("셈"); f.Controls.Add(c); syrup.Tick += (s, e) => Thread.Sleep(1300);
+        var c = new Button { Text = "세기", Bounds = new Rectangle(20, 60, 100, 28) }; c.Click += (s, e) => log.Add("셈"); f.Controls.Add(c); syrup.Tick += (s, e) => Thread.Sleep(2000);
         var l = new Lazy { Name = "lazy", AccessibleName = "긴 목록", Bounds = new Rectangle(240, 60, 200, 100) }; for (int i = 1; i < 500; i++) l.Items.Add($"{i}번"); f.Controls.Add(l);
         for (int i = 0; i < 4; i++) { var p = new Panel { Bounds = new Rectangle(20, 180 + i * 40, 300, 34) }; p.Controls.Add(new Slug { Bounds = new Rectangle(4, 4, 200, 24) }); f.Controls.Add(p); }
         return f;
     }
 
+    // ── 무엇을 눌러도 대화 상자가 뜨는 창: 상자가 떠 있는 동안 누른 쪽이 묶이는지 본다 ──
+    static Form OldBoxes() {
+        var f = new Form { Text = "상자 창", ClientSize = new Size(620, 300), StartPosition = FormStartPosition.Manual, Location = new Point(80, 60) }; void Box(string s) { log.Add(s); MessageBox.Show(f, "상자의 글", "상자"); }
+        var menu = new MenuStrip(); var file = new ToolStripMenuItem("차림"); file.DropDownItems.Add("인쇄", null, (s, e) => Box("인쇄")); menu.Items.Add(file); f.MainMenuStrip = menu; var bar = new ToolStrip(); bar.Items.Add(new ToolStripButton("도구", null, (s, e) => Box("도구"))); f.Controls.Add(bar); f.Controls.Add(menu);
+        var b = new Button { Text = "단추", Bounds = new Rectangle(20, 70, 100, 28) }; b.Click += (s, e) => Box("단추"); f.Controls.Add(b); var k = new LinkLabel { Text = "앞의 말과 이음", Bounds = new Rectangle(140, 74, 160, 24), LinkArea = new LinkArea(6, 2) }; k.LinkClicked += (s, e) => Box("이음"); f.Controls.Add(k);
+        var c = new CheckBox { Text = "확인칸", Bounds = new Rectangle(320, 70, 100, 24) }; c.CheckedChanged += (s, e) => Box("확인칸"); f.Controls.Add(c); var l = new ListView { View = View.Details, Bounds = new Rectangle(20, 110, 240, 100), FullRowSelect = true }; l.Columns.Add("이름", 120); l.Items.Add("줄 하나"); l.ItemActivate += (s, e) => Box("줄 하나"); f.Controls.Add(l); return f;
+    }
+    static W.Window NewBoxes() {
+        var p = new C.StackPanel(); var w = new W.Window { Title = "상자 창", Width = 420, Height = 300, Left = 80, Top = 60, Content = p, WindowStartupLocation = W.WindowStartupLocation.Manual }; void Box(string s) { log.Add(s); W.MessageBox.Show(w, "상자의 글", "상자"); }
+        var menu = new C.Menu(); var file = new C.MenuItem { Header = "차림" }; var leaf = new C.MenuItem { Header = "인쇄" }; leaf.Click += (s, e) => Box("인쇄"); file.Items.Add(leaf); menu.Items.Add(file); p.Children.Add(menu);
+        var t = new C.TextBlock(); var k = new W.Documents.Hyperlink(new W.Documents.Run("이음")) { NavigateUri = new Uri("http://localhost/") }; k.Click += (s, e) => Box("이음"); t.Inlines.Add("앞의 말과 "); t.Inlines.Add(k); p.Children.Add(t);
+        var b = new C.Button { Content = "단추" }; b.Click += (s, e) => Box("단추"); p.Children.Add(b); var c = new C.CheckBox { Content = "확인칸" }; c.Click += (s, e) => Box("확인칸"); p.Children.Add(c);
+        w.Loaded += (s, e) => Print(new { hwnd = new W.Interop.WindowInteropHelper(w).Handle.ToInt64(), pid = Process.GetCurrentProcess().Id }); return w;
+    }
+
     // ── 새 방식(WPF) 창 ──
     static W.Window Wpf() {
-        var p = new C.StackPanel { Margin = new W.Thickness(12) }; var w = new W.Window { Title = "새 방식 창", Width = 760, Height = 640, Left = 100, Top = 50, Content = p, WindowStartupLocation = W.WindowStartupLocation.Manual }; void Log(string s) => log.Add(s);
+        var p = new C.StackPanel { Margin = new W.Thickness(12) }; var w = new W.Window { Title = "새 방식 창", Width = 760, Height = 690, Left = 100, Top = 20, Content = p, WindowStartupLocation = W.WindowStartupLocation.Manual }; void Log(string s) => log.Add(s);
         var menu = new C.Menu(); var file = new C.MenuItem { Header = "파일" }; foreach (var t in new[] { "새 글", "보내기" }) { var m = new C.MenuItem { Header = t }; m.Click += (s, e) => Log($"메뉴 {t}"); file.Items.Add(m); } menu.Items.Add(file); p.Children.Add(menu);
         var line = new C.TextBlock { Margin = new W.Thickness(0, 6, 0, 6) }; line.Inlines.Add("오늘은 "); line.Inlines.Add(new W.Documents.Bold(new W.Documents.Run("날씨가 맑고"))); var link = new W.Documents.Hyperlink(new W.Documents.Run("미세 먼지")) { NavigateUri = new Uri("http://localhost/") }; link.Click += (s, e) => Log("링크"); line.Inlines.Add(" "); line.Inlines.Add(link); line.Inlines.Add("도 적습니다."); p.Children.Add(line);
         var go = new C.Button { Content = "확인", Width = 120, HorizontalAlignment = W.HorizontalAlignment.Left }; go.Click += (s, e) => { Log("확인"); W.MessageBox.Show(w, "저장했습니다.", "알림"); Log("알림 닫힘"); }; p.Children.Add(go);
         var bold = new C.Primitives.ToggleButton { Content = "굵게", Width = 120, HorizontalAlignment = W.HorizontalAlignment.Left }; bold.Click += (s, e) => Log($"굵게 {bold.IsChecked}"); p.Children.Add(bold);
+        var news = new C.CheckBox { Content = "알림 켜기" }; news.Click += (s, e) => Log($"알림 {news.IsChecked}"); p.Children.Add(news); foreach (var t in new[] { "창가", "통로" }) { var o = new C.RadioButton { Content = t, GroupName = "자리", IsChecked = t == "창가" }; o.Checked += (s, e) => Log($"자리 {t}"); p.Children.Add(o); }
         var name = new C.TextBox { Text = "한 줄 칸", Width = 300, HorizontalAlignment = W.HorizontalAlignment.Left }; W.Automation.AutomationProperties.SetName(name, "제목"); name.TextChanged += (s, e) => state["제목"] = name.Text; p.Children.Add(name);
         var memo = new C.TextBox { Text = "가나다\n라마바", AcceptsReturn = true, Height = 70, Width = 300, HorizontalAlignment = W.HorizontalAlignment.Left, VerticalScrollBarVisibility = C.ScrollBarVisibility.Auto }; W.Automation.AutomationProperties.SetName(memo, "본문"); state["본문"] = memo.Text; memo.TextChanged += (s, e) => state["본문"] = memo.Text; p.Children.Add(memo);
         var pass = new C.PasswordBox { Password = "wpf비밀값77", Width = 300, HorizontalAlignment = W.HorizontalAlignment.Left }; W.Automation.AutomationProperties.SetName(pass, "비밀번호"); p.Children.Add(pass);
         var city = new C.ComboBox { Width = 200, HorizontalAlignment = W.HorizontalAlignment.Left }; foreach (var t in "서울 부산 제주".Split(' ')) city.Items.Add(new C.ComboBoxItem { Content = t }); city.SelectedIndex = 0; W.Automation.AutomationProperties.SetName(city, "도시"); city.SelectionChanged += (s, e) => Log($"도시 {((C.ComboBoxItem)city.SelectedItem)?.Content}"); p.Children.Add(city);
         var tabs = new C.TabControl { Height = 80 }; foreach (var t in new[] { "첫 탭", "둘째 탭" }) tabs.Items.Add(new C.TabItem { Header = t, Content = new C.TextBlock { Text = $"{t}의 내용" } }); p.Children.Add(tabs);
-        var grid = new C.ListView { Height = 150 }; var v = new C.GridView(); foreach (var t in new[] { "번호", "이름" }) v.Columns.Add(new C.GridViewColumn { Header = t, Width = 160, DisplayMemberBinding = new W.Data.Binding(t == "번호" ? "Item1" : "Item2") }); grid.View = v; for (int i = 1; i <= 5000; i++) grid.Items.Add(Tuple.Create($"{i}", $"손님 {i}")); grid.MouseDoubleClick += (s, e) => Log($"열기 {((Tuple<string, string>)grid.SelectedItem)?.Item2}"); p.Children.Add(grid);
+        var grid = new C.ListView { Height = 140 }; var v = new C.GridView(); foreach (var t in new[] { "번호", "이름" }) v.Columns.Add(new C.GridViewColumn { Header = t, Width = 160, DisplayMemberBinding = new W.Data.Binding(t == "번호" ? "Item1" : "Item2") }); grid.View = v; for (int i = 1; i <= 5000; i++) grid.Items.Add(Tuple.Create($"{i}", $"손님 {i}")); grid.MouseDoubleClick += (s, e) => Log($"열기 {((Tuple<string, string>)grid.SelectedItem)?.Item2}"); p.Children.Add(grid);
         w.Loaded += (s, e) => Print(new { hwnd = new W.Interop.WindowInteropHelper(w).Handle.ToInt64(), pid = Process.GetCurrentProcess().Id }); return w;
     }
 
@@ -131,8 +150,8 @@ static class App {
             case "select": return SendMessageW(Edit(H()), 0xB1, new IntPtr(long.Parse(q[2])), new IntPtr(long.Parse(q[3]))).ToInt64();
             case "close": return PostMessageW(H(), 16, IntPtr.Zero, IntPtr.Zero);
             case "fold": return ShowWindow(H(), 6);
-            case "nudge": keybd_event(13, 0, 0, IntPtr.Zero); keybd_event(13, 0, 2, IntPtr.Zero); return true;
-            case "lock": return LockWorkStation();
+            case "press": var vk = byte.Parse(q[1]); keybd_event(vk, 0, 0, IntPtr.Zero); Thread.Sleep(60); keybd_event(vk, 0, 2, IntPtr.Zero); return true; // 쓰는 분이 직접 누른 키
+            case "lock": return LockWorkStation(); case "locked": return Process.GetProcessesByName("LogonUI").Length > 0; // 잠긴 화면을 그리는 윈도우의 프로그램
             case "peek": return Peek(H());
             case "shot": var r = SystemInformation.VirtualScreen; using (var i = new Bitmap(r.Width, r.Height)) { using (var g = Graphics.FromImage(i)) g.CopyFromScreen(r.Location, Point.Empty, r.Size); i.Save(q[1]); } return true;
         }
