@@ -22,3 +22,11 @@ test('무엇을 해 줄 수 있는지 어떻게 물으셔도 할 수 있는 일�
   const x = await mk(); for (const t of ['뭐 해 줄 수 있어', '뭘 도와줄 수 있어', '너는 뭐 할 수 있어', '할 줄 아는 게 뭐야', '니가 할 줄 아는 게 뭐꼬']) await say(x, t, /말로 시키시면 대신 해 드려요/);
   x.p.clear(); x.m.hear('오늘 저녁에 뭐 할 수 있어'); await until(() => x.p.spoken.length); assert.doesNotMatch(x.p.all(), /말로 시키시면/); await x.m.stop();
 });
+test('버튼 찾는 법을 물으시면 기기에 맞게 알려 드린다', async () => {
+  for (const t of ['버튼 찾는 법 알려 줘', '버튼 누르는 방법', '버튼은 어떻게 눌러', '버튼에 대 놓는 게 뭐야', '다른 앱 버튼 찾는 법 알려 줘']) { assert.match(stuck(t, { full: true }), /결제 버튼 어디 있어.*톡백을 대 놓을게요/, t); assert.match(stuck(t, { kind: 'desktop' }), /저장 버튼 어디 있어.*키보드의 자리/, t); assert.match(stuck(t, {}), /두 번 두드리시면 눌려요.*어디서든 부르기 켜 줘/, t); assert.match(stuck(t, { kind: 'web' }), /설치한 말로에서/, t); }
+  for (const t of ['결제 버튼 어디 있어', '엘리베이터 버튼 어떻게 눌러', '세탁기 버튼 읽어 줘', '버튼 이름 알려 줘']) assert.equal(stuck(t, { full: true }), null, t);
+  const x = await mk(); await say(x, '버튼 찾는 법 알려 줘', /결제 버튼 어디 있어/); assert.equal(x.m.pending, null);
+});
+test('개인정보를 가려 달라는 말도 곁에 누가 있다는 말로 듣는다', async () => {
+  for (const t of ['개인정보 가려 줘', '화면 좀 가려 줘', '글자 안 보이게 숨겨 줘']) { const x = await mk(); await say(x, t, /개인정보는 가리고 읽을게요/); assert.equal(x.m.gate.trust.how, 'company', t); }
+});

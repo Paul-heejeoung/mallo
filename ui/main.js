@@ -40,13 +40,13 @@ window.__malloWrite = () => { go('chat', false); setTimeout(() => $('text').focu
 
 const THINGS = [
   ['메시지', [...has(platform.messages, [['카카오톡 읽어 줘', '카카오톡 읽기'], ['답장해 줘', '답장하기']]), ...has(platform.send || platform.full === false && platform.share, [['카톡 보내 줘', '카카오톡으로 보낼 글 담기']]), ...has(!platform.messages && !platform.pc && !trial && !lite, [['카카오 연결해 줘', '카카오 연결']])]],
-  ['다른 프로그램 대신 쓰기', has(platform.pc, [['지금 창 읽어 줘', '지금 창 읽기'], ['버튼 이름 알려 줘', '버튼 이름 듣기'], ['화면 찍어서 읽어 줘', '그림 속 글자 읽기'], ['사진 설명해 줘', '화면의 사진 설명'], ['열려 있는 창 알려 줘', '열린 창 듣기']])],
-  ['다른 앱 대신 쓰기', has(platform.phone && !platform.pc, [['화면 읽어 줘', '지금 화면 읽기'], ['씽큐에서 에어컨이 켜져 있는지 봐 줘', '에어컨 켜져 있는지 보기'], ['스마트싱스에서 집에 켜져 있는 것을 알려 줘', '집에 켜져 있는 것 보기'], ['패스 앱 인증하는 것 도와줘', '패스 인증 도움받기']])],
+  ['다른 프로그램 대신 쓰기', has(platform.pc, [['지금 창 읽어 줘', '지금 창 읽기'], ['버튼 찾는 법 알려 줘', '버튼 찾아 누르는 법'], ['버튼 이름 알려 줘', '버튼 이름 듣기'], ['화면 찍어서 읽어 줘', '그림 속 글자 읽기'], ['사진 설명해 줘', '화면의 사진 설명'], ['열려 있는 창 알려 줘', '열린 창 듣기']])],
+  ['다른 앱 대신 쓰기', has(platform.phone && !platform.pc, [['화면 읽어 줘', '지금 화면 읽기'], ['버튼 찾는 법 알려 줘', '버튼 찾아 누르는 법'], ['씽큐에서 에어컨이 켜져 있는지 봐 줘', '에어컨 켜져 있는지 보기'], ['스마트싱스에서 집에 켜져 있는 것을 알려 줘', '집에 켜져 있는 것 보기'], ['패스 앱 인증하는 것 도와줘', '패스 인증 도움받기']])],
   ['어디서든 부르기', has(platform.peek, [['말로 빨리 부르는 법', '부르는 법 듣기'], ['어디서든 부르기 켜 줘', '어디서든 부르기 켜기']])],
   ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['세탁기 버튼 읽어 줘', '세탁기 버튼 익히기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
   ['눈 대신 보기', has(platform.camera, [['약 봉투 읽어 줘', '종이 찍어서 읽기'], ['사진 설명해 줘', '사진 설명 듣기']])],
   ['생활', [['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial && !lite, [['뉴스 읽어 줘', '뉴스']]), ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']])]],
-  ['말로', [['기억한 것 알려 줘', '기억한 것 듣기'], ['목소리 바꿔 줘', '목소리 바꾸기'], ['말 빠르기 바꿔 줘', '말 빠르기 바꾸기'], ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['AI 연결해 줘', 'AI 연결'], ...has(!lite, [['업데이트해 줘', '새 버전 확인']])]), platform.kind === 'android' ? ['진동 배우기', '진동 배우기'] : ['소리 배우기', '소리 배우기']]],
+  ['말로', [...has(!trial, [['옆에 사람 있어', '개인정보 가리기']]), ['기억한 것 알려 줘', '기억한 것 듣기'], ['목소리 바꿔 줘', '목소리 바꾸기'], ['말 빠르기 바꿔 줘', '말 빠르기 바꾸기'], ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['AI 연결해 줘', 'AI 연결'], ...has(!lite, [['업데이트해 줘', '새 버전 확인']])]), platform.kind === 'android' ? ['진동 배우기', '진동 배우기'] : ['소리 배우기', '소리 배우기']]],
 ];
 for (const [name, list] of THINGS) if (list.length) { const d = el('div'); d.append(...list.map(([say, t]) => press(t, () => { go('chat', false); app.hear(say); }))); $('easy').append(el('h2', name), d); }
 for (const t of [...has(platform.messages, ['카카오톡 읽어 줘']), ...has(platform.pc, ['지금 창 읽어 줘']), '오늘 날씨 알려 줘', ...has(platform.eyes, ['카메라로 읽어 줘']), ...has(platform.camera, ['사진 설명해 줘'])]) $('hints').append(press(t, () => app.hear(t)));
@@ -64,7 +64,7 @@ async function pad(b, at) {
   }));
   go('pad', false); const to = at ? $(`key-${at[0]}-${at[1]}`) : $('h-pad'); for (const x of all.querySelectorAll('.here')) x.classList.remove('here'); if (at) to?.classList.add('here');
   trim(); if (innerWidth < 600 && [...all.querySelectorAll('button')].some((x) => x.getBoundingClientRect().width < 44)) $('pad-note').textContent += ' 휴대폰을 옆으로 눕히시면 칸이 넓어져요.';
-  to?.focus({ preventScroll: true }); $('pad').scrollIntoView(); if (at) to?.scrollIntoView({ block: 'nearest' }); // 화면 한 장이 버튼판이 되게 await platform.reader?.land?.(to?.id);
+  to?.focus({ preventScroll: true }); $('pad').scrollIntoView(); if (at) to?.scrollIntoView({ block: 'nearest' }); await platform.reader?.land?.(to?.id); // 화면 한 장이 버튼판이 되게
 }
 /** 좁은 칸에서는 글자를 줄여, 낱말이 한 글자씩 끊어지지 않게 한다 */
 function trim() { for (const s of $('pad-rows').querySelectorAll('span')) { s.style.fontSize = ''; const n = Math.max(1, ...s.firstChild?.textContent.split(/[\s\u200b]+/).map((w) => w.length) ?? []), most = (s.clientWidth - 6) / n; if (parseFloat(getComputedStyle(s).fontSize) > most) s.style.fontSize = `${Math.max(11, most)}px`; } }
