@@ -238,4 +238,36 @@ async function lamp(c) {
   try { await E.open(); await wait(c.snapMs ?? 900); ({ light } = await E.snap()); } catch (e) { return c.tell(/권한/.test(e.message) ? '카메라 권한이 필요해요. 다시 말씀하시면 권한을 묻는 창이 나와요. 허용을 눌러 주세요.' : '카메라를 켜지 못했어요. 다른 앱이 카메라를 쓰고 있으면 닫고 다시 말씀해 주세요.'); } finally { await E.close().catch(() => {}); }
   return c.tell(bright({ light }, c.now()));
 }
+
+// ── 깨우는 알람은 휴대폰 시계 앱의 몫이다. 끄실 때까지 울린다. 말로 알림은 소리가 한 번 나고, 무엇을 하실 때인지 읽어 드린다 ──
+const WEEK = { day: [1, 2, 3, 4, 5, 6, 7], weekday: [2, 3, 4, 5, 6], weekend: [1, 7] }, MIN = 60000; // 안드로이드의 요일은 일요일이 1이다
+/** 시계 앱에 맞출 것인지: true, false, 또는 'far'(시계 앱으로는 안 되는 먼 날). r.bell은 "알람 맞춰 줘"처럼 알람이라고 하신 것 */
+export function bell(r, now, pf) {
+  if (!pf.outside?.clock || r.plain || !(r.wake || r.bell && !r.say && !r.run) || r.at - now < 3 * MIN) return false;
+  if (r.every == null) return r.at - now <= 24 * 60 * MIN || 'far';
+  const d = new Date(now), a = new Date(r.at); d.setHours(a.getHours(), a.getMinutes(), 0, 0); return r.at === alarms.next(d.getTime(), r.every, now) || 'far'; // "다음 주부터 매일"은 시계 앱에 없는 일이다
+}
+export const FAR = '시계 앱에는 하루 안에 시작하는 알람만 맞출 수 있어요. 대신 말로 알림으로, ', MISS = '시계 앱에 알람을 맞추지 못했어요. 대신 말로 알림으로, ';
+/** 시계 앱에 맞추고, 정말 맞춰졌는지 휴대폰에게 다시 묻는다. 들려드릴 말을 돌려주고, 못 맞췄으면 null */
+export async function ring(pf, r, now, tick = 250) {
+  const O = pf.outside, d = new Date(r.at), t = alarms.when(r, now), is = (x) => x != null && Math.abs(x - r.at) < MIN, next = () => O.nextAlarm().catch(() => null), had = await next();
+  if (is(had) && r.every == null) return `시계 앱에 ${t} 알람이 이미 맞춰져 있어요.`;
+  if (!(await O.clock({ hour: d.getHours(), minute: d.getMinutes(), days: r.every == null ? null : WEEK[r.every] ?? [r.every + 1] }).catch(() => false))) return null;
+  let x = null; for (let i = 0; i < 16; i++) { await wait(tick); x = await next(); if (is(x) || x != null && x < r.at && i > 3) break; }
+  if (is(x) && !is(had)) { const first = !(await pf.store.get('out.clock')); if (first) await pf.store.set('out.clock', true); return `맞췄어요. ${t}에 휴대폰 시계 앱 알람이 울려요.${first ? ' 끄거나 지우는 것은 시계 앱에서 하시면 돼요.' : ''}`; }
+  return is(x) || x != null && x < r.at ? `시계 앱에 ${t} 알람을 맞춰 달라고 했어요. 그런데 ${is(x) ? '같은 시각의' : '그보다 먼저 울리는'} 알람이 있어서, 잘 맞춰졌는지는 확인하지 못했어요. 시계 앱 열어 줘라고 하시면 확인하실 수 있어요.` : null;
+}
+/** 시계 앱의 다음 알람. 휴대폰은 다음 것 하나만 알려 준다 */
+export async function upcoming(pf, now) { const at = pf.outside?.nextAlarm ? await pf.outside.nextAlarm().catch(() => null) : null; return at ? `시계 앱의 다음 알람은 ${josa(alarms.when({ at, every: null }, now), '이에요/예요')}.` : ''; }
+/** 시계 앱의 알람을 지우거나 바꿔 달라시면 그 앱을 연다. 대신 지우지 못한다 */
+export async function clocks(c, verb, none, up) {
+  const O = c.pf.outside, lead = none ? '말로에 맞춰 둔 알림은 없어요. ' : '';
+  if (!up) return c.tell(`${lead}시계 앱에도 울릴 알람이 없어요.`);
+  if (!(await c.confirm(`${lead}${up} 시계 앱의 알람은 제가 ${verb} 수 없어요. 시계 앱을 열어 드릴까요?`))) return c.tell('네, 그대로 둘게요.');
+  await c.say(`시계 앱을 열게요. 목록에서 알람을 골라 ${verb === '지울' ? '끄거나 지우시면' : '시각을 바꾸시면'} 돼요.`);
+  return (await O.showAlarms()) ? 'open' : c.tell('시계 앱을 열지 못했어요.');
+}
+/** 말로 알림이 그때 들릴지. 휴대폰이 무음이면 말로 알림도 조용하다 */
+export const hushed = (m) => ({ silent: ' 그런데 지금 휴대폰이 무음이에요. 그때도 무음이면 소리도 진동도 없으니, 소리를 켜 두세요.', vibrate: ' 그런데 지금 휴대폰이 진동이에요. 그때도 진동이면 소리 없이 진동만 와요.', dnd: ' 그런데 지금 방해 금지가 켜져 있어요. 그때도 켜져 있으면 소리가 나지 않을 수 있어요.' })[m] ?? '';
+
 export const go = (c, w, text) => ({ call, sms, taxi: cab, near: road, way: road, light: lamp })[w.do](c, w, text);

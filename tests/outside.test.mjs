@@ -123,6 +123,37 @@ test('방의 불: 밝기를 재서 말하고, 낮에는 햇빛일 수 있다고 
   const x = await mk({ at: night, lux: 0 }); await all(x.m, '방에 불 껐는지 봐 줘'); assert.match(x.p.all(), /어두워요\. 불은 꺼져 있는 것 같아요/); const y = await mk({ lux: null }); await all(y.m, '방이 어두워?'); assert.equal(y.did.at(-1)[0], 'camera'); assert.match(y.p.all(), /밝아요\. 낮이라 햇빛일 수도 있어서/);
   assert.match(bright({ light: 30 }, night), /조금 어두워요/); assert.match(bright({ light: 10 }, night), /불은 꺼져 있는 것 같아요/); assert.match(bright({ lux: 20 }, night), /조금 어두워요/);
 });
+/** 시계 앱 흉내. set: 맞춰 둔 때들. dead: 알았다고 하고 맞추지 않는 시계 */
+const clockApp = ({ set = [], dead = false, none = false, now = AT } = {}) => { const got = []; return { got, set, out: { clock: async (o) => { got.push(o); if (none) return false; if (dead) return true; const d = new Date(now); d.setHours(o.hour, o.minute, 0, 0); while (d.getTime() <= now || o.days && !o.days.includes(d.getDay() + 1)) d.setDate(d.getDate() + 1); set.push(d.getTime()); return true; }, nextAlarm: async () => (set.length ? Math.min(...set) : null), showAlarms: async () => { got.push('show'); return true; } } }; };
+test('깨우는 알람은 휴대폰 시계 앱에 맞추고, 정말 맞춰졌는지 확인한 다음에만 맞췄다고 한다', async () => {
+  const go = async (o, ...l) => { const k = clockApp(o), x = await mk({ out: k.out, ...(o?.more ?? {}) }); x.m.clockMs = 2; const q = []; for (const t of l) { await say(x.m, t); if (x.m.pending) q.push(x.m.pending.question); } return { ...x, k, q }; };
+  { const { p, k, q, list } = await go({}, '내일 7시에 깨워 줘', '네'); assert.match(q[0], /^휴대폰 시계 앱에 내일 오전 7시 알람을 맞출까요\?/); assert.deepEqual(k.got, [{ hour: 7, minute: 0, days: null }]); assert.equal(list.length, 0, '말로 알림을 또 맞추지 않는다'); assert.match(p.spoken.at(-1), /^맞췄어요\. 내일 오전 7시에 휴대폰 시계 앱 알람이 울려요\. 끄거나 지우는 것은 시계 앱에서 하시면 돼요\.$/); }
+  for (const [t, w, d] of [['일곱 시 알람 맞춰 줘', '오늘 오후 7시', null], ['알람 7시로 맞춰 줘', '오늘 오후 7시', null], ['매일 아침 7시에 깨워 줘', '매일 오전 7시', [1, 2, 3, 4, 5, 6, 7]], ['평일 아침 6시 반 알람 맞춰 줘', '평일마다 오전 6시 30분', [2, 3, 4, 5, 6]], ['월요일마다 7시에 깨워 줘', '매주 월요일 오전 7시', [2]], ['30분 뒤에 깨워 줘', '오늘 오후 2시 30분', null]]) { const { k, q, p } = await go({}, t, '맞춰 줘'); assert.ok(q[0].startsWith(`휴대폰 시계 앱에 ${w} 알람을 맞출까요?`), `${t}: ${q[0]}`); assert.deepEqual(k.got[0].days, d, t); assert.match(p.spoken.at(-1), /^맞췄어요/, t); }
+  { const { k, q } = await go({}, '내일 7시에 깨워 줘', '아니 여덟 시로', '네'); assert.match(q[1], /내일 오전 8시 알람을 맞출까요/); assert.equal(k.got[0].hour, 8); }
+  { const { k, p } = await go({}, '내일 7시에 깨워 줘', '아니요'); assert.deepEqual(k.got, []); assert.match(p.spoken.at(-1), /맞추지 않았어요/); }
+  { const { p, q, list, m } = await go({ dead: true }, '내일 7시에 깨워 줘', '네'); assert.match(q[1], /^시계 앱에 알람을 맞추지 못했어요\. 대신 말로 알림으로, 내일 오전 7시에 일어나시라고 깨워 드릴까요\? 알람처럼 계속 울리지 않고, 알림 소리가 한 번 나요/); assert.doesNotMatch(p.all(), /맞췄어요/, '확인하지 못한 것을 됐다고 하지 않는다'); await all(m, '네'); assert.equal(list.length, 1); }
+  { const { q } = await go({ none: true }, '내일 7시에 깨워 줘', '네'); assert.match(q[1], /시계 앱에 알람을 맞추지 못했어요/); }
+  { const { p } = await go({ set: [AT + 3600000] }, '내일 7시에 깨워 줘', '네'); assert.match(p.spoken.at(-1), /맞춰 달라고 했어요\. 그런데 그보다 먼저 울리는 알람이 있어서, 잘 맞춰졌는지는 확인하지 못했어요/); }
+  { const { p, k } = await go({ set: [new Date(2026, 11, 26, 7).getTime()] }, '내일 7시에 깨워 줘', '네'); assert.match(p.spoken.at(-1), /이미 맞춰져 있어요/); assert.deepEqual(k.got, []); }
+});
+test('시계 앱으로 안 되는 것과 할 일이 있는 것은 말로 알림이고, 다르게 울린다고 말한다', async () => {
+  const k = clockApp(), { p, m, list } = await mk({ out: k.out }); m.clockMs = 2;
+  await all(m, '모레 7시에 깨워 줘'); assert.match(m.pending.question, /^시계 앱에는 하루 안에 시작하는 알람만 맞출 수 있어요\. 대신 말로 알림으로, 모레 오전 7시에 일어나시라고 깨워 드릴까요\? 알람처럼 계속 울리지 않고/); await all(m, '네'); assert.equal(list.length, 1);
+  await all(m, '7시에 약 먹으라고 알람 맞춰 줘'); assert.match(m.pending.question, /오늘 오후 7시에 약 드시라고|오늘 오후 7시에 약 먹으라고/); assert.match(m.pending.question, /알람처럼 계속 울리지 않고, 알림 소리가 한 번 나요/); await all(m, '네'); assert.equal(list.length, 2);
+  await all(m, '10분 뒤에 알려 줘'); assert.doesNotMatch(m.pending.question, /알람처럼/); await all(m, '네'); await all(m, '10분 타이머 맞춰 줘'); await all(m, '아니요'); assert.deepEqual(k.got, []); assert.doesNotMatch(p.all(), /시계 앱에 .*맞출까요/);
+});
+test('시계 앱의 알람: 다음 것이 언제인지 말하고, 지우거나 바꾸는 것은 시계 앱을 열어 드린다', async () => {
+  const k = clockApp({ set: [new Date(2026, 11, 26, 6, 30).getTime()] }), { p, m, list } = await mk({ out: k.out });
+  await all(m, '내 알람 몇 시야'); assert.equal(p.all(), '말로에 맞춰 둔 알림은 없어요. 시계 앱의 다음 알람은 내일 오전 6시 30분이에요.');
+  p.clear(); await all(m, '알람 지워 줘'); assert.match(m.pending.question, /시계 앱의 다음 알람은 내일 오전 6시 30분이에요\. 시계 앱의 알람은 제가 지울 수 없어요\. 시계 앱을 열어 드릴까요/); await all(m, '네'); assert.deepEqual(k.got, ['show']); assert.match(p.spoken.at(-1), /목록에서 알람을 골라 끄거나 지우시면 돼요/);
+  k.got.length = 0; await all(m, '알람 8시로 바꿔 줘'); assert.match(m.pending.question, /제가 바꿀 수 없어요/); await all(m, '아니요'); assert.deepEqual(k.got, []);
+  list.push({ id: 1, at: AT + 6 * 3600000, every: null, say: '약 드실 시간이에요.' }); p.clear(); await all(m, '약 알람 지워 줘'); assert.match(m.pending.question, /약 드시라고 알려 드리는 알림을 지울까요/, '말로에 있는 것은 말로가 지운다'); await all(m, '아니요'); await all(m, '6시 반 알람 지워 줘'); assert.match(m.pending.question, /시계 앱을 열어 드릴까요/); await all(m, '아니요'); await all(m, '알림 지워 줘'); assert.match(m.pending.question, /약 드시라고/); await all(m, '아니요');
+  k.set.length = 0; list.length = 0; p.clear(); await all(m, '알람 지워 줘'); assert.equal(p.all(), '말로에 맞춰 둔 알림은 없어요. 시계 앱에도 울릴 알람이 없어요.');
+});
+test('휴대폰이 무음이거나 진동이면, 말로 알림이 어떻게 오는지 사실대로 말한다', async () => {
+  for (const [r, w] of [['silent', /지금 휴대폰이 무음이에요\. 그때도 무음이면 소리도 진동도 없으니, 소리를 켜 두세요/], ['vibrate', /지금 휴대폰이 진동이에요\. 그때도 진동이면 소리 없이 진동만 와요/], ['dnd', /방해 금지가 켜져 있어요/]]) { const { p, m } = await mk({ alarms: { list: async () => ({ list: [] }), add: async () => ({ exact: true, allowed: true, ringer: r }) } }); await all(m, '10분 뒤에 약 먹으라고 알려 줘', '네'); assert.match(p.all(), w, r); }
+  const { p, m } = await mk({ alarms: { list: async () => ({ list: [] }), add: async () => ({ exact: true, allowed: true, ringer: 'normal' }) } }); await all(m, '10분 뒤에 약 먹으라고 알려 줘', '네'); assert.doesNotMatch(p.all(), /무음|진동/);
+});
 test('비슷한 앱 이름을 찾는다', () => {
   const L = ['KB스타뱅킹', '신한 슈퍼SOL', 'NH스마트뱅킹', 'SmartThings', '카카오톡', '카카오뱅크', '토스', '유튜브', '멜론', '네이버', '네이버 지도', '티맵', '배달의민족', '전화', 'Chrome', '삼성 인터넷'];
   assert.deepEqual(near('은행', L), ['KB스타뱅킹', '신한 슈퍼SOL', 'NH스마트뱅킹']); assert.deepEqual(near('신한은행', L), ['신한 슈퍼SOL']); assert.equal(near('유투브', L)[0], '유튜브'); assert.equal(near('네이버지도', L)[0], '네이버 지도'); assert.deepEqual(near('하나은행', L), []); assert.deepEqual(near('라디오', L), []);
