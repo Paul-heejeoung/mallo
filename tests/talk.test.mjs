@@ -56,3 +56,57 @@ test('기본판에서는 그때 가서 못 읽을 카카오톡을 읽어 드린�
   { const { m, set } = await mk({ over: { full: true, messages: { ready: async () => true, list: async () => [] } } }); await all(m, '매일 아침 8시에 카톡 읽어 줘', '네'); assert.equal(set[0].run, '카카오톡 읽어 줘', '전체판은 읽을 수 있으니 그대로'); }
   { const { m, set } = await mk({ over: { full: true, messages: { ready: async () => true, list: async () => [] } } }); await all(m, '저녁 7시에 문자 읽어 줘', '네'); assert.equal(set[0].run, '문자 읽어 줘', '문자를 부탁하셨으면 문자다'); }
 });
+test('기본판: AI를 이어도 못 하는 일에 AI를 권하지 않고, 까닭과 다음 길을 드린다', async () => {
+  const WAY = { '에어컨 켜 줘': /기본판은 에어컨을 켜고 끄지 못해요\. 전체판에서는 돼요.*어느 앱을 열까요/, '확인 눌러 줘': /확인 버튼을 찾아 두 번 탭하세요.*전체판은 대신 눌러/, '알림 온 거 읽어 줘': /알림은 읽지 못해요.*알림창이 열려요/, '와이파이 연결해 줘': /설정의 연결 안에 있어요\. 설정을 열어 드릴까요/, '부재중 전화 있어?': /최근 기록에 있어요\. 전화 앱을 열어 드릴까요/, '아래로 내려 줘': /두 손가락으로 위로 쓰세요/, '유튜브에서 이미자 노래 틀어 줘': /이미자 노래라고 찾으시면 돼요\. 유튜브를 열어/, '아들한테 십만 원 보내 줘': /돈을 보내는 일은.*은행 앱은 열어/, '사진 찍어 줘': /카메라 앱을 열어 드릴까요/, '전화 끊어 줘': /두 손가락으로 두 번 탭/, '화면이 멈췄어': /두 손가락으로 쓸어야/, '톡백 꺼졌어': /함께 3초쯤/, '약 먹었나 모르겠어': /알지 못해요.*약국에 물어보세요/, '바코드 읽어 줘': /카메라로 읽어 줘라고/, '카톡 왜 안 돼': /전체판에서는 돼요.*담아 드려요/, '이 화면 뭐야': /톡백이 읽어 드려요/, '딸한테 연락해 줘': /전화와 카카오톡 가운데 무엇으로/ };
+  for (const [t, re] of Object.entries(WAY)) { const { m, p } = await mk(); await say(m, t); assert.match(p.all(), re, t); assert.doesNotMatch(p.all(), /AI/, t); await m.stop(); }
+  { const { m, opened } = await mk(); await all(m, '에어컨 켜 줘', '엘지'); assert.deepEqual(opened, ['씽큐']); }
+  { const { m, p, opened } = await mk(); await all(m, '와이파이 연결해 줘', '아니요'); assert.deepEqual(opened, []); assert.match(p.all(), /네, 열지 않을게요/); }
+  { const { m, p } = await mk({ has: () => false }); await all(m, '부재중 전화 있어?', '네'); assert.match(p.all(), /전화 앱을 찾지 못했어요/); }
+  { const { m, set } = await mk(); await say(m, '내일 아침 7시에 에어컨 켜 줘'); assert.match(asks(m), /^시간에 맞춰 에어컨을 켜는 것은 제가 하지 못해요\. 대신 내일 오전 7시에 에어컨 켜라고 알려 드릴까요/); await say(m, '네'); assert.match(set[0].say, /에어컨/); }
+  { const { m, p, sent } = await mk({ ai: () => done('했어요.') }); await say(m, '에어컨 켜 줘'); assert.equal(sent.length, 0, 'AI가 있어도 헛일을 시키지 않는다'); assert.match(p.all(), /켜고 끄지 못해요/); await m.stop(); }
+  { const { m, p } = await mk({ over: { full: true, phone: { ready: async () => true, onNav() {} }, messages: { ready: async () => true, list: async () => [] } } }); await say(m, '에어컨 켜 줘'); assert.doesNotMatch(p.all(), /기본판/); await m.stop(); }
+});
+test('기본판: 비슷하지만 다른 부탁은 가로채지 않는다', async () => {
+  const { what } = await import('../core/basic.js');
+  for (const t of ['안과 예약해 줘', '밥솥 예약해 줘', '이상한 전화가 왔어', '에어컨 추천해 줘', '불고기 만드는 법', '노래 제목 알려 줘', '근처 치과 전화번호 찾아 줘', '기차표 예매해 줘', '와이파이 비밀번호가 뭐야', '카카오톡 열어 줘', '약 먹는 법 알려 줘', '티비에서 뭐 해', '톡백 사용법', '엄마한테 불 꺼 달라고 카톡 보내 줘', '음악 앱 열어 줘', '커피는 하루에 몇 잔까지 괜찮아', '국민은행 열어 줘']) assert.equal(what(t), null, t);
+});
+test('기본판: 카카오톡에 담을 글을 고치고, 그만두고, 여러 말로 승낙하신다', async () => {
+  { const { m, shared } = await mk(); await all(m, '엄마한테 여섯 시에 간다고 카톡 보내 줘', '네 보내 줘'); assert.deepEqual(shared, [['com.kakao.talk', '여섯 시에 간다']]); }
+  { const { m, shared, p } = await mk(); await all(m, '엄마한테 여섯 시에 간다고 카톡 보내 줘', '아니 여덟 시로 바꿔'); assert.match(asks(m), /아직 보내지 않았어요\. 엄마에게 뭐라고/); await say(m, '여덟 시에 갈게'); assert.match(asks(m), /^여덟 시에 갈게, 이 글을 카카오톡에 담을까요/); await say(m, '네'); assert.deepEqual(shared, [['com.kakao.talk', '여덟 시에 갈게']]); assert.match(p.all(), /엄마를 찾아 고르고/); }
+  { const { m, shared, p } = await mk(); await all(m, '엄마한테 지금 간다고 카톡 보내 줘', '아니 아빠한테', '네'); assert.deepEqual(shared.length, 1); assert.match(p.all(), /아빠를 찾아 고르고/); }
+  for (const t of ['안 보낼래', '나중에 할게', '아니야 됐어', '그냥 안 할래']) { const { m, shared, p } = await mk(); await all(m, '엄마한테 카톡 보내 줘', t); if (m.pending) { assert.match(asks(m), /보내 달라는 말씀이세요/, t); await say(m, '아니요'); } assert.deepEqual(shared, [], t); assert.match(p.all(), /네, 보내지 않았어요/, t); assert.equal(m.pending, null, t); }
+  { const { m, shared } = await mk(); await all(m, '카톡 보내 줘', '엄마한테 늦는다고 보내 줘'); assert.match(asks(m), /^늦는다, 이 글을/, '이름을 여쭸는데 부탁을 통째로 하셨다'); await say(m, '아니요'); assert.deepEqual(shared, []); }
+  { const { m } = await mk(); await all(m, '카톡 보내 줘', '딸'); assert.match(asks(m), /딸에게 뭐라고 보낼까요/); await m.stop(); }
+  { const { m, p } = await mk({ over: { share: async () => false } }); await all(m, '엄마한테 지금 간다고 카톡 보내 줘', '네'); assert.match(p.all(), /카카오톡이 없어서 열지 못했어요\. 문자로 보내시려면/); }
+});
+test('기본판: 온 카톡, 문자, 인증번호를 물으시면 그 앱을 열어 드릴지 여쭙는다', async () => {
+  for (const [t, app] of [['카톡 온 거 읽어 줘', '카카오톡'], ['문자 온 거 읽어 줘', '메시지'], ['인증번호 뭐라고 왔어', '메시지'], ['딸한테 늦는다고 문자 보내 줘', '메시지']]) { const { m, opened, p } = await mk(); await say(m, t); assert.match(asks(m), /열어 드릴까요\?/, t); assert.doesNotMatch(p.all(), /AI/, t); await say(m, '네'); assert.deepEqual(opened, [app], t); }
+});
+test('전체판과 기본판, 처음이라 모르겠다는 말', async () => {
+  { const { m, p } = await mk(); await say(m, '전체판이 뭐야'); assert.match(asks(m), /지금 쓰시는 것은 말로 기본판이에요\. 전체판은 카카오톡과 문자를 읽고.*설치 방법을 열어 드릴까요/); const url = []; m.platform.openUrl = async (u) => { url.push(u); }; await say(m, '네'); assert.match(url[0], /^https:\/\/.*install\.html#android$/); assert.doesNotMatch(p.all(), /AI/); }
+  { const { m, p } = await mk({ over: { full: true, messages: { ready: async () => true, list: async () => [] } } }); await say(m, '기본판이랑 뭐가 달라'); assert.match(p.all(), /지금 쓰시는 것이 말로 전체판이에요/); assert.equal(m.pending, null); }
+  for (const t of ['처음이라 잘 모르겠어', '어떻게 하는 거야', '뭘 할 수 있는지 모르겠어', 'AI 없이 뭐 할 수 있어']) { const { m, p } = await mk(); await say(m, t); assert.match(p.all(), /말로 시키시면 대신 해 드려요/, t); assert.equal(m.pending, null); await say(m, '끝까지 읽어 줘'); assert.match(p.all(), /엄마한테 지금 간다고 카톡 보내 줘라고/, t); assert.doesNotMatch(p.all(), /연결할까요|에어컨|앱 조작/, t); assert.equal(m.pending, null); }
+  { const { m, p } = await mk({ over: { full: true, phone: { ready: async () => true, onNav() {} }, messages: { ready: async () => true, list: async () => [] } } }); await say(m, '처음이라 잘 모르겠어'); assert.match(p.all(), /말로 시키시면/); assert.doesNotMatch(p.all(), /담아 드려요/); }
+});
+test('이 기기에서 안 되는 일을 된다고 하지 않는다', async () => {
+  { const { m, p } = await mk(); await say(m, '엄마가 돌아가셨어'); assert.match(p.all(), /마음이 많이 힘드시겠어요.*카카오톡으로 보낼 글을 담아/); assert.doesNotMatch(p.all(), /문자를 보내|AI/); }
+  { const { m, p } = await mk(); await all(m, '에스엠 엔터테인먼트가 뭐 하는 데야', '아니요'); assert.match(p.all(), /시간, 날씨, 뉴스, 앱 열기, 알림 맞추기, 종이 읽기는 지금도/); assert.doesNotMatch(p.all(), /카카오톡 읽고/); }
+  { const { m, p } = await mk({ ai: () => done() }); await all(m, 'AI 연결 끊어 줘', '네'); assert.match(p.all(), /연결을 끊었어요\. 날씨나 종이 읽기 같은/); }
+  { const { m, p } = await mk({ over: { calendar: { list: async () => { throw new Error('달력을 볼 수 있는 권한이 없습니다.'); }, add: async () => {} } } }); await say(m, '오늘 일정 알려 줘'); assert.match(p.all(), /물으면 허용을 눌러 주세요.*캘린더를 허용으로/); assert.doesNotMatch(p.all(), /문제가 생겼어요|없습니다/); }
+});
+test('AI를 연결할지 여쭙는 중에 하신 새 부탁은 그 일로 넘어간다', async () => {
+  for (const [t, re] of [['내일 아침 8시에 약 먹으라고 알려 줘', /내일 오전 8시에/], ['약 알림 맞춰 줘', /몇 시에 알려 드릴까요/], ['맞춰 둔 알림 알려 줘', /맞춰 둔 알림이 없어요/], ['에어컨 켜 줘', /켜고 끄지 못해요/]]) { const { m, p } = await mk(); await say(m, '에스엠 엔터테인먼트가 뭐 하는 데야'); assert.match(asks(m), /AI를 연결/); p.clear(); await say(m, t); assert.match(p.all(), re, t); assert.doesNotMatch(p.all(), /AI/, t); await m.stop(); }
+});
+test('지폐는 글자로 알아보고, 값이 적힌 종이를 돈으로 듣지 않는다', async () => {
+  const { money, wantsMoney } = await import('../core/eyes.js'), F = (...l) => ({ light: 120, lines: l.map((t, i) => ({ t, a: 0, x: 0.2, y: 0.2 + i / 10, w: 0.4, h: 0.05 })) });
+  for (const t of ['이 돈 얼마야', '이거 얼마짜리 지폐야', '이거 오만 원짜리 맞아?']) assert.ok(wantsMoney(t), t); for (const t of ['이거 얼마야', '돈 얼마 들어', '통장에 돈 얼마 있어', '돈 보내 줘']) assert.ok(!wantsMoney(t), t);
+  assert.deepEqual(money(['한국은행', '오만원', '50000']), ['오만 원']); assert.deepEqual(money(['BANK OF KOREA', '1000 WON']), ['천 원']); assert.equal(money(['두부 5,000원', '합계 10,000원']), null);
+  const cam = (f) => ({ open: async () => ({}), close: async () => {}, light: async () => {}, frame: async () => f });
+  { const { m, p } = await mk({ over: { eyes: cam(F('한국은행', '만원', '10000')) } }); await say(m, '이 돈 얼마야'); assert.match(p.all(), /만 원짜리 지폐 같아요\. 글자만 보고 하는 말이라 틀릴 수 있어요/); assert.doesNotMatch(p.all(), /AI/); }
+});
+test('말이 너무 빠르다, 길다, 돈이 드냐는 말과 라면 3분', async () => {
+  { const { m, p } = await mk({ over: { reader: undefined } }); const was = m.speaker.rate; await say(m, '목소리가 너무 빨라'); assert.ok(m.speaker.rate < was); assert.match(p.all(), /천천히 말할게요/); }
+  { const { m } = await mk(); await say(m, '너무 길어'); assert.equal(m.speaker.length, 'short'); }
+  for (const t of ['무료야?', '이거 돈 나가?', '공짜예요?']) { const { m, p } = await mk(); await say(m, t); assert.match(p.all(), /기본 기능은 무료예요/, t); assert.doesNotMatch(p.all(), /연결할까요/, t); }
+  { const { m } = await mk(); await say(m, '라면 3분 재 줘'); assert.match(asks(m), /오전 9시 15분에 알려 드릴까요/); await m.stop(); }
+});

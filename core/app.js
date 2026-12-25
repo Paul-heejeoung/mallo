@@ -14,6 +14,7 @@ import * as eyes from './eyes.js';
 import * as update from './update.js';
 import * as photo from './photo.js';
 import { urgent, advice } from './urgent.js';
+import * as basic from './basic.js';
 import { denies, fits, more } from './fits.js';
 import { parse, told, trap, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
@@ -39,6 +40,8 @@ const TOOK = /^(응\s?|네\s?|어\s?)?(약\s?)?(방금\s?|지금\s?|벌써\s?|�
 /** 보내기 직전에 마음을 바꾸신 말. "아니 내가 할게"는 그만두시라는 말이다 */
 const FIX = (t) => (/^(아니(다|야|요)?|아냐|잠깐(만)?|아)[,.\s]/.test(t) || /\s말고\s|바꿔/.test(t)) && /바꿔|말고\s\S|(한테|에게)(\s|$)|(라고|다고|자고)(\s|$|[.!])|(\d|[한두세네섯곱덟홉열])\s?시(\s|$|에|로|쯤|반)/.test(t)
   && !/하지\s?마|보내지\s?마|말아|내가|제가|직접|됐어|괜찮|다음에|나중에|이따|전화(할|해|로)/.test(t) ? { as: 'fix' } : null;
+/** 보낼 글을 여쭀을 때 그만두시는 말. 앞에 "아니야"가 붙기도 한다 */
+const QUIT = /^((아니(야|요|오)?|아냐|아|음|그냥|그럼|일단|이제)[,.]?\s*)*(안\s?(할래|보낼래|할게|보낼게|해|보내)|됐어|관둘래|취소할래|취소해\s?줘|나중에(\s?(할게|보낼게|할래|하자|다시\s?할게))?|다음에(\s?(할게|보낼게|하자))?|이따가?\s?(할게|보낼게)|하지\s?마|보내지\s?마)(요)?$/;
 /** 가까운 분의 부고. 여기에 AI를 연결하시겠냐고 여쭈면 안 된다 */
 const LOSS = new RegExp(`(^|\\s)(${PEOPLE})(이|가|께서|님이|님께서)?\\s?(방금|어제|오늘|아까|새벽에)?\\s?(돌아가셨|세상을\\s?떠)[가-힣]{1,4}[.!]*$`);
 /** 고침 말 앞에 붙는 군말 */
@@ -223,8 +226,10 @@ export class Mallo {
     if (turn) { const o = /다른|접근성|손쉬운/.test(turn[1]) ? 'phone' : 'letters'; if (this.platform[o === 'phone' ? 'phone' : 'messages']) { this.platform.signal('heard'); return this.setup(o, true); } }
     let pill = false; if (this.ringAsk && !forced && !this.pending && !this.agent && !this.busy) { const a = this.ringAsk; this.ringAsk = null; if (this.now() - a.at < 120000) { const f = alarms.fill(a.text, text); if (f) { pill = alarms.pill(f); text = f; } } } // "몇 시에 알려 드릴까요?"에 "일곱 시"라고만 답하신 말
     if (!forced && !this.pending && !this.agent && !this.busy && !/\?$/.test(text) && GONE.test(text) && !(/돌아가셨/.test(text) && !/손님|기사|간호사|복지사|보호사|지원사|간병인|직원/.test(text))) { this.platform.signal('heard'); return this.#guard(() => this.#gone()); }
-    if (!forced && !this.ai && !this.pending && !this.agent && !this.busy && LOSS.test(text)) { this.platform.signal('heard'); return this.speaker.say('마음이 많이 힘드시겠어요. 연락하실 분이 있으면 말씀해 주세요. 전화를 걸어 달라고 하셔도 되고, 문자를 보내 달라고 하셔도 돼요.', { remember: false }); }
+    if (!forced && !this.ai && !this.pending && !this.agent && !this.busy && LOSS.test(text)) { this.platform.signal('heard'); return this.speaker.say(basic.condole(this.platform), { remember: false }); }
     if (!forced && !this.pending && !this.agent && !this.busy && this.rang && this.now() - this.rang.at < 1800000 && TOOK.test(text)) { this.platform.signal('heard'); return this.speaker.say('네, 알겠어요.', { remember: false }); }
+    const me = !forced && !this.pending && !this.agent && !this.busy && basic.self(text, this.platform, !!this.ai, !!this.worker?.history?.length); // 말로 자신에 대한 말씀
+    if (me) { this.platform.signal('heard'); if (me === 'again') return this.speaker.repeat(); return this.#guard(() => (me === 'edition' ? this.#edition() : me === 'kakao' ? this.speaker.say(basic.KAKAO_SAY) : this.#help())); }
     const site = this.platform.site && !forced && !this.pending && !this.agent && !this.busy && about(text); if (site) { this.platform.signal('heard'); return this.#guard(() => this.#toSite(site)); }
     if (!forced && !this.pending && !this.agent && !this.busy && this.sky && this.now() - this.sky.at < 300000) { const d = text.match(/^(그럼\s?|그러면\s?|그리고\s?)?(오늘|내일|모레|글피|주말|이번\s?주말|[월화수목금토일]요일)(은|는|에는|엔)?(요|\s?어때|\s?어때요|\s?날씨(는)?)?[.!?]*$/); if (d) { this.platform.signal('heard'); return this.#guard(() => this.#route(`${this.sky.city} ${d[2]} 날씨`, 'weather', 1)); } }
     const care = !forced && !this.pending && !this.agent && !this.busy && (trap(text) ?? undo(text));
@@ -267,7 +272,8 @@ export class Mallo {
     const on = this.platform.phone && !forced && !this.pending && !this.agent && !this.busy && screen.wants(text, !!this.platform.pc);
     if (on && on.sure !== false && !on.into) { this.platform.signal('heard'); return this.#guard(() => this.#onScreen(on, text)); }
     if (this.platform.eyes && this.paper && this.now() - this.paper.at < 600000 && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsCheck(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeAgain()); }
-    if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && (eyes.wants(text) || eyes.wantsDate(text))) { this.platform.signal('heard'); return this.#guard(() => (eyes.wantsDate(text) ? this.#seeDate() : this.#see())); }
+    if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && eyes.wantsMoney(text)) { this.platform.signal('heard'); return this.#guard(() => this.#seeMoney()); }
+    if (this.platform.eyes && !forced && !this.pending && !this.agent && !this.busy && (eyes.wants(text) || eyes.wantsDate(text) || !this.ai && eyes.wantsPill(text))) { this.platform.signal('heard'); return this.#guard(() => (eyes.wantsDate(text) ? this.#seeDate() : this.#see())); }
     if (this.platform.full === false && !forced && !this.pending && !this.agent && !this.busy) { const r = parse(text); if (r && !r.soft) { this.platform.signal('heard'); return this.#guard(() => this.#lettersBasic(r)); } }
     if (!forced && !this.pending && !this.agent && !this.busy) {
       const up = update.wants(text), pic = up ? null : photo.wants(text);
@@ -280,7 +286,7 @@ export class Mallo {
     }
     // 컴퓨터에는 알림과 카메라가 없다. AI를 이어도 안 되는 일이니 헛걸음시키지 않는다
     if (!this.platform.messages && this.platform.full === undefined && !forced && !this.pending && !this.agent && !this.busy) {
-      const r = parse(text), paper = !this.platform.eyes && (eyes.wants(text) || eyes.wantsDate(text));
+      const r = parse(text), paper = !this.platform.eyes && (eyes.wants(text) || eyes.wantsDate(text) || eyes.wantsMoney(text));
       if (r && !r.soft && this.platform.lite) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(this.platform.lite.letters)); }
       if (r && !r.soft || paper) { this.platform.signal('heard'); return this.#guard(() => (!paper && this.platform.pc && r.app !== 'sms' && !/문자/.test(text) ? this.#deskTalk(r, text) : this.speaker.say(paper ? '컴퓨터에서는 카메라로 종이를 읽지 못해요. 휴대폰 말로에서는 할 수 있어요. 그림 파일이면 열어 두시고, 그림에 있는 글자 읽어 줘라고 하세요.' : `컴퓨터에서는 ${this.platform.pc ? '문자를' : '카카오톡과 문자를'} 읽거나 보내지 못해요. 휴대폰 말로에서는 할 수 있어요.`))); }
     }
@@ -334,6 +340,7 @@ export class Mallo {
     const p = this.pending; if (!p?.want || p.tries || p.aside?.(text)) return false;
     if (consent(text, p.question) != null || quick(text) && quick(text) !== 'weather' || /무슨\s?(말|뜻|소리)|뭐라고|왜\s?(물어|묻)|모르겠|그게\s?뭐|이게\s?뭐/.test(text)) return false; // 되묻는 말은 여쭌 것에 대한 말씀이다
     const { intent, score } = understand(text); if (intent in p.want && score > 0.3) return false;
+    if (memory.wants(text) && !/기억/.test(p.question) || !/알림|드릴까요\?|바꿀까요/.test(p.question.replace(/(열어|연결해) 드릴까요/, '')) && (alarms.wants(text) || alarms.parse(text, this.now()) || alarms.untimed(text)) || this.platform.full === false && basic.what(text)) return true;
     if (parse(text) && !parse(text).soft || sound.wants(text) || eyes.wants(text) || eyes.wantsDate(text) || photo.wants(text) || update.wants(text) || looks(text)) return true;
     if (ANSWERS[intent] || ['yes', 'no', 'stuck', 'help', 'earphones', 'alone', 'company', 'free_way', 'paid_way', 'login_way', 'have_key', 'hello', 'thanks'].includes(intent)) return false;
     return !CONTROL.has(intent) && (score >= 0.8 || text.length >= 7 && /(줘|줘요|주세요|줄래|줄래요|봐|봐요|어때|뭐야|뭐예요|이야|인가요|있어|있나요)[.?!]*$/.test(text));
@@ -521,6 +528,7 @@ export class Mallo {
       for (const t of text.split(/(?<=[.?!,])\s+/)) { const w = screen.wants(t, true); if (w && w.sure !== false && w.do !== 'windows' && !w.into) return this.#onScreen(w, t); }
       if (/(화면|창|팝업|페이지|공지|오류|에러|경고|표|단추|버튼)/.test(text) && /(읽어|말해|알려|찾아|뭐|뭘|무슨|왜|됐)/.test(text) && await pf.phone.ready().catch(() => false)) return this.#onScreen({ do: 'read', part: true }, text);
     }
+    const no = pf.full === false && basic.what(text), way = no && basic.reply(no); if (way) return this.#cannot(way); // AI를 이어도 못 하는 일이면 AI를 권하지 않는다
     const cant = (pf.trial ?? pf.lite)?.[intent]; if (cant) return say(cant);
     if (ANSWERS[intent]) { for (const a of ANSWERS[intent]) if (await say(a) === 'stopped') return; return; }
     switch (intent) {
@@ -544,7 +552,7 @@ export class Mallo {
         const r = await slow(skills.weather(pf, city, text)); this.sky = { city, at: this.now() }; return show(r);
       }
       case 'news': return show(await slow(skills.news(pf)));
-      case 'calendar': if (pf.calendar) return show(await slow(skills.calendar(pf, text, this.now()))); break;
+      case 'calendar': if (pf.calendar) { try { return show(await slow(skills.calendar(pf, text, this.now()))); } catch (e) { if (!/권한/.test(e?.message)) throw e; return say('달력을 볼 수 있는 권한이 없어서 일정을 읽지 못했어요. 한 번 더 말씀하시고, 물으면 허용을 눌러 주세요. 묻지 않으면 휴대폰 설정의 말로 앱 정보에서 권한, 캘린더를 허용으로 바꿔 주세요.'); } } break;
       case 'notifications': if (pf.messages) return this.#letters({ do: 'read', who: null, app: null }, text); break;
       case 'open_app': {
         if (!pf.openApp) break;
@@ -553,11 +561,11 @@ export class Mallo {
         if (!r && this.ai && !/앱|어플|프로그램/.test(text) && (pf.pc && /\s/.test(name) || /(켜|틀어|꺼|가)\s?(줘|줘요|주세요|줄래|봐)?[.!?]?$/.test(text))) return this.#task(text); // "티비 켜 줘", "불 켜 줘"는 앱 이름이 아니라 집 안 물건이나 노래다
         return r ? show({ summary: `${josa(r, '을/를')} 열었어요.`, moved: true }) : say(`${josa(name, '이라는/라는')} ${pf.pc ? '프로그램' : '앱'}을 찾지 못했어요.`);
       }
-      case 'read_screen': if (pf.phone) return this.#onScreen({ do: 'read' }, text); return say(pf.full === false ? '지금 쓰시는 것은 말로 기본판이라, 다른 앱의 화면은 읽지 못해요.' : '이 컴퓨터에서는 다른 프로그램의 화면을 읽지 못해요.');
+      case 'read_screen': if (pf.phone) return this.#onScreen({ do: 'read' }, text); return say(pf.full === false ? basic.SCREEN : '이 컴퓨터에서는 다른 프로그램의 화면을 읽지 못해요.');
       case 'press': if (pf.phone) return this.#onScreen({ do: 'press' }, text); break;
       case 'connect': case 'login_way': case 'have_key': return this.#connect();
       case 'free_way': case 'paid_way': return this.#tier(intent === 'free_way' ? 'free' : 'normal', text);
-      case 'disconnect': if (await this.confirm('AI 연결을 끊을까요?')) { await forgetAi(pf); this.ai = null; this.worker = null; this.emit({ type: 'ready', ai: false }); return say(pf.lite ? '연결을 끊었어요. 날씨와 시간은 계속 물어보실 수 있어요.' : '연결을 끊었어요. 날씨나 카카오톡 읽기 같은 기본 기능은 계속 쓰실 수 있어요.'); } return say('네, 그대로 둘게요.');
+      case 'disconnect': if (await this.confirm('AI 연결을 끊을까요?')) { await forgetAi(pf); this.ai = null; this.worker = null; this.emit({ type: 'ready', ai: false }); return say(pf.lite ? '연결을 끊었어요. 날씨와 시간은 계속 물어보실 수 있어요.' : `연결을 끊었어요. ${pf.messages ? '날씨나 카카오톡 읽기' : pf.eyes ? '날씨나 종이 읽기' : '날씨나 뉴스'} 같은 기본 기능은 계속 쓰실 수 있어요.`); } return say('네, 그대로 둘게요.');
       case 'connect_service': return this.#connectService(text);
       case 'vibration': return this.#learnSignals();
       case 'privacy_hours': return this.#hours(text);
@@ -712,10 +720,16 @@ export class Mallo {
     const now = this.now(), r = await this.#look({ enough: (l) => !!eyes.expiry(l, now), limit: 60000, intro: this.toldDate ? '카메라로 날짜를 찾을게요.' : '카메라로 날짜를 찾을게요. 물건에서 한 뼘 반쯤 떼고, 천천히 돌려 주세요.' }); this.toldDate = true; if (!r) return;
     return this.speaker.present({ summary: (eyes.expiry(r.lines, now) && `${eyes.expiry(r.lines, now)}${r.doubt?.length ? ' 숫자가 읽을 때마다 조금 달라요. 한 번 더 비춰 보세요.' : ''}`) ?? '날짜를 찾지 못했어요. 밝은 곳에서 다른 면을 비춰 보세요.', details: r.found ? [] : eyes.pieces(r.lines).slice(0, 3) });
   }
-  async #look({ enough = null, limit = this.seeLimit, intro = null } = {}) {
+  /** "이 돈 얼마야". 지폐에 적힌 글자로만 안다. 동전과 가짜 돈은 모른다 */
+  async #seeMoney() {
+    const r = await this.#look({ enough: (l) => !!eyes.money(l), limit: 30000, miss: '지폐의 글자가 아직 안 보여요. 지폐를 펴서 뒤집어 보시거나, 휴대폰을 조금 더 위로 들어 보세요.', intro: '카메라로 지폐를 볼게요. 지폐 한 장을 펴서 바닥에 놓고, 휴대폰을 그 위로 한 뼘 반쯤 들어 주세요.' }); if (!r) return;
+    const w = eyes.money(r.lines);
+    return this.speaker.say(!w ? '지폐의 글자를 찾지 못했어요. 밝은 곳에서 지폐 한 장만 펴 놓고 다시 해 보세요. 동전은 제가 알아보지 못해요.' : w.length > 1 ? '지폐가 여러 장 보여요. 한 장씩 보여 주세요.' : `${w[0]}짜리 지폐 같아요. 글자만 보고 하는 말이라 틀릴 수 있어요.`);
+  }
+  async #look({ enough = null, limit = this.seeLimit, intro = null, miss } = {}) {
     const say = (t) => this.speaker.say(t, { remember: false }); const stops = this.stops; this.#state('working', '카메라로 보고 있어요');
     await say(intro ?? (this.toldCam ? '카메라로 볼게요.' : '카메라를 켤게요. 읽을 것을 바닥에 놓고, 휴대폰을 그 위로 두 뼘쯤 들어 주세요. 잘 보이면 제가 알아서 읽어요.')); this.toldCam ||= !intro;
-    let r; try { r = await eyes.read({ eyes: this.platform.eyes, say: (t) => { say(t); }, tick: () => this.platform.signal('work'), stopped: () => this.stops !== stops, limit, enough }); }
+    let r; try { r = await eyes.read({ eyes: this.platform.eyes, say: (t) => { say(t); }, tick: () => this.platform.signal('work'), stopped: () => this.stops !== stops, limit, enough, miss }); }
     catch (e) { this.platform.signal('error'); await say(/권한/.test(e.message) ? '카메라 권한이 필요해요. 다시 말씀하시면 권한을 묻는 창이 나와요. 허용을 눌러 주세요.' : '카메라를 켜지 못했어요. 다른 앱이 카메라를 쓰고 있으면 닫고 다시 말씀해 주세요.'); return null; }
     if (this.stops !== stops) throw new Cancelled();
     if (!r) { this.platform.signal('error'); await say('글자를 찾지 못했어요. 밝은 곳에서 종이를 펴 놓고 다시 해 보세요. 종이가 뒤집혀 있을 수도 있어요.'); return null; }
@@ -735,7 +749,7 @@ export class Mallo {
     if (!this.ai) {
       if (!(await this.confirm('사진 설명은 AI를 연결해야 쓰실 수 있어요. 지금 연결할까요?'))) return say(pf.pc ? '네. 그림에 적힌 글자는 AI 없이도 읽어 드려요. 그림에 있는 글자 읽어 줘라고 말씀해 보세요.' : '네. 종이에 적힌 글은 AI 없이도 읽어 드려요. 종이 읽어 줘라고 말씀해 보세요.');
       await this.#connect(); if (!this.ai) return;
-      return say('이제 사진이 있는 화면에서 한 번 더 말씀해 주세요.');
+      if (kind !== 'scene') return say('이제 사진이 있는 화면에서 한 번 더 말씀해 주세요.');
     }
     let image, what;
     if (pf.camera) {
@@ -828,12 +842,42 @@ export class Mallo {
 
   // ── 기본판: 알림과 다른 앱 화면을 볼 수 없으므로, 보낼 글만 담아 친구 고르는 화면까지 열어 드린다
   async #lettersBasic(r) {
-    if (r.do !== 'send' || r.app === 'sms') return this.speaker.say('지금 쓰시는 것은 말로 기본판이라, 온 메시지를 읽거나 답장하지 못해요. 말로 전체판에서는 할 수 있어요. 보내는 것은, 엄마한테 지금 간다고 카톡 보내 줘처럼 말씀해 보세요.');
-    const who = r.who ?? (await this.ask('누구에게 보낼까요? 이름을 말씀해 주세요.')).replace(/(한테|에게|께)?(요|이요)?$/, '').trim();
-    const body = r.text ?? told(await this.ask(`${who}에게 뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`));
-    if (!(await this.confirm(`${body}, 이 글을 카카오톡에 담을까요? 받는 분은 직접 고르셔야 해요.`))) return this.speaker.say('네, 하지 않았어요.');
-    await this.speaker.say(`카카오톡에서 받는 분을 고르는 화면이 열려요. ${josa(who, '을/를')} 찾아 고르고, 확인을 누르면 보내져요.`);
-    if (!(await this.platform.share('com.kakao.talk', body))) return this.speaker.say('이 휴대폰에 카카오톡이 없어서 열지 못했어요.');
+    const say = (t) => this.speaker.say(t), sms = r.app === 'sms' || r.find === 'code';
+    // 온 메시지는 볼 수 없다. 톡백으로 들으실 수 있게 그 앱을 열어 드린다
+    if (r.do === 'read') return this.#cannot({ ask: `말로 기본판이라 온 ${sms ? '문자를' : r.app === 'kakao' ? '카카오톡을' : '메시지를'} 대신 읽지 못해요. 앱을 열면 톡백으로 들으실 수 있어요. ${sms ? '문자 앱을' : '카카오톡을'} 열어 드릴까요?`, app: sms ? '메시지' : '카카오톡' });
+    if (sms) return this.#cannot({ ask: '문자는 제가 대신 보내지 못해요. 문자 앱을 열어 드릴까요?', app: '메시지', no: '네, 열지 않을게요. 카카오톡으로는 보낼 글을 담아 드릴 수 있어요. 엄마한테 지금 간다고 카톡 보내 줘처럼 말씀해 주세요.' });
+    // 답장도 새로 보내는 길로 간다. 그만두시는 말은 글로 담지 않되, 정말 그렇게 보내시려는 것일 수 있으니 한 번 여쭌다
+    const quit = async (t, sent) => { const s = t.trim().replace(/[.!]+$/, ''); return (HALT.test(s) || QUIT.test(s)) && !(sent && (await this.confirm(`${josa(s, '이라고/라고')} 보내 달라는 말씀이세요?`))); };
+    let { who, text: body } = r;
+    if (!who) {
+      const a = await this.ask('누구에게 보낼까요? 이름을 말씀해 주세요.'), p = parse(a); if (await quit(a)) return say('네, 보내지 않았어요.');
+      if (p?.do === 'send' && p.who) return this.#lettersBasic({ ...p, text: p.text ?? body, app: p.app ?? r.app }); who = a.replace(/[.!?]+$/, '').replace(/(한테|에게|께)?(요|이요)?$/, '').trim();
+    }
+    if (body == null) { const a = await this.ask(`${who}에게 뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`); if (await quit(a, true)) return say('네, 보내지 않았어요.'); body = told(a); }
+    for (;;) {
+      let said = null; const ok = await this.#sure(`${body}, 이 글을 카카오톡에 담을까요? 받는 분은 직접 고르셔야 해요.`, (t) => { if (/^(네|예|응|그래|좋아|맞아)?(요)?[,\s]*(그렇게|이렇게|그대로)?\s?보내\s?(줘|줘요|주세요)?[.!]?$/.test(t.trim())) return { as: 'yes' }; if (!FIX(t) || /지\s?말/.test(t)) return null; const c = change(t, who, body); if (!c) return { say: '아직 담지 않았어요. 다시 읽어 드릴게요.' }; said = c; return { as: 'fix' }; });
+      if (ok === true) break; if (ok !== 'fix') return say('네, 보내지 않았어요.');
+      if (said.who) { who = said.who; body = said.text ?? body; continue; }
+      const a = await this.ask(`아직 보내지 않았어요. ${who}에게 뭐라고 보낼까요? 보낼 말만 그대로 말씀해 주세요.`);
+      if (await quit(a) || quick(a) === 'no') return say('네, 보내지 않았어요.'); if (quick(a) !== 'yes' && !/^((아까|원래)\s?(거|것|대로)|그대로|이대로)/.test(a.trim())) body = told(a);
+    }
+    await say(`카카오톡에서 받는 분을 고르는 화면이 열려요. ${josa(who, '을/를')} 찾아 고르고, 확인을 누르면 보내져요.`);
+    if (!(await this.platform.share('com.kakao.talk', body))) return say('이 휴대폰에 카카오톡이 없어서 열지 못했어요. 문자로 보내시려면 문자 앱 열어 줘라고 말씀해 주세요.');
+  }
+  /** AI를 이어도 못 하는 일. 말과 차례는 basic.js에 있고, 여기서는 말하기와 여쭙기를 빌려준다 */
+  #cannot(r) {
+    const pf = this.platform, say = (t) => this.speaker.say(t), open = (n) => this.#slowly(pf.openApp(n));
+    return basic.go({ say, ask: (q, hint) => this.ask(q, { hint }), confirm: (q) => this.confirm(q), parse: (t) => alarms.parse(t, this.now()), alarms: (a) => this.#alarms(a), later: (t) => { this.queue.push({ text: t, at: this.now() }); },
+      open: async (n) => { const x = (await open(n)) || (basic.ALSO[n] && (await open(basic.ALSO[n]))); return x ? this.speaker.present({ summary: `${josa(x, '을/를')} 열었어요.`, moved: true }) : say(`휴대폰에서 ${n} 앱을 찾지 못했어요. 다른 이름이면, 그 이름에 열어 줘를 붙여 말씀해 주세요.`); } }, r);
+  }
+  /** 전체판과 기본판이 무엇이 다른지 */
+  async #edition() {
+    const pf = this.platform, say = (t) => this.speaker.say(t), url = `${update.LIST.replace(/[^/]+$/, '')}install.html#android`, more = '전체판은 카카오톡과 문자를 읽고 답장하고, 다른 앱을 대신 눌러 드려요. 대신 휴대폰 설정에서 권한을 켜셔야 해요.';
+    if (pf.full) return say(`지금 쓰시는 것이 말로 전체판이에요. ${more} 기본판은 그 두 가지가 빠진 대신 설치가 쉬워요.`);
+    if (pf.lite) { await say(`전체판과 기본판은 안드로이드 휴대폰에 설치하는 말로예요. ${more} 기본판은 그 두 가지가 빠진 대신 설치가 쉬워요.`); return this.#toSite('install'); }
+    if (pf.full !== false) return say(`전체판과 기본판은 안드로이드 휴대폰에 설치하는 말로예요. ${more} 기본판은 그 두 가지가 빠진 대신 설치가 쉬워요. 지금 쓰시는 말로에는 판이 따로 없어요.`);
+    if (!(await this.confirm(`지금 쓰시는 것은 말로 기본판이에요. ${more} 기본판에 이어서 설치하셔도 설정은 그대로 남아요. 설치 방법을 열어 드릴까요?`))) return say('네, 필요하실 때 다시 말씀해 주세요.');
+    await say('인터넷 앱에서 설치 방법이 열려요.'); return pf.openUrl(url);
   }
 
   // ── 카카오톡과 문자 ─────────────────────────
@@ -992,7 +1036,7 @@ export class Mallo {
   async #setAlarm(r, sure = false) {
     const again = () => { if (r.every != null && r.at <= this.now()) r.at = alarms.next(r.at, r.every, this.now()); }; again(); // 되풀이는 여쭙는 사이 때가 지나도 다음 때부터 울린다
     const pf = this.platform, now = this.now(), due = () => `지금이 알려 달라고 하신 시간이에요. ${r.run ? '' : r.say}`.trim();
-    const w = !pf.messages && r.run?.match(/^(카카오톡|문자|메시지) 읽어 줘$/)?.[1]; let no = w ? `말로 기본판은 온 ${josa(w, '을/를')} 읽지 못해요. 대신 ` : ''; if (w) r = { ...r, run: null, say: `${w} 확인하라고 하셨어요.` }; // 그때 가서 못 할 일을 약속하지 않는다
+    const w = !pf.messages && r.run?.match(/^(카카오톡|문자|메시지) 읽어 줘$/)?.[1]; if (w) r = { ...r, run: null, say: `${w} 확인하라고 하셨어요.`, lead: `말로 기본판은 온 ${josa(w, '을/를')} 읽지 못해요. 대신 ` }; // 그때 가서 못 할 일을 약속하지 않는다
     if (r.every == null && r.at <= now + 3000) return { text: due() }; // 하던 일을 기다리는 동안 때가 됐다
     const { l } = await this.#alarmList(), same = l.find((a) => String(a.every) === String(r.every ?? null) && alarms.core(a.say) === alarms.core(r.say) && (a.run ?? null) === (r.run ?? null) && Math.abs(a.at - r.at) < 60000);
     if (same) return { text: `${alarms.label(same, now)} 알려 드리는 알림은 이미 맞춰져 있어요.` };
@@ -1001,11 +1045,11 @@ export class Mallo {
     const once = r.every == null && r.at - now > 2 * 3600000 && (r.wake || /약|인슐린|혈압|혈당/.test(r.say ?? '')) ? '한 번만 울리는 알림이에요. ' : '';
     const at0 = (t) => t.replace(/^.*말고\s/, '').replace(LEAD, '').replace(/\s?맞아(요)?[.!]?$/, '').replace(/\s?(으로|로|에)?\s?(바꿔|해|맞춰|알려|깨워)?\s?(줘|줘요|주세요)?[.!]?$/, '');
     for (let said = ''; !sure;) {
-      const ok = await this.#sure(`${no}${once}${alarms.label(r, now)} ${r.more ? '한 번 더 ' : ''}${r.wake ? '깨워' : '알려'} 드릴까요?${r.wake ? ' 알람처럼 계속 울리지 않고, 알림 소리가 한 번 나요.' : ''}`, (t) => { const n = /시/.test(t) && alarms.moved(r, { to: at0(t), shift: 0 }, now), f = n && n.at > this.now() ? { as: 'fix' } : /시/.test(t) ? FIX(t) : null; if (f) said = t; return f; });
+      const ok = await this.#sure(`${r.lead ?? once}${alarms.label(r, now)} ${r.more ? '한 번 더 ' : ''}${r.wake ? '깨워' : '알려'} 드릴까요?${r.wake ? ' 알람처럼 계속 울리지 않고, 알림 소리가 한 번 나요.' : ''}`, (t) => { const n = /시/.test(t) && alarms.moved(r, { to: at0(t), shift: 0 }, now), f = n && n.at > this.now() ? { as: 'fix' } : /시/.test(t) ? FIX(t) : null; if (f) said = t; return f; });
       if (ok === true) break;
-      if (ok === 'fix') { no = ''; // "아니 아홉 시로". 새 시각을 다시 확인받는다
+      if (ok === 'fix') { // "아니 아홉 시로". 새 시각을 다시 확인받는다
         const n = alarms.moved(r, { to: at0(said), shift: 0 }, now);
-        if (n && n.at > this.now()) { r = { ...r, ...n }; continue; }
+        if (n && n.at > this.now()) { r = { ...r, ...n, lead: null }; continue; }
       }
       return { no: true, text: '네, 맞추지 않았어요. 시간이 다르면 오전이나 오후를 붙여서 다시 말씀해 주세요.' };
     }
@@ -1071,7 +1115,7 @@ export class Mallo {
     if (!this.ai) {
       const yes = await this.confirm('이 일은 AI를 연결해야 할 수 있어요. 지금 연결할까요?');
       if (!yes && this.platform.lite) return this.speaker.say('네. 시간과 날씨는 지금도 알려 드릴 수 있어요.');
-      if (!yes) return this.speaker.say(`네. 시간, 날씨, 뉴스, 앱 열기${this.platform.messages ? ', 카카오톡 읽고 보내기' : ''}는 지금도 해 드릴 수 있어요.`);
+      if (!yes) return this.speaker.say(`네. ${josa(basic.free(this.platform), '은/는')} 지금도 해 드릴 수 있어요.`);
       await this.#connect();
       if (!this.ai) return;
     }
@@ -1319,11 +1363,12 @@ export class Mallo {
     const lite = this.platform.lite, d = [lite ? '지금 몇 시야, 오늘 날씨처럼 말씀하시면 돼요. 이건 늘 무료예요.' : '지금 몇 시야, 오늘 날씨, 뉴스 읽어 줘, 카카오톡 열어 줘처럼 말씀하시면 돼요. 이건 늘 무료예요.'];
     if (lite) d.push('약 봉투 읽어 줘, 사진 설명해 줘라고 하시면 사진을 찍거나 골라서 AI에게 물어봐요. AI를 연결하셔야 해요. 보내기 전에 꼭 여쭤봐요.', '카카오톡 읽기와 다른 앱 대신 쓰기는 안드로이드 휴대폰에 설치한 말로에서 돼요.');
     if (this.platform.messages) d.push('카카오톡 읽어 줘, 답장해 줘, 엄마한테 지금 간다고 카톡 보내 줘처럼 말씀하세요. 이것도 늘 무료예요.');
+    else if (this.platform.full === false && this.platform.share) d.push('엄마한테 지금 간다고 카톡 보내 줘라고 하시면, 보낼 글을 카카오톡에 담아 드려요. 받는 분만 직접 고르시면 돼요. 이것도 늘 무료예요.');
     if (this.platform.eyes) d.push('약 봉투나 우편물은 카메라로 읽어 줘라고 하시면 읽어 드려요. 이것도 늘 무료예요.');
     if (this.platform.eyes?.snap) d.push(`${this.platform.phone ? '사진 설명해 줘, ' : ''}앞에 뭐가 있어라고 하시면 AI가 보고 설명해요. 보내기 전에 꼭 여쭤봐요.`);
     if (this.platform.pc) d.push('지금 창 읽어 줘, 저장 버튼 눌러 줘라고 하시면 쓰시던 프로그램을 읽고 눌러 드려요. 이것도 늘 무료예요.', '열려 있는 창 알려 줘, 메모장으로 가 줘, 아래로 내려 줘, 버튼 이름 알려 줘도 돼요.', '이름 없이 그림으로만 된 창은 찍어서 읽어 줘라고 하세요. 이 컴퓨터 안에서만 읽어요.');
     else if (this.platform.phone) d.push('화면 읽어 줘, 확인 눌러 줘라고 하시면 다른 앱의 화면도 읽고 눌러 드려요.');
-    if (!lite) d.push(this.ai ? `내일 부산 가는 기차 찾아 줘, ${this.platform.pc ? '이 문서에서 날짜만 읽어 줘' : '에어컨 켜 줘'} 같은 일도 시키실 수 있어요. 하는 도중에 아니 버스로처럼 바꿔 말씀하셔도 되고, 멈춘 일은 이어서 해 줘라고 하시면 돼요.` : 'AI를 연결하면 기차표 찾기나 앱 조작도 할 수 있어요. AI 연결해 줘라고 말씀하세요.');
+    if (!lite) d.push(this.ai ? `내일 부산 가는 기차 찾아 줘, ${this.platform.pc ? '이 문서에서 날짜만 읽어 줘' : this.platform.phone ? '에어컨 켜 줘' : '근처 치과 전화번호 찾아 줘'} 같은 일도 시키실 수 있어요. 하는 도중에 아니 버스로처럼 바꿔 말씀하셔도 되고, 멈춘 일은 이어서 해 줘라고 하시면 돼요.` : `AI를 연결하면 ${this.platform.phone ? '기차표 찾기나 앱 조작' : '기차 시간이나 전화번호 찾기'}도 할 수 있어요. AI 연결해 줘라고 말씀하세요.`);
     if (this.platform.kind === 'desktop') { const k = await this.platform.callKey?.().catch(() => null); d.push(`${k?.key ? `다른 프로그램을 쓰시다가 ${josa(desk.spoken(k.key), '을/를')} 함께 누르면 제가 들어요. ` : ''}멈출 때는 ESC 키를 누르세요. 답을 들으신 뒤에 ESC 키를 누르시면 쓰시던 창으로 돌아가요.`, '컴퓨터 켤 때 같이 켜 줘, 단축키 바꿔 줘, 말로 끝내 줘도 돼요.'); }
     if (this.platform.alarms) d.push('10분 뒤에 약 먹으라고 알려 줘, 매일 아침 8시에 날씨 알려 줘처럼 말씀하시면 때맞춰 알려 드려요.');
     d.push('앞으로도 알아 두면 좋은 것은 기억해 줘라고 말씀하세요. 기억한 것 알려 줘, 기억한 것 지워 줘도 돼요.');
@@ -1387,7 +1432,7 @@ function calls(t) {
   if (q && !/^일일이\s?(불러|해)$/.test(t)) return /112|일일이|경찰/.test(q[3]) ? '112' : '119';
   const WHO = '(사람|남편|아내|집사람|마누라|영감|엄마|아빠|어머니|아버지|할머니|할아버지|딸|아들|아이|애|아기|친구|옆\\s?사람|동생|언니|오빠|누나|형)(이|가)\\s?';
   if (new RegExp(`^(지금\\s?|여기\\s?|갑자기\\s?|(우리\\s?)?집에?\\s?|(부엌|주방|방|옆집|거실)에?\\s?|우리\\s?)*(불이야|불이?\\s?났(어|어요|다|습니다)|${WHO}(갑자기\\s?)?쓰러(졌|지셨)(어|어요|다|습니다)|(${WHO})?숨(이|을)?\\s?(안\\s?쉬어(져)?|안\\s?쉬셔|못\\s?쉬겠어|못\\s?쉬어|막혀)(요)?)$`).test(t)) return '119';
-  return /(전화|통화)(를)?\s?(좀\s?)?(걸어|해|연결해|시켜)\s?(줘|줘요|주세요|줄래|줄래요)$/.test(t) ? 'call' : null;
+  return /(전화|통화)(를)?\s?(좀\s?)?(걸어|해|연결해|시켜)\s?(줘|줘요|주세요|줄래|줄래요)$/.test(t) || /^(?!.*(나|저|우리)(한테|에게)\s)(\S+\s)?\S+(한테|에게|께)\s?((빨리|얼른|지금|좀)\s?)*(전화|통화)(를|좀)?\s?(좀\s?)?(걸어|해|걸어\s?봐|해\s?봐|부탁해)?(요|라)?$|^((빨리|얼른|지금|좀)\s?)*전화(를|좀)?\s?(좀\s?)?(걸어|걸어\s?봐|부탁해|하고\s?싶어|할래)(요)?$/.test(t) ? 'call' : null;
 }
 /** 글자 크기와 화면 색에 대한 말. "흰색 약이 뭐야"를 화면 색으로 듣지 않게, 말 전체가 화면 이야기일 때만 */
 function looks(t) {
@@ -1411,6 +1456,7 @@ function looks(t) {
 /** "짧게 말해 줘" 같은 말에서 말 길이를 알아낸다 */
 function LENGTH(t) {
   const s = t.replace(/\s/g, '');
+  if (/^(말|말이|답|답이|대답|대답이|설명|설명이)?(너무|왜이렇게|왜이리)+(길어|길다|길어요|기네)$/.test(s)) return 'short';
   if (/^(이제|앞으로|좀|더)*(짧게|간단히|간단하게|결론만|요점만)(만|좀)?(말해|말해줘|말해주세요|읽어줘|읽어|알려줘|해줘)?(요)?$/.test(s)) return 'short';
   if (/^(이제|앞으로|좀|더)*(자세히|자세하게|길게|전부|끝까지)(말해|말해줘|말해주세요|읽어줘|해줘)(요)?$/.test(s) && !/^(전부|끝까지)읽/.test(s)) return 'long';
   if (/^(이제|앞으로)*(보통|원래대로|평소처럼)(으로)?(말해|말해줘|말해주세요)(요)?$/.test(s)) return 'normal';
@@ -1426,6 +1472,9 @@ function quick(t) {
   if (/^(고마해|고마해라|고만해|고만|됐다마|치아라|시끄러|시끄러워|말그만해?)$/.test(s)) return 'stop';
   if (/^(나)?(좀)?도와(줘|주세요|줘요|주라|주이소)$/.test(s)) return 'help';
   if (/^여보세요+$/.test(s)) return 'hello';
+  if (/^(이거|말로|이앱)?(는|은)?(정말|진짜|다)?(무료|공짜|유료)(야|예요|에요|이야|인가|인가요|맞아|맞아요|지)$|^(이거|말로|이앱)?(쓰면|쓰는데)?돈(이|은)?(안)?(나가|나가요|나가나|들어|들어요|드나|드나요|내야돼|내야돼요|내야해|내야하나|내야되나)$/.test(s)) return 'cost';
+  if (/^(말로|네)?(목소리|말|말소리|말하는거|말하는게|읽는거|읽는게)(가|이)?(너무|좀|왜이렇게|왜이리)+(빨라|빠르다|빠르네|빨라요|빨라서못듣겠어)$/.test(s)) return 'slower';
+  if (/^(말로|네)?(목소리|말|말소리|말하는거|말하는게|읽는거|읽는게)(가|이)?(너무|좀|왜이렇게|왜이리)+(느려|느리다|느리네|느려요)$/.test(s)) return 'faster';
   if (/^다음(뉴스|소식|기사)(는|은|를|을)?(좀)?(읽어|들려|알려|말해)?(줘|줘요|주세요|봐)?$/.test(s)) return 'next';
   if (/^(이|지금)?화면(을|좀)?(다시|한번더|한번만더)(읽어|봐|말해)(줘|주세요|줄래)?$/.test(s)) return 'read_screen';
   if (/^(뭐라꼬|뭐라꼬요|뭐라구|뭐라구요|안들렸어|안들렸어요|못들었는데|잘못들었어)(다시(말해|말해줘|말해주세요|읽어줘)?)?$|^(미안|죄송한데|아까거|방금거|방금그거)?(다시한번|한번더|다시)(말해|읽어|들려)(줘|주세요|줄래|줘봐|봐)?(요)?$/.test(s)) return 'repeat';
