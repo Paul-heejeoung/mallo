@@ -245,10 +245,10 @@ export function easy(url) {
   const q = u.pathname.match(/\/search\/([^/]+)/)?.[1] ?? (/^\/search\/?$/.test(u.pathname) && u.hostname === 'm.map.naver.com' ? null : u.searchParams.get('query')); return q ? `https://m.map.naver.com/search?query=${encodeURIComponent(decodeURIComponent(q))}` : url;
 }
 
-/** native: {load(url), run(js), loading(), back(), show(), hide(), said(), answer(list)}
+/** native: {load(url), run(js, act), loading(), back(), show(), hide(), said(), answer(list)}. act: 누르거나 보내는 것이면 true
  *  said: 그사이 사이트가 띄운 창 [{type, text, ok}]. answer: 다음에 이 글과 똑같은 확인창이 뜨면 한 번만 확인으로 답한다 */
 export function makeWeb(native) {
-  const run = async (expr) => { const r = await native.run(`(()=>{try{${SETUP};return JSON.stringify({v:${expr}})}catch(e){return JSON.stringify({e:String(e&&e.stack||e)})}})()`); if (r == null) return null; const j = JSON.parse(r); if (j.e) throw new Error(`페이지 안 오류 ${j.e.slice(0, 300)}`); return j.v; };
+  const run = async (expr, act = false) => { const r = await native.run(`(()=>{try{${SETUP};return JSON.stringify({v:${expr}})}catch(e){return JSON.stringify({e:String(e&&e.stack||e)})}})()`, act); if (r == null) return null; const j = JSON.parse(r); if (j.e) throw new Error(`페이지 안 오류 ${j.e.slice(0, 300)}`); return j.v; };
   const loaded = async () => { for (let i = 0; i < 40 && (await native.loading()); i++) await wait(250); };
   const busy = async () => { let n = 0; while (n < 24 && (await run('__mallo.busy()').catch(() => false))) { n++; await wait(250); } if (n) await wait(200); };
   const settle = async () => { await wait(350); await loaded(); await wait(450); await busy(); };
@@ -277,10 +277,10 @@ export function makeWeb(native) {
     /** 다시 읽기. 늦게 뜨는 결과를 기다렸다가 읽는다 */
     async look() { await loaded(); await busy(); return look(); },
     async open(url) { from = 'top'; await native.load(easy(url)); await settle(); return look(); },
-    async tap(id) { from = 'top'; const r = await run(`__mallo.tap(${Number(id)})`); if (r !== true) throw new Error(why(r)); return landed(); },
+    async tap(id) { from = 'top'; const r = await run(`__mallo.tap(${Number(id)})`, true); if (r !== true) throw new Error(why(r)); return landed(); },
     /** 방금 누른 것을 한 번 더 누르되, 이 글들과 똑같은 확인창에는 확인으로 답한다. 사용자가 네라고 하신 뒤에만 쓴다 */
-    async again(yes) { from = 'top'; await native.answer?.(yes); const r = await run('__mallo.hit?.isConnected ? __mallo.redo() : "gone"'); if (r !== true) { await native.answer?.([]); throw new Error(why(r)); } return landed(); },
-    async type(id, text, submit) { from = 'top'; const r = await run(`__mallo.type(${Number(id)},${JSON.stringify(String(text ?? ''))},${!!submit})`); if (r !== true) throw new Error(why(r)); if (submit) return landed(); await settle(); return look(); },
+    async again(yes) { from = 'top'; await native.answer?.(yes); const r = await run('__mallo.hit?.isConnected ? __mallo.redo() : "gone"', true); if (r !== true) { await native.answer?.([]); throw new Error(why(r)); } return landed(); },
+    async type(id, text, submit) { from = 'top'; const r = await run(`__mallo.type(${Number(id)},${JSON.stringify(String(text ?? ''))},${!!submit})`, true); if (r !== true) throw new Error(why(r)); if (submit) return landed(); await settle(); return look(); },
     async scroll(d) {
       await run(`__mallo.scroll(${JSON.stringify(d)})`); from = 'here'; await wait(700); await busy(); let s = await look(); if (d === 'up') return s;
       if (!s.more) { await run('__mallo.deep(1)'); await wait(900); await busy(); await run('__mallo.deep(0)'); s = await look(); if (!s.more) s.end = true; } return s;

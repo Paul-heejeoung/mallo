@@ -111,7 +111,7 @@ export function desktop() {
     names: (name) => n.appAlias(name),
     notice: { allowed: async () => true, allow: async () => true, show: (kind) => n.notice(kind) },
     async battery() { const b = await navigator.getBattery?.(); return b && !(b.charging && b.level === 1 && b.chargingTime === 0 && !n.laptop) ? { percent: Math.round(b.level * 100), charging: b.charging } : null; },
-    web: makeWeb({ load: (u) => n.webLoad(u), run: (js) => n.webRun(js), loading: () => n.webLoading(), back: () => n.webBack(), show: () => n.webShow(), hide: () => n.webHide() }),
+    web: makeWeb({ load: (u) => n.webLoad(u), run: (js, act) => n.webRun(js, act), said: () => n.webSaid(), answer: (l) => n.webAnswer(l), loading: () => n.webLoading(), back: () => n.webBack(), show: () => n.webShow(), hide: () => n.webHide() }),
     localClaude: { available: () => n.localOk(), chat: (o) => n.localChat(JSON.parse(JSON.stringify(o))), stop: () => n.localStop() },
     log: (t) => n.log(t), cover,
   };

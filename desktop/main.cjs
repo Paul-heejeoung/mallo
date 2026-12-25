@@ -1,5 +1,5 @@
 // 컴퓨터용 껍데기. 기기 기능만 맡고, 판단은 core/가 한다.
-const { app, BrowserWindow, ipcMain, shell, clipboard, safeStorage, globalShortcut, systemPreferences, session, net, Menu, Notification, Tray, nativeImage, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, safeStorage, globalShortcut, systemPreferences, session, net, Menu, Notification, Tray, nativeImage, powerMonitor } = require('electron');
 const path = require('node:path'), fs = require('node:fs'), http = require('node:http'), { execFile } = require('node:child_process');
 
 // 맥에서 키체인 암호 창이 뜨지 않게 한다 (secrets.cjs 설명 참고)
@@ -173,18 +173,29 @@ async function appNames() {
 }
 
 // ── 말로 전용 인터넷 창 ──
+let said = [], yes = [], acted = 0, came = 0; // 사이트가 띄운 창의 글, 확인으로 답해도 된다고 하신 글, 말로가 이 쪽에서 마지막으로 누른 때, 이 쪽에 온 때
 function webWin() {
   if (web && !web.isDestroyed()) return web;
-  web = new BrowserWindow({ width: 1100, height: 850, show: false, title: '말로 인터넷 창', webPreferences: { partition: 'persist:web', contextIsolation: true, sandbox: true, disableDialogs: true, backgroundThrottling: false } });
+  web = new BrowserWindow({ width: 1100, height: 850, show: false, title: '말로 인터넷 창', webPreferences: { partition: 'persist:web', contextIsolation: true, sandbox: true, disableDialogs: true, backgroundThrottling: false, preload: path.join(__dirname, 'web-preload.cjs'), nodeIntegrationInSubFrames: true } });
   web.on('close', (e) => { if (!quitting) { e.preventDefault(); web.hide(); } });
   const wc = web.webContents;
-  wc.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) wc.loadURL(url).catch(() => {}); return { action: 'deny' }; });
+  // 새 창은 이 창에서 잇는다. 신청서가 보내던 내용도 그대로 보낸다. 누르지 않았는데 저절로 뜨는 창은 보던 쪽을 덮으므로 막는다
+  wc.setWindowOpenHandler(({ url, postBody: b }) => { if (/^https?:/.test(url) && (Date.now() - acted < 15000 || web.isVisible() && Date.now() - came > 2500)) wc.loadURL(url, b ? { postData: b.data, extraHeaders: `content-type: ${b.contentType}${b.boundary ? `; boundary=${b.boundary}` : ''}` } : {}).catch(() => {}); return { action: 'deny' }; });
+  wc.on('will-prevent-unload', (e) => { if (!web.isVisible() || dialog.showMessageBoxSync(web, { message: '이 화면을 떠날까요? 적으신 내용이 저장되지 않을 수 있어요.', buttons: ['떠나기', '머물기'], defaultId: 0, cancelId: 1, noLink: true }) === 0) e.preventDefault(); }); // 막아 두면 다음 쪽으로 가지 못하고 멈춘다
+  wc.on('did-navigate', () => { acted = 0; came = Date.now(); });
   wc.on('will-navigate', (e, url) => { if (!/^https?:/.test(url)) e.preventDefault(); });
   wc.session.setPermissionRequestHandler((_, __, cb) => cb(false));
   wc.session.on('will-download', (e) => e.preventDefault());
   wc.setAudioMuted(true);
   return web;
 }
+/** 사이트의 알림창과 확인창. 숨어 있을 때는 적어 두고 취소로 답한다. 여쭌 뒤 네라고 하신 바로 그 글에만 한 번 확인으로 답한다. 직접 하시는 중이면 진짜 창으로 여쭌다 */
+ipcMain.on('web-dialog', async (e, type, text) => {
+  if (!web || web.isDestroyed() || e.sender !== web.webContents) { e.returnValue = null; return; }
+  const t = String(text ?? '').slice(0, 500), kind = type === 'confirm' || type === 'prompt' ? type : 'alert', i = kind === 'confirm' ? yes.indexOf(t) : -1; let ok = kind === 'alert' || i >= 0; if (i >= 0) yes.splice(i, 1);
+  if (web.isVisible()) { const r = await dialog.showMessageBox(web, { message: kind === 'prompt' ? `${t}\n\n글을 적는 창인데, 이 창에서는 적을 수 없어요.` : t, buttons: kind === 'confirm' ? ['확인', '취소'] : ['확인'], defaultId: 0, cancelId: kind === 'confirm' ? 1 : 0, noLink: true }).catch(() => ({ response: 1 })); ok = kind !== 'prompt' && r.response === 0; }
+  if (said.length < 20) said.push({ type: kind, text: t, ok }); e.returnValue = ok;
+});
 
 // ── 로그인 한 번으로 잇기: 이 컴퓨터 안의 임시 문 ──
 let door, doorDone;
@@ -231,7 +242,8 @@ const handlers = {
   },
   webLoad: async (u) => { if (!/^https?:\/\//.test(u)) throw new Error('주소가 아닙니다'); const wc = webWin().webContents; let dom = false; const seen = () => { dom = true; }; wc.once('did-navigate', seen);
     try { await within(wc.loadURL(u), 12000, 'slow'); } catch (e) { if (e.message === 'slow') { wc.stop(); if (!dom) throw new Error('이 홈페이지가 12초 동안 대답하지 않습니다. 다른 곳에서 찾으세요.'); } else if (!/ERR_ABORTED/.test(String(e))) throw e; } finally { wc.off('did-navigate', seen); } },
-  webRun: (js) => within(webWin().webContents.executeJavaScriptInIsolatedWorld(999, [{ code: js }]), 8000, '화면이 대답하지 않습니다'),
+  webSaid: () => said.splice(0), webAnswer: (l) => { yes = (Array.isArray(l) ? l : []).slice(0, 5).map(String); },
+  webRun: (js, act) => { if (act) acted = Date.now(); return within(webWin().webContents.executeJavaScriptInIsolatedWorld(999, [{ code: js }]), 8000, '화면이 대답하지 않습니다'); },
   webLoading: () => webWin().webContents.isLoadingMainFrame(), webBack: () => { const h = webWin().webContents.navigationHistory; const i = h.getActiveIndex(); if (i > 0) h.goToIndex(i - 1); },
   webShow: () => { if (!testing) { webWin().show(); webWin().focus(); } }, webHide: () => { if (web && !web.isDestroyed() && web.isVisible()) { web.hide(); win.focus(); } },
   log: (t) => logLine(t),
