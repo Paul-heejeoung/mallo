@@ -32,6 +32,7 @@ public class Main extends Activity {
         if ("dictate".equals(show)) { Dictate.open(this); return; }
         if (show != null) { // 사진이 온 대화방
             TextView n = new TextView(this); n.setText("딸"); r.addView(n);
+            if (text != null) { TextView m = new TextView(this); m.setText(text); r.addView(m); return; } // 글이 온 대화방
             android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888); pic.eraseColor(0xff2060c0); new android.graphics.Canvas(pic).drawCircle(300, 200, 120, new android.graphics.Paint() {{ setColor(0xffffcc00); }});
             ImageView v = new ImageView(this); v.setImageBitmap(pic); v.setContentDescription("사진"); r.addView(v, new LinearLayout.LayoutParams(600, 400));
             if (show.equals("secret")) { EditText w = new EditText(this); w.setInputType(129); r.addView(w); }
