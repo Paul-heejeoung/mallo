@@ -54,7 +54,7 @@ export function toolsFor(platform, services) {
     fn('phone_open', '앱을 연다.', { name: S('앱 이름') }, ['name']),
     fn('phone_look', '지금 휴대폰 화면을 다시 읽는다.'),
     fn('phone_tap', '휴대폰 화면의 항목을 누른다.', { id: N('항목 번호'), about: S(ABOUT) }, ['id']),
-    fn('phone_type', '휴대폰 화면의 칸에 쓴다.', { id: N('칸 번호'), text: S('쓸 내용') }, ['id', 'text']),
+    fn('phone_type', '휴대폰 화면의 칸에 쓴다.', { id: N('칸 번호'), text: S('쓸 내용'), submit: { type: 'boolean', description: '쓰고 나서 키보드의 검색이나 이동 누르기. 화면이 그대로면 검색 버튼을 찾아 누른다' } }, ['id', 'text']),
     fn('phone_scroll', '휴대폰 화면을 넘긴다. id를 주면 그 목록만 넘긴다.', { direction: { type: 'string', enum: ['down', 'up', 'left', 'right'] }, id: N('목록 번호') }, ['direction']),
     fn('phone_back', '휴대폰의 뒤로 버튼.'),
     fn('phone_see', '이름표가 없는 화면(스마트싱스, 씽큐, 그림으로 만든 앱)의 글자를 찍어서 읽는다. 휴대폰 안에서만 읽는다. 읽은 글자는 번호로 누를 수 있다.'),

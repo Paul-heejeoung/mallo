@@ -88,3 +88,9 @@ test('네이버 지도는 글로 읽을 수 있는 주소로 바꿔 연다', () 
   assert.equal(easy(`https://map.naver.com/p/train/?trainPath=${encodeURIComponent('end-train/bridges/schedule-board/pc/home?dsId=3300128&asId=3300065&gDt=2026-12-26T07%3A00%3A00&lang=ko')}&c=15.00,0,0,0,dh`), 'https://pt.map.naver.com/end-train/bridges/schedule-board/pc/home?dsId=3300128&asId=3300065&gDt=2026-12-26T07%3A00%3A00&lang=ko'); // 기차 조회의 더보기
   for (const u of ['https://pt.map.naver.com/end-train/bridges/schedule-board/pc/home?dsId=1', 'https://map.naver.com/p/train/?trainPath=//evil.example/x', 'https://m.place.naver.com/place/38291391/home', 'https://search.naver.com/search.naver?query=a', '주소 아님']) assert.equal(easy(u), u);
 });
+test('휴대폰 앱의 검색칸: 쓰고 바로 검색을 누른다. 메시지 칸이면 보내기 전에 여쭌다', async () => {
+  const did = [], items = [{ id: 1, role: '입력칸', label: '노선 검색' }, { id: 2, role: '입력칸', label: '메시지 입력' }], snap = () => ({ title: '버스 앱', items }), phone = { look: async () => snap(), type: async (...a) => { did.push(a); return snap(); } };
+  assert.match(JSON.stringify(toolsFor({ kind: 'android', phone }).find((x) => x.function.name === 'phone_type').function.parameters.properties.submit), /키보드의 검색/);
+  let r = await play({}, [['phone_look'], ['phone_type', { id: 1, text: '720-2', submit: true }], ['phone_type', { id: 1, text: '13' }]], { kind: 'android', phone }); assert.deepEqual(did, [[1, '720-2', true], [1, '13', false]]); assert.deepEqual(r.asked, []);
+  did.length = 0; r = await play({}, [['phone_look'], ['phone_type', { id: 2, text: '지금 가요', submit: true }]], { kind: 'android', phone, answer: false }); assert.deepEqual(r.asked, ["'메시지 입력' 칸의 내용을 보낼까요?"]); assert.deepEqual(did, []);
+});
