@@ -88,3 +88,14 @@ test('눌러 달라는 버튼이 아래에 숨어 있으면 내려서 누르고,
   at = 0; log.length = 0; const none = await press({ phone: dev }, '환불 눌러 줘', { confirm: async () => true }); assert.match(none.summary, /환불이라는 버튼이 없어요/); assert.equal(log.some((x) => x[0] === 'tap'), false);
   log.length = 0; const pay = S([B(1, '결제수단 변경'), B(2, '결제하기')], { more: false }), h = await press({ phone: { look: async () => pay, tap: async (id) => log.push(['tap', id]), aim: async () => ({ ok: true }) } }, '결제 눌러 줘', { reader: true, confirm: async () => true }); assert.equal(h.aim.id, 2); assert.deepEqual(log, []);
 });
+test('내려 가며 찾을 때: 고르는 항목이나 이름의 일부에서 멈추지 않고, 더 맞는 버튼이 없으면 되돌아간다', async () => {
+  const top = () => [t('포근 겨울 이불 1개'), t('12,900원'), b('수량 변경')], mid = () => [t('결제 수단'), pick('라디오', '간편결제'), pick('라디오', '무통장 입금'), b('결제수단 변경')], end = () => [t('총 결제금액 13,900원'), b('결제하기')], fin = () => [t('감사합니다'), b('처음으로')];
+  const phone = (pages) => { n = 0; const l = pages.map((f, i) => S(f(), { more: i < pages.length - 1 })); let at = 0; const went = []; return { went, l, dev: { look: async () => l[at], scroll: async (d) => { went.push(d); at = Math.max(0, Math.min(l.length - 1, at + (d === 'up' ? -1 : 1))); return l[at]; } } }; };
+  { const p = phone([top, mid, end]), r = await aim.run(p.dev, aim.wants(P), { reader: true, used: true }); assert.equal(r.summary, '아래에서 결제하기 버튼을 찾았어요. 총 결제금액 13,900원이라고 적혀 있어요.'); }
+  { const p = phone([mid, end]), r = await aim.run(p.dev, aim.wants(P), { reader: true, used: true }); assert.match(r.summary, /^아래에서 결제하기 버튼을/, '첫 화면에 고르는 항목이 있어도'); }
+  { const p = phone([top, mid, fin]), r = await aim.run(p.dev, aim.wants(P), { reader: true, used: true }); assert.equal(p.l[1].items.find((e) => e.id === r.aim.id)?.label, '간편결제'); assert.deepEqual(p.went, ['down', 'down', 'up']); assert.doesNotMatch(r.summary, /원이라고/, '고르는 항목 앞에서는 금액을 말하지 않는다'); }
+  { const p = phone([top, mid, end]), r = await aim.run(p.dev, aim.wants('무통장 입금 버튼 어디 있어'), { reader: true, used: true }); assert.equal(p.l[1].items.find((e) => e.id === r.aim.id)?.label, '무통장 입금'); assert.deepEqual(p.went, ['down'], '이름이 똑같으면 고르는 항목도 바로 그것이다'); }
+  { const p = phone([() => [pick('탭', '카트'), pick('탭', '홈')], mid, end]), r = await aim.run(p.dev, aim.wants('장바구니 버튼 어디 있어'), { reader: true, used: true }); assert.deepEqual(p.went, [], '아래쪽 탭은 바로 찾은 것이다'); assert.ok(r.aim); }
+  { n = 0; const s = S([t('포근 겨울 이불 1개'), t('12,900원'), b('결제하기')], { more: true }), r = await aim.run({ look: async () => s }, aim.wants(P), { reader: true, used: true }); assert.match(r.summary, /포근 겨울 이불 1개 12,900원이라고 적혀 있어요/, '상품값은 상품 이름과 함께'); }
+  { n = 0; const s = S([b('변경'), t('12,900원'), b('결제하기')], { more: true }), r = await aim.run({ look: async () => s }, aim.wants(P), { reader: true, used: true }); assert.equal(r.summary, '결제하기 버튼을 찾았어요.', '이름 없는 값을 낼 돈처럼 말하지 않는다'); }
+});
