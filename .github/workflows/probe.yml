@@ -1,6 +1,6 @@
 # 까닭을 찾는 동안만 쓰는 것. 다 쓰면 지운다
 name: 살펴보기
-on: { push: { branches: [win-hands] } }
+on: { push: { branches: [win-hands], paths: ['tests/probe.*', tools/probe.ps1, .github/workflows/probe.yml] } }
 permissions: { contents: read }
 concurrency: { group: probe, cancel-in-progress: true }
 jobs:
