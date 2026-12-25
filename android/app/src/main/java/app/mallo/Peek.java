@@ -35,6 +35,7 @@ final class Peek extends VoiceInteractionSession {
     boolean leaving;                 // 부탁하신 다른 화면을 열어 드리느라 닫는다. 하던 말은 마저 한다
     private Consumer<Catch> asking;  // 다시 받은 화면을 기다리는 쪽
     private final Runnable draw = this::draw, late = () -> give(got);
+    private final Rect seat = new Rect(); private int tries; // 판이 마지막으로 있던 자리, 판이 찍혀 다시 받은 횟수
 
     Peek(Context c) { super(c); }
 
@@ -86,7 +87,10 @@ final class Peek extends VoiceInteractionSession {
         AssistStructure t = s.getAssistStructure(); Catch c = got; Core.log("peek text " + s.getIndex() + "/" + s.getCount() + " " + (t != null)); if (c == null) return;
         c.text(t, s.isFocused()); if (t == null || s.getIndex() >= s.getCount() - 1) c.textIn = true; came();
     }
-    @Override public void onHandleScreenshot(Bitmap b) { Core.log("peek shot " + (b != null)); draw(); Catch c = got; if (c == null) return; c.shot(b); came(); }
+    @Override public void onHandleScreenshot(Bitmap b) { Core.log("peek shot " + (b != null)); boolean late = drawn; draw(); Catch c = got; if (c == null) return; c.shot(b);
+        if (late && !c.mine) { if (panel != null) panel.spot(seat); if (c.shows(seat)) { if (asking != null && tries++ < 2) { Core.log("peek shot again"); core.main.postDelayed(this::again, 260); return; } c.mine = asking == null; c.rub(seat); } } // 판을 감추기 전에 찍혔다
+        came();
+    }
 
     /** 판은 화면 그림을 받은 뒤에 그린다. 먼저 그리면 말로의 판이 그림에 찍힌다 */
     private void draw() {
@@ -101,22 +105,23 @@ final class Peek extends VoiceInteractionSession {
     // ── 화면을 달라고 할 때 ──
     private void came() { if (asking != null && got.textIn && got.shotIn) give(got); }
     private void give(Catch c) { core.main.removeCallbacks(late); Consumer<Catch> a = asking; asking = null; if (panel != null) panel.away(false); if (a != null) a.accept(c); }
-    /** fresh 면 지금 화면을 새로 받는다. 부르신 지 얼마 안 됐고 아직 읽어 드리지 않았으면 그때 받은 것이 지금 화면이다 */
-    private void screen(boolean fresh, Consumer<Catch> then) {
+    /** fresh 면 지금 화면을 새로 받는다. 부르신 지 얼마 안 됐고 아직 읽어 드리지 않았으면 그때 받은 것이 지금 화면이다. stood 는 톡백이 있던 자리를 물으신 것으로, 다시 받으면 톡백이 말로의 판에 와 있어 부르신 때의 것을 쓴다 */
+    private void screen(boolean fresh, boolean stood, Consumer<Catch> then) {
         if (core.peek != this) { then.accept(null); return; }
         if (asking != null) give(null);
-        Catch c = got; asking = then; core.main.postDelayed(late, 4000);
-        if (c != null && !c.mine && (!fresh || !c.used && c.age() < 20000)) { came(); return; }
-        panel.away(true); // 판이 그림에 찍히지 않게 비킨다
-        core.main.postDelayed(() -> { if (core.peek != this) { give(null); return; } Bundle b = new Bundle(); b.putBoolean(AGAIN, true); show(b, SHOW_WITH_ASSIST | SHOW_WITH_SCREENSHOT); }, 140);
+        Catch c = got; asking = then; tries = 0; core.main.postDelayed(late, 4000);
+        if (c != null && (stood || !c.mine && (!fresh || !c.used && c.age() < 20000))) { came(); return; }
+        panel.spot(seat); panel.away(true); boolean[] went = {false}; // 판이 그림에 찍히지 않게 비킨다. 판을 감춘 화면이 정말 그려진 뒤에 부른다
+        Runnable go = () -> { if (!went[0]) { went[0] = true; again(); } }; stage.getViewTreeObserver().registerFrameCommitCallback(() -> core.main.postDelayed(go, 90)); stage.invalidate(); core.main.postDelayed(go, 600);
     }
+    private void again() { if (asking == null) return; if (core.peek != this) { give(null); return; } core.main.removeCallbacks(late); core.main.postDelayed(late, 4000); Bundle b = new Bundle(); b.putBoolean(AGAIN, true); show(b, SHOW_WITH_ASSIST | SHOW_WITH_SCREENSHOT); }
     void call(String name, JSONArray a, Core.Reply re) {
-        Catch was = got;
-        screen(name.equals("look") || got != null && got.age() > 60000, c -> {
+        Catch was = got; boolean stood = name.equals("focused");
+        screen(name.equals("look") || got != null && got.age() > 60000, stood, c -> {
             if (c == null) { re.fail("화면을 받지 못했습니다."); return; }
             Catch use = c != was && c.empty() && was != null && !was.empty() && was.age() < 60000 ? was : c; // 새로 받지 못했으면 부르셨을 때의 화면으로
-            use.used = true;
-            core.pool.execute(() -> { try { re.ok(switch (name) { case "look" -> use.look(); case "see" -> use.see(core.eyes()); case "picture" -> use.picture(core.eyes()); case "photo" -> use.photo(a.optBoolean(0)); default -> throw new Exception("없는 기능"); }); } catch (Exception e) { re.fail(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()); } });
+            if (!stood) use.used = true;
+            core.pool.execute(() -> { try { re.ok(switch (name) { case "look" -> use.look(); case "see" -> use.see(core.eyes()); case "picture" -> use.picture(core.eyes()); case "photo" -> use.photo(a.optBoolean(0)); case "focused" -> use.focused(core.eyes()); default -> throw new Exception("없는 기능"); }); } catch (Exception e) { re.fail(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()); } });
         });
     }
 

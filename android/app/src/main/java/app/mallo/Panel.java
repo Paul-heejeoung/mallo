@@ -81,7 +81,7 @@ final class Panel {
             for (int i = 0; i < n; i++) { String t = ch.optString(i); put(picks, button(t, 0xffffffff, 0xff171a2c, () -> core.js("window.mallo.hear(" + JSONObject.quote(t) + ")")), row); }
             if (!listening) put(tools, button("말하기", 0xffffc92e, 0xff171a2c, core::press), true);
             LinearLayout end = stage == null ? tools : more; // 이 창에는 화면 읽기가 하나 더 있어 두 줄로 나눈다
-            if (stage != null && !working && !state.equals("waiting")) put(tools, button("화면 읽기", listening ? 0xffffc92e : 0xffffffff, 0xff171a2c, () -> core.js("window.mallo.hear('화면 읽어 줘')")), true);
+            if (stage != null && !working && !state.equals("waiting") && n == 0) put(tools, button("화면 읽기", listening ? 0xffffc92e : 0xffffffff, 0xff171a2c, () -> core.js("window.mallo.hear('화면 읽어 줘')")), true);
             put(end, button("글로 입력", 0xff1d2140, Color.WHITE, () -> { core.bringFront(); core.js("window.__malloWrite&&window.__malloWrite()"); }), true);
             boolean busy = working || listening || state.equals("waiting");
             put(end, button(busy ? "멈추기" : "닫기", 0xff1d2140, Color.WHITE, () -> { if (busy) core.stopAll(); if (leave != null) leave.run(); else hide(); core.buttons(); }), true);

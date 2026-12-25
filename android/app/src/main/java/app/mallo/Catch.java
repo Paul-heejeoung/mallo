@@ -7,6 +7,9 @@ import android.app.assist.AssistStructure.WindowNode;
 import android.content.ComponentName;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.text.InputType;
@@ -43,7 +46,15 @@ final class Catch {
 
     /** 화면을 둘로 나눠 쓰시면 쓰시던 쪽 하나만 본다 */
     void text(AssistStructure s, boolean focused) { if (s != null && (text == null || focused)) text = s; }
-    void shot(Bitmap b) { shotIn = true; if (b != null) shot = b.copy(Bitmap.Config.ARGB_8888, false); }
+    void shot(Bitmap b) { shotIn = true; if (b != null) shot = b.copy(Bitmap.Config.ARGB_8888, true); }
+    /** 말로의 판이 그림에 찍혔는지. 판의 노란 테두리로 안다 */
+    boolean shows(Rect r) {
+        if (shot == null || r.isEmpty()) return false; int hit = 0, all = 0;
+        for (int i = 3; i < 8; i++) for (int x : new int[]{r.left + 2, r.right - 3}) { int y = r.top + r.height() * i / 10; if (x < 0 || y < 0 || x >= shot.getWidth() || y >= shot.getHeight()) continue; int p = shot.getPixel(x, y); all++; if (Math.abs(Color.red(p) - 0xff) + Math.abs(Color.green(p) - 0xc9) + Math.abs(Color.blue(p) - 0x2e) < 40) hit++; }
+        return hit > all / 2;
+    }
+    /** 판이 찍힌 자리를 지운다. 말로가 한 말을 그 앱의 글로 읽지 않게 */
+    void rub(Rect r) { if (shot != null) new Canvas(shot).drawRect(r, new Paint()); }
     boolean empty() { return text == null && shot == null; }
     long age() { return SystemClock.uptimeMillis() - at; }
 
@@ -51,10 +62,11 @@ final class Catch {
     private static final class One { final JSONObject o; Rect r; One(JSONObject o, Rect r) { this.o = o; this.r = r; } }
     private int count; private boolean more, blocked, secret; private Rect screen;
     private final Rect best = new Rect(), wins = new Rect(); // 가장 아래에 보이는 큰 그림, 글을 읽은 창들의 자리
+    private ViewNode stood, around; private Rect spot; private boolean soft; // 톡백이 머물던 것과 그 묶음. 웹은 알려 주지 않는다
 
     // ── 앱이 알려 준 글 (화면 스레드 밖에서 부른다) ──
     private List<One> read() throws Exception {
-        List<One> all = new ArrayList<>(); count = 0; more = blocked = secret = false; best.setEmpty(); wins.setEmpty();
+        List<One> all = new ArrayList<>(); count = 0; more = blocked = secret = false; best.setEmpty(); wins.setEmpty(); stood = around = null; spot = null;
         screen = new Rect(core.app.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds());
         if (text == null) return all;
         List<WindowNode> w = new ArrayList<>(); for (int i = 0; i < text.getWindowNodeCount(); i++) if (text.getWindowNodeAt(i).getRootViewNode() != null) w.add(0, text.getWindowNodeAt(i));
@@ -86,6 +98,17 @@ final class Catch {
         return o.put("title", t).put("app", p);
     }
     synchronized JSONObject look() throws Exception { return out(read()); }
+    /** 부르시기 직전에 톡백이 있던 것. 이름이 없으면 그 그림 속의 글자와 곁의 글도 함께 준다. 모양은 접근성 판(Hands.focused)과 같다 */
+    synchronized JSONObject focused(Eyes eyes) throws Exception {
+        read(); ViewNode n = stood; if (n == null) return null;
+        String c = kind(n, soft), tag = tag(n); boolean act = act(n, c, tag, soft), pass = password(n, s(n.getText())); String l = act || pass ? label(n, 0, soft) : own(n);
+        JSONObject o = new JSONObject().put("role", act || pass ? role(n, c, tag) : "글").put("label", l); if (spot != null) o.put("x", part(spot.centerX() - screen.left, screen.width())).put("y", part(spot.centerY() - screen.top, screen.height()));
+        if (!n.isEnabled()) o.put("disabled", true); if (pass) return o.put("password", true); if (!l.isEmpty()) return o;
+        if (n.getIdEntry() != null) o.put("hint", n.getIdEntry());
+        JSONArray near = new JSONArray(), in = new JSONArray(); for (int i = 0; around != null && i < around.getChildCount() && near.length() < 4; i++) { ViewNode k = around.getChildAt(i); String t = k == null || k == n || !shown(k) ? "" : label(k, 0, soft); if (!t.isEmpty()) near.put(t); }
+        if (spot != null && !mine) try { for (Text.Line t : eyes.lines(picture())) { Rect q = t.getBoundingBox(); if (q != null && spot.contains(q.centerX(), q.centerY()) && !s(t.getText()).isEmpty()) in.put(s(t.getText())); } } catch (Exception e) { Core.log("focused " + e.getMessage()); }
+        return o.put("near", near).put("inside", in);
+    }
 
     // ── 그림 ──
     /** 이름표나 자리가 없는 화면: 그림에서 글자를 읽어 보탠다. 이미 이름으로 읽은 자리의 글자는 되풀이하지 않는다 */
@@ -97,6 +120,10 @@ final class Catch {
             boolean dup = false; for (One x : was) if (x.r != null && !x.o.optString("label").isEmpty()) dup |= x.r.contains(q.centerX(), q.centerY()) && (long) x.r.width() * x.r.height() < whole / 3;
             if (!dup) for (One x : was) if (x.r == null && first(x.o.optString("label")).equals(t)) { x.r = q; x.o.put("spot", true); dup = true; break; } // 이름은 있는데 자리가 없던 것이다
             if (!dup) left.add(l);
+        }
+        for (int i = left.size() - 1; i >= 0; i--) { // 이름표가 없는 작은 버튼의 그림 속 글자는 그 버튼의 이름이다
+            Rect q = left.get(i).getBoundingBox(); One in = null; for (One x : was) if (x.r != null && x.o.has("tap") && !x.o.has("password") && !x.o.optString("role").equals("입력칸") && (x.o.optString("label").isEmpty() || x.o.has("drawn")) && (long) x.r.width() * x.r.height() < whole / 10 && x.r.contains(q.centerX(), q.centerY()) && (in == null || in.r.contains(x.r))) in = x;
+            if (in != null) { String had = in.o.optString("label"), t = s(left.get(i).getText()) + (had.isEmpty() ? "" : " " + had); if (t.length() <= 24) { left.remove(i); in.o.put("label", t).put("drawn", true); } }
         }
         for (Text.Line l : left) {
             String t = key(l.getText()); boolean dup = false; for (One x : was) if (x.r == null || x.o.has("spot")) dup |= key(x.o.optString("label")).contains(t);
@@ -141,7 +168,7 @@ final class Catch {
         Rect r = new Rect(px + n.getLeft(), py + n.getTop(), px + n.getLeft() + n.getWidth(), py + n.getTop() + n.getHeight()), in = new Rect(r);
         boolean on = in.intersect(clip) && in.width() > 3 && in.height() > 3, here = on || flat && loose, did = false, pass = password(n, t); // 웹은 화면 밖의 글을 가장자리의 한 줄로 알려 준다
         if (!here && !flat && r.top >= clip.bottom - 3 && r.right > clip.left && r.left < clip.right && !own(n).isEmpty()) more = true;
-        if (pass) secret |= here;
+        if (pass) secret |= here; if (here && n.isAccessibilityFocused()) { stood = n; spot = flat ? null : new Rect(in); soft = loose; }
         if (on && n.getChildCount() == 0 && c.contains("Image") && in.width() >= screen.width() / 5 && in.height() >= screen.height() * 8 / 100 && area(in) < area(screen) * 85 / 100 && in.bottom >= best.bottom) best.set(in);
         boolean wall = c.endsWith("WebView") || on && n.getChildCount() > 0 && area(in) > area(screen) * 6 / 10; // 화면을 거의 덮는 묶음은 누를 수 있다고 해도 버튼이 아니다
         if (here && !wall && act(n, c, tag, loose)) {
@@ -158,7 +185,7 @@ final class Catch {
         }
         Rect next = clip; if (!flat && c.matches(HOLDS)) { next = new Rect(clip); if (!next.intersect(r)) return out; }
         List<List<One>> kids = new ArrayList<>();
-        for (int i = 0; i < n.getChildCount(); i++) { List<One> k = walk(n.getChildAt(i), r.left - n.getScrollX(), r.top - n.getScrollY(), next, depth + 1, only || did, loose); if (!k.isEmpty()) kids.add(k); }
+        for (int i = 0; i < n.getChildCount(); i++) { if (n.getChildAt(i) != null && n.getChildAt(i).isAccessibilityFocused()) around = n; List<One> k = walk(n.getChildAt(i), r.left - n.getScrollX(), r.top - n.getScrollY(), next, depth + 1, only || did, loose); if (!k.isEmpty()) kids.add(k); }
         if (!web && !loose) order(kids);
         for (List<One> k : kids) out.addAll(k); return out;
     }
