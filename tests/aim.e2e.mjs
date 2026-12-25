@@ -13,8 +13,9 @@ const tap2 = async (x = 540, y = 1300) => { for (let i = 0; i < 2; i++) { for (c
 const shot = (n) => { if (!process.env.SHOTS) return; fs.mkdirSync(process.env.SHOTS, { recursive: true }); fs.writeFileSync(`${process.env.SHOTS}/${n}.png`, execFileSync(A, ['-s', SERIAL, 'exec-out', 'screencap', '-p'], { maxBuffer: 1e8 })); };
 let bad = 0, ev, ws; const step = async (n, f) => { if (only && !only.test(n)) return; if (ev) { await ev('mallo.stop(),1'); await wait(400); } from = focus().length; const t = Date.now(); try { await f(); console.log(`✔ ${n} (${Date.now() - t}ms)`); } catch (e) { bad++; console.log(`✖ ${n}\n${e.message}`); } };
 try {
+  sh('settings delete secure enabled_accessibility_services'); await wait(1500); // 붙어 있는 채로 앱을 지우면 고장 난 서비스로 남아 다시 붙지 않는다
   sh('pm clear app.mallo'); for (const p of ['RECORD_AUDIO', 'POST_NOTIFICATIONS', 'CAMERA']) sh(`pm grant app.mallo android.permission.${p}`);
-  talkback(false); await wait(700); talkback(true); await wait(2500); adb('logcat', '-c'); sh('am start -W -n app.mallo/.MainActivity');
+  await wait(500); talkback(true); await wait(2500); adb('logcat', '-c'); sh('am start -W -n app.mallo/.MainActivity');
   const sock = await until(() => sh('cat /proc/net/unix').match(/webview_devtools_remote_\d+/)?.[0], '통로'); adb('forward', `tcp:${PORT}`, `localabstract:${sock}`);
   const t = await until(async () => (await (await fetch(`http://localhost:${PORT}/json`)).json()).find((x) => x.url.includes('/app/index.html')), '앱 화면');
   ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; }); let n = 0; const w = new Map(); ws.onmessage = (m) => { const d = JSON.parse(m.data); w.get(d.id)?.(d); };

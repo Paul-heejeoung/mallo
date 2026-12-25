@@ -4,6 +4,7 @@ import { android } from './platform-android.js';
 import { web } from './platform-web.js';
 import { spoken } from '../core/desk.js';
 import { isOn } from '../core/peek.js';
+import { around, boxes, BLANK } from '../core/board.js';
 
 const $ = (id) => document.getElementById(id);
 const platform = window.MalloAndroid ? android() : window.malloNative ? desktop() : web(); // 껍데기가 없으면 홈페이지의 체험판이다
@@ -14,13 +15,14 @@ const has = (x, l) => (x ? l : []), trial = platform.trial, lite = platform.lite
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const press = (text, fn) => { const b = el('button', text); b.type = 'button'; b.onclick = fn; return b; };
 
-// ── 세 화면: 대화, 할 수 있는 일, 설정
+// ── 네 화면: 대화, 할 수 있는 일, 가전 버튼판, 설정
+const PAGES = { chat: null, things: 'h-things', pad: 'h-pad', settings: 'h-set' };
 let view = 'chat', opener = null;
 function go(to, focus = true) {
   if (view === to) return; const from = view; view = to;
-  for (const k of ['chat', 'things', 'settings']) $(k).hidden = k !== to;
+  for (const k in PAGES) $(k).hidden = k !== to;
   if (to === 'settings') { status(); tones(); }
-  if (to === 'chat') { bottom(); if (focus) (opener ?? $('talk')).focus({ preventScroll: true }); opener = null; } else { opener = from === 'chat' ? document.activeElement?.closest?.('#chat button') : opener; scrollTo(0, 0); $(to === 'things' ? 'h-things' : 'h-set').focus(); }
+  if (to === 'chat') { bottom(); if (focus) (opener ?? $('talk')).focus({ preventScroll: true }); opener = null; } else { opener = from === 'chat' ? document.activeElement?.closest?.('#chat button') : opener; scrollTo(0, 0); if (focus) $(PAGES[to]).focus(); }
 }
 $('go-things').onclick = () => go('things'); $('go-set').onclick = () => go('settings');
 for (const b of document.querySelectorAll('.back')) b.onclick = () => go('chat');
@@ -32,7 +34,7 @@ const THINGS = [
   ['다른 프로그램 대신 쓰기', has(platform.pc, [['지금 창 읽어 줘', '지금 창 읽기'], ['버튼 이름 알려 줘', '버튼 이름 듣기'], ['화면 찍어서 읽어 줘', '그림 속 글자 읽기'], ['사진 설명해 줘', '화면의 사진 설명'], ['열려 있는 창 알려 줘', '열린 창 듣기']])],
   ['다른 앱 대신 쓰기', has(platform.phone && !platform.pc, [['화면 읽어 줘', '지금 화면 읽기'], ['씽큐에서 에어컨이 켜져 있는지 봐 줘', '에어컨 켜져 있는지 보기'], ['스마트싱스에서 집에 켜져 있는 것을 알려 줘', '집에 켜져 있는 것 보기'], ['패스 앱 인증하는 것 도와줘', '패스 인증 도움받기']])],
   ['어디서든 부르기', has(platform.peek, [['말로 빨리 부르는 법', '부르는 법 듣기'], ['어디서든 부르기 켜 줘', '어디서든 부르기 켜기']])],
-  ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
+  ['눈 대신 보기', has(platform.eyes, [['카메라로 읽어 줘', '종이 읽기'], ['소비기한 찾아 줘', '소비기한 찾기'], ['세탁기 버튼 읽어 줘', '세탁기 버튼 익히기'], ['앞에 뭐가 있어', '앞에 있는 것 보기'], ...has(platform.phone, [['사진 설명해 줘', '화면의 사진 설명']])])],
   ['눈 대신 보기', has(platform.camera, [['약 봉투 읽어 줘', '종이 찍어서 읽기'], ['사진 설명해 줘', '사진 설명 듣기']])],
   ['생활', [['오늘 날씨', '날씨'], ['지금 몇 시야', '시간'], ...has(!trial && !lite, [['뉴스 읽어 줘', '뉴스']]), ...has(platform.calendar, [['오늘 일정 알려 줘', '오늘 일정']])]],
   ['말로', [['기억한 것 알려 줘', '기억한 것 듣기'], ['목소리 바꿔 줘', '목소리 바꾸기'], ['말 빠르기 바꿔 줘', '말 빠르기 바꾸기'], ['도와줘', '도움말'], ['연습하기', '쓰는 법 연습'], ...has(!trial, [['AI 연결해 줘', 'AI 연결'], ...has(!lite, [['업데이트해 줘', '새 버전 확인']])]), platform.kind === 'android' ? ['진동 배우기', '진동 배우기'] : ['소리 배우기', '소리 배우기']]],
@@ -40,6 +42,25 @@ const THINGS = [
 for (const [name, list] of THINGS) if (list.length) { const d = el('div'); d.append(...list.map(([say, t]) => press(t, () => { go('chat', false); app.hear(say); }))); $('easy').append(el('h2', name), d); }
 for (const t of [...has(platform.messages, ['카카오톡 읽어 줘']), ...has(platform.pc, ['지금 창 읽어 줘']), '오늘 날씨 알려 줘', ...has(platform.eyes, ['카메라로 읽어 줘']), ...has(platform.camera, ['사진 설명해 줘'])]) $('hints').append(press(t, () => app.hear(t)));
 { const b = press('목소리 바꿔 줘', () => app.hear('목소리 바꿔 줘')); b.className = 'own'; $('hints').append(b); }
+
+// ── 가전 버튼판: 기계의 버튼과 같은 자리에 이름을 놓는다. 화면을 짚으면 화면 낭독기가 그 이름을 읽는다
+async function pad(b, at) {
+  $('h-pad').textContent = `${b.name} 버튼판`; $('pad-note').textContent = '손가락으로 짚어 보세요. 여기서는 눌러도 기계가 돌아가지 않아요.'; const all = $('pad-rows'); all.style.setProperty('--n', b.rows.length);
+  all.replaceChildren(...boxes(b.rows).map((l, i) => {
+    const d = el('div', null, 'keys'); d.append(...l.map(({ i: j, w }) => { // 칸과 칸 사이에 틈이 없어야 짚으실 때 소리가 끊기지 않는다
+      if (j == null) { const x = el('i'); x.style.flexGrow = w; return x; }
+      const c = b.rows[i][j], k = press('', () => speaker.say([c.t ?? BLANK, ...around(b, i, j)].join('. ').replace(/\.\. /g, '. '), { show: false, remember: false })), cap = el('span', (c.t ?? '').replace(/\//g, '/\u200b')); k.id = `key-${i}-${j}`; k.style.flexGrow = w;
+      if (!c.t) { k.className = 'blank'; k.setAttribute('aria-label', BLANK); } if (c.note) cap.append(el('small', c.note)); if (c.t && c.t === b.mark) { k.classList.add('mark'); cap.append(el('small', '스티커')); } k.append(cap); return k;
+    })); return d;
+  }));
+  go('pad', false); const to = at ? $(`key-${at[0]}-${at[1]}`) : $('h-pad'); for (const x of all.querySelectorAll('.here')) x.classList.remove('here'); if (at) to?.classList.add('here');
+  trim(); if (innerWidth < 600 && [...all.querySelectorAll('button')].some((x) => x.getBoundingClientRect().width < 44)) $('pad-note').textContent += ' 휴대폰을 옆으로 눕히시면 칸이 넓어져요.';
+  to?.focus({ preventScroll: true }); $('pad').scrollIntoView(); if (at) to?.scrollIntoView({ block: 'nearest' }); // 화면 한 장이 버튼판이 되게 await platform.reader?.land?.(to?.id);
+}
+/** 좁은 칸에서는 글자를 줄여, 낱말이 한 글자씩 끊어지지 않게 한다 */
+function trim() { for (const s of $('pad-rows').querySelectorAll('span')) { s.style.fontSize = ''; const n = Math.max(1, ...s.firstChild?.textContent.split(/[\s\u200b]+/).map((w) => w.length) ?? []), most = (s.clientWidth - 6) / n; if (parseFloat(getComputedStyle(s).fontSize) > most) s.style.fontSize = `${Math.max(11, most)}px`; } }
+addEventListener('resize', () => { if (view === 'pad') trim(); });
+$('pad-ask').onclick = () => app.press();
 
 // ── 대화. 말로의 답은 한 덩어리(turn)에 모으고, 화면 낭독기를 쓰시면 새 답의 첫 글로 초점을 옮긴다
 let turn = null, lead = null, fresh = null, items = [], secret = [], trouble = false, lastAsk = '', waiting = false;
@@ -118,6 +139,7 @@ app.on((e) => {
   if (e.type === 'ask') choose(e.choices);
   if (e.type === 'camera') { choose([]); if (e.on) { const c = $('choices'); c.hidden = false; c.replaceChildren(press('사진 찍기', () => platform.camera.open(true)), press('저장된 사진 고르기', () => platform.camera.open(false)), press('그만두기', () => app.stop())); $('acts').hidden = true; bottom(); } }
   if (e.type === 'link') { linked = true; const c = $('choices'); c.hidden = false; c.replaceChildren(press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
+  if (e.type === 'pad') pad(e.board, e.at);
   if (e.type === 'ready') status();
   if (e.type === 'settings') fill();
   if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; go('settings'); if (e.at) $(e.at === 'theme' ? 's-theme' : 's-size').focus(); }

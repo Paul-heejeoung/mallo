@@ -10,7 +10,7 @@
     "train": "node tools/train-helper.mjs",
     "bundle": "node tools/bundle.mjs",
     "test": "for f in desktop/*.cjs; do node --check $f || exit 1; done; node --test tests/*.test.mjs",
-    "test:ui": "npm run build:site && node tests/ui.e2e.mjs",
+    "test:ui": "npm run build:site && node tests/ui.e2e.mjs && node tests/find.e2e.mjs",
     "test:desktop": "npm run bundle && node tests/desktop.e2e.mjs",
     "start": "npm run bundle && electron .",
     "icon": "node tools/icon.mjs",

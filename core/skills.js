@@ -100,7 +100,7 @@ export async function press(platform, text, ui) {
   const dev = platform.phone, pc = !!platform.pc; let s = await dev.look();
   if (pc && (s.none || s.locked)) return describe(s, { pc });
   const want = text.replace(/\s*(단추|버튼|링크)?\s*(을|를)?\s*((좀|한번|한 번|빨리|대신|찾아서|찾아)\s*)*(눌러|누르|클릭).*$/, '').replace(/^(음|저기|말로야)\s/, '').trim();
-  const here = /^(이|이거|이것|그|그거|그것|여기|지금|현재)(\s?(자리|거|것))?$/.test(want), got = (l) => (here ? l.find((x) => x.focus && x.tap) : (([h]) => h ?? find(l, want))([seek(l, want, '버튼')].flatMap((h) => (h && !h.picks && !h.twins && ['name', 'does'].includes(h.how) ? [h.e] : [])))); // "이 버튼 눌러 줘"를 "이"가 들어간 아무 버튼으로 듣지 않는다. "결제 눌러 줘"는 결제수단 변경이 아니라 결제하기다
+  const here = /^(이|이거|이것|그|그거|그것|여기|지금|현재)(\s?(자리|거|것))?$/.test(want), bare = /^(?:결제|주문|구매|구입|송금|이체|충전|예매|예약|납부|구독)(?:하기)?$/.test(want), got = (l) => (here ? l.find((x) => x.focus && x.tap) : (([h]) => h ?? (bare ? null : find(l, want)))([seek(l, want, '버튼')].flatMap((h) => (h && !h.picks && !h.twins && ['name', 'does'].includes(h.how) ? [h.e] : [])))); // "이 버튼 눌러 줘"를 "이"가 들어간 아무 버튼으로 듣지 않는다. "결제 눌러 줘"는 결제수단 변경이 아니라 결제하기다
   let e = got(s.items); if (!e && !here && want && !pc && !s.self && !s.none) { const low = await below(dev, s, (x) => got(x.items), ui.stopped); if (low) { s = low; e = got(s.items); } } // 아래에 숨은 버튼은 내려서 찾는다
   if (here && !e) return { summary: '지금 어느 버튼에 계신지 알 수 없어요. 버튼 이름을 말씀해 주세요. 버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요.' };
   if (!e) return { summary: `지금 화면에는 ${josa(want || '그런', '이라는/라는')} 버튼이 없어요.${pc ? ' 버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요.' : ''}` };

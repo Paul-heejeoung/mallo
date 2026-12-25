@@ -1,0 +1,98 @@
+<!--{"title":"진짜 닫기 버튼은 어디 있을까요? 말로","desc":"지어낸 광고 창에서 진짜 닫기 버튼을 찾아보세요. 눈으로 보셔도, 화면 낭독기로 들으셔도 똑같이 해 보실 수 있어요. 설치 없이 바로 돼요.","css":"find.css","script":"find.js","card":"find-card.png","alt":"광고 창 그림. 큰 X와 아주 작은 X가 있다. 진짜 닫기 버튼은 어디 있을까요?"}-->
+<h1>진짜 닫기 버튼은 어디 있을까요?</h1>
+<p class="lead">광고 창이 하나 떠요. 닫아 보세요. 눈으로 보셔도, 화면 낭독기로 들으셔도 똑같이 해 보실 수 있어요.</p>
+<p><button type="button" id="ad-open" class="go">광고 열기</button></p>
+<noscript><p>인터넷 앱 설정에서 자바스크립트를 켜셔야 해 보실 수 있어요.</p></noscript>
+<p>연습용으로 지어낸 광고예요. 무엇을 눌러도 다른 곳으로 가지 않아요. 걸린 시간은 이 화면에서만 재고 저장하지 않아요.</p>
+<div id="end" class="end" hidden>
+<h2 id="end-h" tabindex="-1">닫으셨어요</h2>
+<p id="end-say" class="lead"></p>
+<div class="pair"><button type="button" id="ad-again">한 번 더 하기</button><button type="button" id="ad-tell">친구에게 보내기</button></div>
+<p id="tell-say" role="status"></p>
+</div>
+<section>
+<h2>왜 이렇게 어려울까요?</h2>
+<p>큰 X는 광고 그림이고, 진짜 X는 깨알만 해요. 닫으려다 광고가 열려 버린 적, 있으시죠?</p>
+<p>화면 낭독기로 들으면 한 겹 더 어려워요. 만든 사람이 이름표를 빠뜨린 버튼은 이렇게 들려요.</p>
+<p class="heard">“버튼. 버튼. 버튼. 버튼. 버튼.”</p>
+<p>다섯 가운데 하나가 닫기예요. 어느 것인지는 눌러 보기 전에는 알 수 없어요. 결제나 해지처럼 함부로 눌러 볼 수 없는 버튼도 이렇게 들릴 때가 있어요.</p>
+</section>
+<section>
+<h2>말로는 버튼에 대 놓아 드려요</h2>
+<p>“닫기 버튼 어디 있어?”라고 하시면 말로가 찾아서 톡백을 그 버튼으로 옮겨 놓아요. <strong>누르지는 않아요.</strong> 맞는지 듣고 두 번 탭하시면 돼요.</p>
+<p>톡백에도 화면의 글자를 찾아가는 기능이 있어요. 말로는 이름표가 없거나 이름이 다르게 적힌 버튼까지 찾아보고, 짐작한 것은 짐작이라고 말해요.</p>
+<p>이 화면에서도 앱과 똑같은 방법으로 찾아요. 모두 지금 쓰시는 기기 안에서 하고, 밖으로 보내는 것은 없어요.</p>
+</section>
+<section>
+<h2>이번에는 결제 버튼을 찾아볼까요?</h2>
+<p>글이 긴 주문서예요. 말로에게 시키시면 화면을 내려 가며 찾고, 적힌 금액을 읽고, 버튼 앞에서 멈춰요. 연습 가게라 결제는 되지 않아요.</p>
+<p><button type="button" id="shop-open" class="go">연습 가게 열기</button></p>
+<p id="shop-end" role="status"></p>
+</section>
+<section>
+<h2>앱과 홈페이지를 만드시는 분께</h2>
+<p>한 줄이면 고칠 수 있어요. 그림만 있는 버튼에 이름표를 달아 주세요.</p>
+<h3>홈페이지</h3>
+<pre id="fix-web">&lt;button aria-label="광고 닫기"&gt;×&lt;/button&gt;</pre>
+<p><button type="button" id="fix-copy" class="small">한 줄 복사하기</button></p>
+<p id="fix-say" role="status"></p>
+<h3>안드로이드</h3>
+<pre>android:contentDescription="광고 닫기"</pre>
+<h3>아이폰</h3>
+<pre>closeButton.accessibilityLabel = "광고 닫기"</pre>
+<p>누르는 자리는 가로세로 48픽셀보다 크게 만들어 주세요. 누구나 덜 잘못 눌러요.</p>
+</section>
+<section>
+<h2>말로를 써 보시려면</h2>
+<ul>
+<li><a href="index.html#get">말로 다운로드</a>: 안드로이드 휴대폰, 윈도우, 맥</li>
+<li><a href="try/">설치 없이 카톡에 답장해 보기</a></li>
+</ul>
+</section>
+
+<dialog id="ad" aria-labelledby="ad-name"><div class="in">
+<p id="ad-name" class="tag">연습용으로 지어낸 광고</p>
+<div class="ad" id="ad-box">
+<button type="button" class="ad_image"><svg viewBox="0 0 360 290" aria-hidden="true" focusable="false">
+<rect width="360" height="290" fill="#c8102e"/>
+<g fill="#fff" opacity=".9"><circle cx="24" cy="30" r="4"/><circle cx="66" cy="62" r="3"/><circle cx="118" cy="22" r="3.4"/><circle cx="196" cy="34" r="4"/><circle cx="250" cy="18" r="3"/><circle cx="338" cy="96" r="4"/><circle cx="18" cy="120" r="3"/><circle cx="300" cy="138" r="3.4"/><circle cx="270" cy="70" r="3"/></g>
+<text x="24" y="92" fill="#fff" font-size="31" font-weight="800">포근 겨울 이불</text>
+<text x="24" y="130" fill="#ffe14d" font-size="27" font-weight="800">오늘 밤까지만</text>
+<g><rect x="22" y="222" width="196" height="46" rx="20" fill="#f4f0ff"/><rect x="28" y="188" width="184" height="42" rx="19" fill="#cfe0ff"/><rect x="34" y="156" width="172" height="40" rx="18" fill="#fff"/><path d="M52 176h136M48 209h146M42 245h158" stroke="#a9b6dd" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/></g>
+<path d="m286 150 14 17 21-7 2 22 22 5-10 20 14 17-20 9 1 22-22-1-9 20-18-13-18 13-9-20-22 1 1-22-20-9 14-17-10-20 22-5 2-22 21 7z" fill="#ffe14d"/>
+<text x="281" y="205" fill="#c8102e" font-size="24" font-weight="800" text-anchor="middle">최대</text><text x="281" y="240" fill="#c8102e" font-size="38" font-weight="900" text-anchor="middle">70%</text>
+<circle cx="326" cy="34" r="19" fill="#fff"/><path d="m318 26 16 16m0-16-16 16" stroke="#222" stroke-width="4.5" stroke-linecap="round"/>
+</svg></button>
+<div class="strip"><button type="button" class="ad_close"><svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="m2 2 6 6m0-6L2 8" stroke="#b9b9c0" stroke-width="1.2" stroke-linecap="round"/></svg></button><span aria-hidden="true">AD</span></div>
+<div class="row"><button type="button" class="ad_like"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z" fill="none" stroke="#444" stroke-width="2"/></svg></button>
+<button type="button" class="ad_more"><svg viewBox="0 0 150 30" aria-hidden="true" focusable="false"><text x="75" y="22" fill="#fff" font-size="19" font-weight="800" text-anchor="middle">지금 보러 가기</text></svg></button>
+<button type="button" class="ad_share"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6" fill="none" stroke="#444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+</div>
+<p class="bubble" id="ad-said" hidden></p>
+<p id="ad-status" class="status" role="status"></p>
+<button type="button" id="ad-ask" class="go"><span class="who">말로에게 물어보기</span> 닫기 버튼 어디 있어?</button>
+<button type="button" id="ad-quit" class="quit">그만하기</button>
+</div></dialog>
+
+<dialog id="shop" aria-labelledby="shop-h"><div class="in">
+<div class="sheet" id="sheet">
+<div class="bar"><h2 id="shop-h" tabindex="-1">연습 가게 주문서</h2><button type="button" class="btn_cart"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h3l2.5 11h9L20 7H7M10 19.5h.01M16 19.5h.01" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+<h3>배송지</h3><p>받는 사람 김연습</p><p>행복시 말로동 12번지</p><button type="button">배송지 변경</button>
+<h3>주문 상품</h3><p>포근 겨울 이불, 하늘색 1개</p><p>12,900원</p><button type="button">수량 변경</button>
+<h3>쿠폰</h3><p>쓸 수 있는 쿠폰 1장</p><button type="button">쿠폰 적용</button>
+<h3>결제 수단</h3><label><input type="radio" name="pay" checked> 간편결제</label><label><input type="radio" name="pay"> 무통장 입금</label><button type="button">결제수단 변경</button>
+<h3>꼭 읽어 주세요</h3><p>이 주문서는 연습용으로 지어낸 것입니다. 실제 주문서처럼 안내 글을 길게 넣었습니다.</p><p>상품은 주문하신 날부터 2일에서 3일 안에 보내 드립니다. 도서 지역은 더 걸릴 수 있습니다.</p><p>받으신 날부터 7일 안에 교환이나 환불을 신청하실 수 있습니다. 포장을 뜯어 쓰신 뒤에는 어렵습니다.</p><p>주문을 취소하시면 결제하신 방법 그대로 돌려 드립니다.</p>
+<h3>결제 금액</h3><p>총 상품금액 12,900원</p><p>배송비 3,000원</p><p>쿠폰 할인 -2,000원</p><p>총 결제금액 13,900원</p>
+<label><input type="checkbox"> 주문 내용을 확인했습니다</label>
+<button type="button" class="pay">결제하기</button><button type="button">장바구니로 돌아가기</button>
+</div>
+<form class="ask" id="shop-ask">
+<p class="bubble" id="shop-said" hidden></p>
+<div id="shop-pick" class="chips"></div>
+<p id="shop-status" class="status" role="status"></p>
+<label for="shop-q">말로에게 부탁하기</label>
+<div class="line"><input id="shop-q" type="text" autocomplete="off" enterkeyhint="send" placeholder="쿠폰 버튼 어디 있어?"><button type="submit">보내기</button></div>
+<div class="chips"><button type="button" data-q="결제 버튼 어디 있어?" class="go">결제 버튼 어디 있어?</button><button type="button" data-q="결제하기 눌러 줘">결제하기 눌러 줘</button></div>
+<button type="button" id="shop-quit" class="quit">가게 나가기</button>
+</form>
+</div></dialog>

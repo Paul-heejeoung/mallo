@@ -65,6 +65,24 @@ struct Node {
         return ""
     }
 }
+/// 네모만 가볍게 묻는다
+func rect(_ e: AXUIElement) -> CGRect? {
+    var out: CFArray?; guard AXUIElementCopyMultipleAttributeValues(e, ["AXPosition", "AXSize"] as CFArray, AXCopyMultipleAttributeOptions(), &out) == .success, let l = out as? [AnyObject], l.count == 2, l.allSatisfy({ CFGetTypeID($0) == AXValueGetTypeID() && AXValueGetType($0 as! AXValue) != .axError }) else { return nil }
+    var o = CGPoint.zero, z = CGSize.zero; AXValueGetValue(l[0] as! AXValue, .cgPoint, &o); AXValueGetValue(l[1] as! AXValue, .cgSize, &z); return CGRect(origin: o, size: z)
+}
+/// 크롬과 엣지는 화면 밖에 있는 것을 가장자리에 붙은 실금으로 알려 준다. -1 이미 지나간 것, 1 아직 안 나온 것, 0 보이거나 모르는 것
+func off(_ r: CGRect, _ v: CGRect) -> Int {
+    if r.width <= 0, r.height <= 0 { return 0 }
+    if r.height <= 1 { if r.minY >= v.maxY - 3 { return 1 }; if r.maxY <= v.minY + 3 { return -1 } }
+    if r.width <= 1 { if r.minX >= v.maxX - 3 { return 1 }; if r.maxX <= v.minX + 3 { return -1 } }
+    return 0
+}
+/// 속까지 화면 밖인지. 높이가 없는 상자에 보이는 것이 들어 있을 때가 있다
+func gone(_ n: Node, _ v: CGRect, _ depth: Int = 0) -> Bool {
+    if off(n.box, v) == 0 { return false }; let k = n.kids; if k.isEmpty || depth > 2 { return true }
+    for e in k.count == 1 ? [k[0]] : [k[0], k[k.count - 1]] { if let c = try? Node(e), !gone(c, v, depth + 1) { return false } }
+    return true
+}
 func get(_ e: AXUIElement, _ k: String) -> AnyObject? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
 func child(_ e: AXUIElement, _ k: String) -> AXUIElement? { guard let v = get(e, k), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }; return (v as! AXUIElement) }
 @discardableResult func set(_ e: AXUIElement, _ k: String, _ v: AnyObject) -> Bool { AXUIElementSetAttributeValue(e, k as CFString, v) == .success }
@@ -150,6 +168,7 @@ final class Screen {
     /// 화면이 넘어갔는지 견줄 자리들
     var places: [String] { items.enumerated().filter { $0.element["bar"] == nil }.prefix(40).map { "\($0.element["label"] ?? "") \($0.element["y"] ?? "")" } }
     private(set) var more = false, secret = false, empty = false // empty: 인터넷 화면이 있는데 속이 비어 있다
+    private var past = false // 방금 본 것이 실금으로만 남은, 화면 밖의 것이었다
     private var chars = 0, line = "", lineHead = false, lineAt: AXUIElement?
     private let stop = Date().addingTimeInterval(5)
     private struct At { var clip: CGRect, bar = false, web = false, head = false, scrolls = false }
@@ -160,6 +179,8 @@ final class Screen {
     }
     var json: Obj { let a = app(pid); var o: Obj = ["title": a?.localizedName ?? "", "app": a?.bundleIdentifier ?? "", "window": window, "wid": Int(wid), "items": items, "more": more]; if spots.count > 0 || seen { o["seen"] = true }; return o }
     var seen = false
+    /// 창에서 가장 큰 인터넷 화면과, 그 가운데 지금 보이는 자리
+    private(set) var web: (e: AXUIElement, view: CGRect)?
     func role(_ id: Int) -> String { id > 0 && id <= items.count ? items[id - 1]["role"] as? String ?? "" : "" }
 
     func read() throws {
@@ -204,12 +225,12 @@ final class Screen {
             let v = r.intersection(at.clip)
             if v.isNull || v.width < 2 || v.height < 2 { if at.scrolls && (r.minY >= at.clip.maxY - 2 || r.minX >= at.clip.maxX - 2) { more = true }; return }
             if ["AXScrollArea", "AXWebArea", "AXTable", "AXOutline", "AXList", "AXBrowser"].contains(n.role) { at.clip = v; at.scrolls = true }
-        }
+        } else if at.web, gone(n, at.clip) { if off(r, at.clip) > 0 { more = true }; past = true; return }
         if n.sub == "AXSecureTextField" { secret = true }
         if let k = CONTROL[n.role] { flush(at); try control(n, k, at); return }
         switch n.role {
         case "AXStaticText": say(n.str("AXValue").isEmpty ? n.name : n.str("AXValue"), e, at); if !at.web { flush(at) }; return
-        case "AXHeading": flush(at); at.head = true; if n.kids.isEmpty { say(n.name, e, at) } else { for k in n.kids { try walk(k, at, depth + 1) } }; flush(at); return
+        case "AXHeading": flush(at); at.head = true; if n.kids.isEmpty { say(n.name, e, at) } else { for k in n.kids { try walk(k, at, depth + 1) }; past = false }; flush(at); return
         case "AXMenuItem": try menuItem(n, at); return
         case "AXRow" where !at.web: flush(at); try row(n, at); return
         case "AXImage":
@@ -221,7 +242,7 @@ final class Screen {
             flush(at); if let v = n.num("AXValue") { let m = n.num("AXMaxValue") ?? 1; put(e, "글", clean("\(n.name) 진행 \(Int(v * 100 / max(m, 0.0001)))퍼센트"), at) }; return
         case "AXIncrementor" where n.kids.isEmpty: flush(at); try control(n, "입력칸", at); return
         case "AXToolbar", "AXMenuBar": at.bar = true
-        case "AXWebArea": at.web = true; at.bar = false; if n.kids.isEmpty { empty = true }
+        case "AXWebArea": at.web = true; at.bar = false; if n.kids.isEmpty { empty = true }; if at.clip.width * at.clip.height > (web?.view.width ?? 0) * (web?.view.height ?? 0) { web = (e, at.clip) }
         case "AXScrollArea": if n.one("AXVerticalScrollBar") != nil || n.one("AXHorizontalScrollBar") != nil { flush(at); put(e, "목록", "", at) }
         case "AXGroup", "AXUnknown", "AXCell", "AXLayoutItem", "AXGenericElement":
             // 이름표 없이 누를 수 있게만 만든 상자. 안에 진짜 버튼이 있으면 그 버튼이 따로 나온다
@@ -232,8 +253,13 @@ final class Screen {
         if !rows.isEmpty, let l = n.all("AXRows").last, let s = rows.last, !CFEqual(l, s) { more = true }
         let block = !INLINE.contains(n.sub)
         if block { flush(at) }
-        for k in kids { try walk(k, at, depth + 1) }
-        if block { flush(at) }
+        // 긴 글에는 화면 밖의 것이 수백 개 있다. 잇달아 몇 개를 지나면 네모만 보고 건너뛴다
+        var far = 0
+        for k in kids {
+            if far > 3, let b = rect(k), off(b, at.clip) != 0 { if off(b, at.clip) > 0 { more = true }; continue }
+            past = false; try walk(k, at, depth + 1); far = past ? far + 1 : 0
+        }
+        past = false; if block { flush(at) }
     }
     private func inner(_ n: Node, _ depth: Int) throws -> Bool {
         if depth > 5 { return false }
@@ -513,17 +539,61 @@ func keys(_ text: String) throws {
     }
     pause(0.15); DispatchQueue.main.sync { if let was { TISSelectInputSource(was) } }
 }
+/// 인터넷 화면 넘기기. 마우스 바퀴로는 브라우저마다 넘어가는 만큼이 달라 글을 건너뛰거나 아예 안 넘어간다.
+/// 그래서 화면 바로 밖에 있는 글을 보이게 해 달라고 부탁하고, 끝에 보이던 글이 아직 보이는지 확인한다. 마우스도 건드리지 않는다
+func page(_ s: Screen, _ up: Bool) throws -> Bool {
+    guard let (web, view) = s.web, view.height > 80, view.width > 80, let w = try Node(s.win), w.box == s.box else { return false }
+    struct Leaf { let e: AXUIElement, box: CGRect, cut: Bool }
+    let H = view.height, sign: CGFloat = up ? -1 : 1, reach = up ? CGRect(x: view.minX, y: view.minY - H * 1.6, width: view.width, height: H * 2.6) : CGRect(x: view.minX, y: view.minY, width: view.width, height: H * 2.6)
+    var l: [Leaf] = [], cuts = 0; let stop = Date().addingTimeInterval(1.6), back = up ? 1 : -1 // back: 이미 지나온 쪽
+    func dig(_ e: AXUIElement, _ depth: Int) throws {
+        guard depth < 90, l.count < 500, cuts < 40, Date() < stop, let n = try Node(e), !IGNORE.contains(n.role) else { return }
+        let r = n.box, big = r.width > 1 && r.height > 1, leaf = n.role == "AXStaticText" || CONTROL[n.role] != nil || n.kids.isEmpty && !n.name.isEmpty, o = big ? 0 : off(r, view)
+        if o == back, gone(n, view) { return }
+        if o == -back, leaf { l.append(Leaf(e: e, box: r, cut: true)); cuts += 1; return } // 크롬과 엣지: 얼마나 떨어져 있는지는 모르고 차례만 안다
+        if big, r.intersection(reach).isNull { return }
+        if big, leaf { if r.height < H * 0.9 { l.append(Leaf(e: e, box: r, cut: false)) }; return }
+        let k = n.kids; for x in up ? k.reversed() : k { if k.count > 12, let b = rect(x), off(b, view) == back { continue }; try dig(x, depth + 1) }
+    }
+    try dig(web, 0)
+    let shown = l.filter { !$0.cut && $0.box.minY >= view.minY - 1 && $0.box.maxY <= view.maxY + 1 }, out = l.filter { up ? $0.box.maxY <= view.minY + 1 : $0.box.minY >= view.maxY - 1 }
+    guard !out.isEmpty, let last = up ? shown.min(by: { $0.box.minY < $1.box.minY }) : shown.max(by: { $0.box.maxY < $1.box.maxY }) else { return false }
+    // 끝에 보이던 글이 남을 만큼만 넘긴다
+    let limit = min(H * 0.8, (up ? view.maxY - last.box.maxY : last.box.minY - view.minY) - 8); if limit < 20 { return false }
+    /// 그 글을 보이게 하면 얼마나 넘어갈지. 가운데로 데려오는 브라우저가 있고, 끝에 걸치게만 하는 브라우저가 있다
+    func mid(_ x: Leaf) -> CGFloat { sign * (x.box.midY - view.midY) }
+    func rim(_ x: Leaf) -> CGFloat { up ? view.minY - x.box.minY : x.box.maxY - view.maxY }
+    var moved: CGFloat = 0
+    func ask(_ x: Leaf) -> Bool {
+        guard act(x.e, "AXScrollToVisible") else { return false }
+        let end = Date().addingTimeInterval(2); var was = moved
+        while Date() < end { pause(0.12); guard let n = try? Node(last.e) else { return false }; let m = sign * (last.box.minY - n.box.minY); if abs(m - moved) > 2, abs(m - was) < 1 { moved = m; return true }; was = m }
+        return false
+    }
+    let cut = out.filter { $0.cut }, room = up ? view.maxY - last.box.maxY : last.box.minY - view.minY
+    if !cut.isEmpty {
+        // 보이는 글의 촘촘함으로 어림해, 가운데로 데려와도 끝에 보이던 글이 남을 만한 것을 고른다
+        let k = max(0, Int((min(H * 0.75, limit) / H - 0.5) * CGFloat(shown.count))); guard ask(cut[min(k, cut.count - 1)]) else { return false }
+        if let n = try Node(last.e), off(n.box, view) != 0 || moved > room + 2 { _ = act(last.e, "AXScrollToVisible"); pause(0.4) }
+        return true
+    }
+    guard ask(out.filter { mid($0) <= limit }.max(by: { mid($0) < mid($1) }) ?? out.min(by: { mid($0) < mid($1) })!) else { return false }
+    if moved < limit * 0.6, let x = out.filter({ rim($0) > moved + 4 && rim($0) <= limit }).max(by: { rim($0) < rim($1) }) { _ = ask(x) }
+    if moved > room + 2 { _ = act(last.e, "AXScrollToVisible"); pause(0.4) } // 너무 많이 넘어갔으면 끝에 보이던 글로 되돌아온다
+    return true
+}
 func scroll(_ dir: String, _ on: Int?) throws -> Screen {
     guard let s = cur else { throw Oops(CHANGED) }
     var area: Node?
     if let on { area = try node(on).1 } else { for i in s.items where i["role"] as? String == "목록" { if let e = s.nodes[i["id"] as! Int], let n = try Node(e), n.box.width * n.box.height > (area?.box.width ?? 0) * (area?.box.height ?? 0) { area = n } } }
     let up = dir == "up" || dir == "left", side = dir == "left" || dir == "right"
+    if !side, let v = s.web?.view, area.map({ let r = $0.box.intersection(v); return r.width * r.height > v.width * v.height * 0.8 }) ?? true, try page(s, up) { return try after() }
     if let a = area {
         let name = side ? (up ? "AXScrollLeftByPage" : "AXScrollRightByPage") : (up ? "AXScrollUpByPage" : "AXScrollDownByPage")
         if actions(a.e).contains(name), act(a.e, name) { return try after() }
         if let b = a.one(side ? "AXHorizontalScrollBar" : "AXVerticalScrollBar"), let v = (get(b, "AXValue") as? NSNumber)?.doubleValue {
             // 막대의 크기로 한 쪽이 얼마인지 안다
-            let bar = try Node(b), thumb = try bar?.kids.compactMap { try Node($0) }.first { $0.role == "AXValueIndicator" }, k = thumb.map { side ? $0.box.width / max(1, bar!.box.width - $0.box.width) : $0.box.height / max(1, bar!.box.height - $0.box.height) } ?? 0.2
+            let bar = try Node(b), thumb = try bar?.kids.compactMap { try Node($0) }.first { $0.role == "AXValueIndicator" }, k = thumb.map { side ? $0.box.width / max(1, bar!.box.width - $0.box.width) : $0.box.height / max(1, bar!.box.height - $0.box.height) } ?? inner(a, side)
             if set(b, "AXValue", max(0, min(1, v + (up ? -k : k) * 0.9)) as NSNumber) { return try after() }
         }
     }
@@ -541,6 +611,26 @@ func scroll(_ dir: String, _ on: Int?) throws -> Screen {
     // 바퀴가 안 듣는 화면. 글을 쓰는 칸에 계시지 않으면 키로 넘긴다
     if let e = child(AXUIElementCreateApplication(s.pid), "AXFocusedUIElement"), ["AXTextField", "AXTextArea", "AXComboBox"].contains(get(e, "AXRole") as? String ?? "") { return now }
     guard frontPid() == s.pid else { return now }; try press(up ? "pageup" : "pagedown"); pause(0.3); return try after()
+}
+/// 막대가 제 크기를 알려 주지 않으면, 속에 든 것의 크기로 한 쪽이 얼마인지 안다
+func inner(_ a: Node, _ side: Bool) -> Double {
+    let own = side ? a.box.width : a.box.height, all = a.kids.prefix(12).compactMap { try? Node($0) }.map { side ? $0.box.width : $0.box.height }.max() ?? 0
+    return all > own * 1.02 && own > 1 ? min(1, own / (all - own)) : 0.2
+}
+/// 키보드의 자리만 그 항목으로 옮긴다. 누르지 않는다. 거기서 무슨 키로 누르는지도 알려 준다
+func aim(_ id: Int) throws -> Obj {
+    let no = Oops("그 자리로 옮기지 못했습니다."); if cur?.spots[id] != nil { throw no }
+    let (s, n) = try node(id), kind = s.role(id); if n.num("AXEnabled") == 0 { throw no }
+    let key: Any = ["입력칸", "글", "제목", "목록"].contains(kind) ? NSNull() : ["링크", "항목", "메뉴", "선택지"].contains(kind) ? "enter" : "space"
+    guard bring(s.pid, s.win) else { throw Oops("그 프로그램을 앞으로 가져오지 못했습니다.") }; try mine()
+    if s.web != nil { _ = act(n.e, "AXScrollToVisible") }
+    func held() -> Bool {
+        if get(n.e, "AXFocused") as? Bool == true { return true }
+        guard let f = child(AXUIElementCreateApplication(s.pid), "AXFocusedUIElement") else { return false }
+        return CFEqual(f, n.e)
+    }
+    for _ in 0..<3 { set(n.e, "AXFocused", true as CFBoolean); pause(0.15); try mine(); if held(), frontPid() == s.pid { return ["ok": true, "key": key] } } // 잠깐 갔다가 빼앗기는 화면이 있어 조금 뒤에 다시 본다
+    throw no
 }
 func see() throws -> Screen { let s = try look(); try s.see(shot(s)); return s }
 
@@ -583,6 +673,7 @@ func run(_ q: Obj) throws -> Any {
         add("/System/Library/CoreServices", "Finder.app"); return l
     case "look": return try show(look())
     case "tap": return try show(tap(id ?? 0))
+    case "aim": return try aim(id ?? 0)
     case "type": return try show(type(id ?? 0, q["text"] as? String ?? "", q["enter"] as? Bool ?? false))
     case "key":
         guard let t = try target() else { throw Oops("글쇠를 받을 창이 없습니다.") }

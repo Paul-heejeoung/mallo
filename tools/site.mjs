@@ -1,6 +1,6 @@
 // 홈페이지를 build/site 로 만든다. 파일 크기와 확인 번호(SHA-256)를 실제 파일에서 읽어 적는다.
 // MALLO_BASE: 홈페이지 주소(끝에 /), MALLO_FILES: 설치 파일이 놓인 주소(끝에 /)
-import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto';
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { buildSync } from 'esbuild';
 const { version } = JSON.parse(fs.readFileSync('package.json')); const OUT = 'build/site';
 const BASE = process.env.MALLO_BASE ?? 'http://localhost:8123/', FILES = process.env.MALLO_FILES ?? `${BASE}files/`;
 const items = [
@@ -21,13 +21,14 @@ for (const [id, label, name, os, arch, needs] of items) {
 vars.filelist = files.map((f) => `<dt>${f.label}</dt><dd><a href="${f.url}">${f.name}</a>, ${f.bytes.toLocaleString('en')} bytes</dd><dd>SHA-256 <code>${f.sha256}</code></dd>`).join('');
 const fill = (s) => s.replace(/\{\{([\w.]+)\}\}/g, (_, k) => { if (!(k in vars)) throw new Error(`모르는 자리: ${k}`); return vars[k]; });
 const NAV = [['index.html', '다운로드'], ['install.html', '설치 방법'], ['privacy.html', '개인정보'], ['accessibility.html', '접근성']];
+const ALT = '말로 시키면, 대신 하고 들려 드려요. 시각장애인을 위한 무료 AI 비서.';
 const opt = (o) => o.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
 const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : BASE + page; const p = page === '404.html' ? BASE : ''; return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${m.title}</title><meta name="description" content="${m.desc}">${m.noindex ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${here}">`}
-<meta property="og:title" content="${m.title}"><meta property="og:description" content="${m.desc}"><meta property="og:type" content="website"><meta property="og:url" content="${here}"><meta property="og:image" content="${BASE}card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="말로 시키면, 대신 하고 들려 드려요. 시각장애인을 위한 무료 AI 비서."><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:title" content="${m.title}"><meta property="og:description" content="${m.desc}"><meta property="og:type" content="website"><meta property="og:url" content="${here}"><meta property="og:image" content="${BASE}${m.card ?? 'card.png'}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${m.alt ?? ALT}"><meta property="og:locale" content="ko_KR"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${p}icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="${p}icon-180.png"><link rel="alternate" type="text/plain" href="${p}llms.txt" title="AI를 위한 요약">
-<link rel="stylesheet" href="${p}site.css"><script src="${p}view.js"></script>${page === 'index.html' ? `<script type="module" src="demo.js"></script><script type="application/ld+json">${ld()}</script>` : ''}</head>
+<link rel="stylesheet" href="${p}site.css">${m.css ? `<link rel="stylesheet" href="${m.css}">` : ''}<script src="${p}view.js"></script>${m.script ? `<script type="module" src="${m.script}"></script>` : ''}${page === 'index.html' ? `<script type="module" src="demo.js"></script><script type="application/ld+json">${ld()}</script>` : ''}</head>
 <body><div id="view"><div class="page">
 <a class="skip" href="#main">본문으로 바로 가기</a>
 <header><a class="brand" href="${p}index.html"><img src="${p}icon.svg" alt="">말로</a><nav aria-label="주요 화면"><ul>${NAV.map(([h, t]) => `<li><a href="${p}${h}"${h === page ? ' aria-current="page"' : ''}>${t}</a></li>`).join('')}</ul></nav></header>
@@ -44,8 +45,10 @@ const layout = (page, m, body) => { const here = page === 'index.html' ? BASE : 
 const ld = () => JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: '말로', alternateName: 'Mallo', url: BASE, description: '시각장애인을 위한 말로 쓰는 AI 비서. 카카오톡을 읽고 답장하고, 종이의 글자를 읽고, 휴대폰 앱과 웹을 대신 쓰고 결과를 소리와 진동으로 알려 준다.', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Android 8+, Windows 10+, macOS 13+', softwareVersion: version, inLanguage: 'ko', isAccessibleForFree: true, license: 'https://opensource.org/license/mit', audience: { '@type': 'PeopleAudience', audienceType: '시각장애인, 저시력인' }, accessibilityFeature: ['audioDescription', 'readingOrder', 'highContrastDisplay', 'resizeText'], offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' }, downloadUrl: files.map((f) => f.url) });
 const pages = fs.readdirSync('site/pages');
 for (const f of pages) { const s = fs.readFileSync(`site/pages/${f}`, 'utf8'); const m = JSON.parse(s.match(/^<!--(\{.*\})-->/)[1]); fs.writeFileSync(`${OUT}/${f}`, layout(f, m, fill(s.replace(/^<!--.*-->\n/, '')))); }
-for (const f of ['site.css', 'view.js', 'demo.js', 'icon.svg', 'icon-180.png', 'icon-512.png', 'card.png', 'app.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
+for (const f of ['site.css', 'view.js', 'demo.js', 'icon.svg', 'icon-180.png', 'icon-512.png', 'card.png', 'find-card.png', 'app.png']) fs.copyFileSync(`site/${f}`, `${OUT}/${f}`);
 fs.copyFileSync('ui/signals.js', `${OUT}/signals.js`);
+// 웹에서 해 보는 버튼 찾기. 앱과 같은 코드를 묶는다
+fs.copyFileSync('site/find.css', `${OUT}/find.css`); buildSync({ entryPoints: ['site/find.js'], bundle: true, format: 'esm', target: ['chrome100', 'safari15'], outfile: `${OUT}/find.js`, minify: true, charset: 'utf8', logLevel: 'warning' });
 // 체험판: 앱 화면을 그대로 쓰고, 앞에 시작하기 화면만 붙인다
 fs.mkdirSync(`${OUT}/try`); for (const f of ['app.js', 'style.css']) fs.copyFileSync(`build/app/${f}`, `${OUT}/try/${f}`); fs.copyFileSync('site/share.js', `${OUT}/share.js`);
 const app = fs.readFileSync('ui/index.html', 'utf8'), swap = (s, a, b) => { if (s.split(a).length !== 2) throw new Error(`체험판 자리: ${a}`); return s.replace(a, () => b); };

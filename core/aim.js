@@ -97,12 +97,12 @@ const NOT = /(?:하지|지)\s?(?:않|마|말)|않(?:을|고|기|음)|안\s?(?:�
  */
 export function seek(items, want, noun = '') {
   const w = flat(want), box = /칸|란|창/.test(noun); if (!w) return null; const pick = /^(?:탭|스위치|체크.*)$/.test(noun) ? new RegExp(noun.slice(0, 2)) : null;
-  const l = items.filter((e) => e.tap && (box ? e.role === '입력칸' : !/버튼|아이콘|링크/.test(noun) || e.role !== '입력칸')), named = l.filter((e) => known(e) && (NOT.test(want) || !NOT.test(e.label)));
+  const l = items.filter((e) => (e.tap || e.role === '입력칸') && (box ? e.role === '입력칸' : !/버튼|아이콘|링크/.test(noun) || e.role !== '입력칸')), named = l.filter((e) => known(e) && (NOT.test(want) || !NOT.test(e.label)));
   const cost = (e) => (pick ? !pick.test(e.role ?? '') : PICK.test(e.role ?? '') ? 1 : 0) * 4 + (e.disabled ? 2 : 0) + (e.bar ? 1 : 0), by = (a, b) => cost(a) - cost(b) || a.label.length - b.label.length;
   const found = (f, how, apart = false) => {
     const hits = named.filter((e) => f(flat(e.label), flat(e.label.split(',')[0]), bare(e.label))).sort(by); if (!hits.length) return null;
     const best = hits.filter((e) => cost(e) === cost(hits[0])), names = [...new Set(best.map((e) => bare(e.label)))];
-    if (apart && names.length > 1) return { e: best[0], how, picks: names.map((n) => best.find((e) => bare(e.label) === n)) };
+    if (apart && names.length > 1) return { e: best[0], how, picks: names.map((n) => best.find((e) => bare(e.label) === n)).sort((a, b) => items.indexOf(a) - items.indexOf(b)) };
     const twins = best.filter((e) => bare(e.label) === bare(best[0].label)); return { e: best[0], how, ...(twins.length > 1 ? { twins } : {}) };
   };
   const plain = found((x, y, z) => x === w || y === w || z === w, 'name'), verb = w.endsWith('하기') ? found((x, y, z) => z === w.slice(0, -2), 'name') : found((x, y, z) => z === `${w}하기` || y === `${w}하기`, 'name');
@@ -110,8 +110,9 @@ export function seek(items, want, noun = '') {
   const first = plain && verb ? (cost(plain.e) > cost(verb.e) ? verb : plain) : plain ?? verb; if (first && (cost(first.e) < 4 || pick)) return first;
   if (w.length > 1) { const re = new RegExp(`${esc(w.replace(/하기$/, ''))}${DOES}`), side = new RegExp(`${esc(w)}${SIDE}`), d = found((x, y, z) => (re.test(z) || re.test(y)) && !side.test(z), 'does', true); if (d && cost(d.e) < 4) return d; }
   const more = SAME.filter((g) => g.includes(w)).sort((a, b) => a.indexOf(w) - b.indexOf(w)).flat().filter((x) => x !== w);
-  for (const k of more) { const h = found((x, y, z) => x === k || y === k || z === k, 'same'); if (h && cost(h.e) < 4) return h; }
-  if (first) return first;
+  const same = (ok) => { for (const k of more) { const h = found((x, y, z) => x === k || y === k || z === k, 'same'); if (h && ok(h.e)) return h; } return null; };
+  // 장바구니를 찾으시면 아래쪽 '카트' 탭도 그것이다. 고르는 라디오나 체크 상자는 뜻이 비슷해도 아니다
+  const s = same((e) => cost(e) < 4) ?? first ?? same((e) => e.role === '탭'); if (s) return s;
   if (w.length > 1) { const side = new RegExp(`${esc(w)}${SIDE}`), p = found((x) => x.includes(w) && x.length <= w.length + 60 && !side.test(x), 'part', true); if (p) return p; }
   for (const k of more.filter((k) => k.length > 2)) { const h = found((x, y, z) => z.endsWith(k) || z.startsWith(k) && !new RegExp(`^${esc(k)}${SIDE}`).test(z), 'same'); if (h && cost(h.e) < 4) return h; }
   const g = l.find((e) => !known(e) && !e.password && ((n) => n && (n === w || more.includes(n) || w.length > 1 && n.includes(w)))(flat(may(e)))); if (g) return { e: g, how: 'guess' };
@@ -121,6 +122,8 @@ export function seek(items, want, noun = '') {
   const words = want.trim().split(/\s+/); for (let i = words.length - 1; i > 0; i--) { const h = seek(items, words.slice(i).join(' '), noun), near = flat(words.slice(0, i).join('')), t = (h?.twins ?? (h ? [h.e] : [])).find((e) => flat(around(items, e, 5).join(' ')).includes(near)); if (t) return { e: t, how: 'name' }; }
   return null;
 }
+/** 더 맞는 것이 아래에 있을 수 있는 것: 버튼을 찾으시는데 고르는 항목이거나, 돈이 나가는 버튼을 찾으시는데 이름의 일부만 맞는 것 */
+const soso = (h, name, noun = '') => { const buy = BUY.test(name), r = h.e.role ?? ''; return buy && h.how === 'part' || PICK.test(r) && !/^(?:탭|스위치|체크)/.test(noun) && (buy || h.how !== 'name' && r !== '탭'); };
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 /** 그 버튼 바로 앞에 적힌 글들. 가까운 것부터 */
 function around(items, e, n) { const i = items.indexOf(e), out = []; for (let k = i - 1; k >= 0 && out.length < n; k--) { const x = items[k]; if (x.tap && x.role !== '링크' && x.role !== '항목' && bare(x.label) === bare(e.label)) break; if (x.label && !x.password) out.push(x.label); } return out; }
@@ -147,11 +150,13 @@ export function price(items, e) {
   for (let k = Math.max(0, i - 24); k < Math.min(items.length, i + 7); k++) {
     const t = text(k); if (k === i) continue; if (!later && LATER.test(t) && t.length < 70 && !SPLIT.test(`${text(k - 1)} ${t} ${text(k + 1)}`)) later = t.trim(); if (items[k].tap && items[k].role !== '항목') continue;
     const m = t.match(WON); if (!m) continue; const own = t.replace(m[0], ' ').replace(/[:：\s]+/g, ' ').trim(), name = own || (WON.test(text(k - 1)) || items[k - 1]?.tap ? '' : text(k - 1)).trim(), all = `${name} ${t}`;
-    if (OFF.test(all) || /^\s?-|^−/.test(t)) continue; l.push({ won: m[0].replace(/\s/g, ''), name: name.length <= 16 ? name.replace(/[:：]\s*$/, '') : '', at: PAY.test(all) ? 2 : ALL.test(all) ? 1 : 0, d: Math.abs(k - i) });
+    if (OFF.test(all) || /^\s?-|^−/.test(t)) continue; l.push({ won: m[0].replace(/\s/g, ''), name: name.length <= 40 ? name.replace(/[:：]\s*$/, '') : '', at: PAY.test(all) ? 2 : ALL.test(all) ? 1 : 0, d: Math.abs(k - i) });
   }
   if (WON.test(e.label ?? '')) return later ? { text: '', later } : null;
   const top = Math.max(-1, ...l.map((x) => x.at)), best = l.filter((x) => x.at === top).sort((x, y) => x.d - y.d), one = top > 0 ? best[0] : new Set(best.map((x) => x.won)).size === 1 ? best[0] : null;
-  return one || later ? { text: one ? `${top > 0 && one.name ? `${one.name} ` : ''}${one.won}` : '', ...(later ? { later } : {}) } : null;
+  // 이름 없이 값만 적혀 있으면, 상품을 사는 버튼에서만 읽는다. 결제 버튼에서 읽으면 낼 돈으로 들으신다
+  const plain = one && !one.name && /구매|주문|예약|예매|담기/.test(e.label ?? ''), text0 = one?.name ? `${one.name} ${one.won}` : plain ? one.won : '';
+  return text0 || later ? { text: text0, ...(later ? { later } : {}) } : null;
 }
 /** 그 버튼 가까이에 적힌 금액을 들려드릴 말로 */
 export const money = (p) => (p ? [p.text ? `${josa(p.text, '이라고/라고')} 적혀 있어요.` : '', p.later ? `'${p.later}'${josa(p.later, '이라는/라는').slice(p.later.length)} 말도 있어요.` : ''].filter(Boolean).join(' ') : '');
@@ -170,6 +175,8 @@ export function choose(names, a) {
   if (/^(?:아무거나|네|응|예|그래|첫번째|첫째)/.test(f)) return 0;
   const hit = n.map((x, i) => [x, i]).filter(([x]) => x.includes(f) || f.includes(x)); return hit.length === 1 ? hit[0][1] : -1;
 }
+/** 컴퓨터에서는 키보드의 자리가 거기로 간다. 무슨 키로 누르는지는 종류마다 다르다 */
+const by = (e) => (e.disabled ? '' : e.role === '입력칸' ? '거기에 바로 쓰시면 돼요.' : `맞으면 ${/^(?:링크|메뉴|선택지|항목)$/.test(e.role) ? '엔터' : '스페이스'} 키를 누르세요.`);
 /** 말할 것과 옮길 자리. reader: 화면 낭독기를 쓰시는지. used: 쓰는 법을 이미 들으셨는지. 다 들으셔야 움직이므로 짧게 말한다 */
 function tell(s, { e, how, twins, picks }, { reader = false, pc = false, used = false, moved = 0, name = '' } = {}) {
   const many = twins && twins.map((x) => ({ x, of: whose(s.items, x) })).filter((x) => x.of), ask = picks ? picks.map((x) => ({ x, of: call(x).replace(/ 버튼$/, '') })) : many && many.length === twins.length && new Set(many.map((x) => x.of)).size === twins.length ? many : null;
@@ -179,20 +186,21 @@ function tell(s, { e, how, twins, picks }, { reader = false, pc = false, used = 
   }
   const n = call(e), at = place(e), l = [];
   if (how === 'guess') l.push(`이름표가 없는 버튼인데, 아마 ${josa(may(e), '이에요/예요')}.`); else if (how === 'place') l.push(`이름표가 없는 작은 버튼이 ${at}에 있어요. 자리로 보아 ${josa(name, '일/일')} 수 있어요.`);
-  else if (how === 'edge') l.push(`${name}에는 ${known(e) ? n : '이름표 없는 버튼'}이 있어요.`); else if (how === 'same') l.push(`${josa(name, '이라는/라는')} 버튼은 없고, ${josa(n, '이/가')} 있어요.`); else l.push(`${moved ? '아래에서 ' : ''}${josa(n, '을/를')} 찾았어요.`);
+  else if (how === 'edge') l.push(`지금 화면 ${name}에는 ${known(e) ? n : '이름표 없는 버튼'}이 있어요.`); else if (how === 'same') l.push(`${josa(name, '이라는/라는')} 버튼은 없고, ${josa(n, '이/가')} 있어요.`); else l.push(`${moved ? '아래에서 ' : ''}${josa(n, '을/를')} 찾았어요.`);
   if (twins) l.push(`같은 버튼이 ${twins.length}개 있는데, 그 가운데 첫째예요.`);
   if (/켜짐|꺼짐|선택됨/.test(e.value ?? '') && ['스위치', '체크', '라디오', '탭'].includes(e.role)) l.push(`지금은 ${{ 켜짐: '켜져 있어요', 꺼짐: '꺼져 있어요' }[e.value] ?? '골라져 있어요'}.`);
   if (e.disabled) l.push('지금은 누를 수 없는 버튼이에요.');
-  if (BUY.test(`${n} ${name}`)) { const m = money(price(s.items, e)); if (m) l.push(m); }
+  if (BUY.test(`${n} ${name}`) && !PICK.test(e.role ?? '')) { const m = money(price(s.items, e)); if (m) l.push(m); }
   // 쓰는 법을 아시면 여기까지만 말한다. 톡백이 그 버튼에 가서 이름을 스스로 읽는다
-  if (reader) { if (!used) l.push(`${pc ? '그 자리로' : '톡백을 거기로'} 옮길게요.`, ...(e.disabled ? [] : [`맞으면 ${pc ? '스페이스 키를 누르세요' : '두 번 탭하세요'}.`])); }
+  if (pc) { if (!used || !reader) l.push('그 자리로 옮길게요.', ...[by(e)].filter(Boolean)); }
+  else if (reader) { if (!used) l.push('톡백을 거기로 옮길게요.', ...(e.disabled ? [] : ['맞으면 두 번 탭하세요.'])); }
   else l.push(how === 'place' ? '테두리를 둘렀어요.' : `${at ? `${at}에 ` : ''}테두리를 둘렀어요.`);
   return { summary: l.join(' '), aim: spotOf(e) };
 }
 /** 말로가 누르지 않는 버튼을 넘겨 드릴 때. 거기까지 모시고, 누르는 것은 맡긴다 */
 export function hand(s, e, { reader = false, pc = false } = {}) {
   const at = place(e);
-  return { summary: [`${josa(call(e), '은/는')} 돈이 나갈 수 있어서 제가 누르지 않아요.`, money(price(s.items, e)), reader ? `${pc ? '그 자리로' : '톡백을 거기로'} 옮길게요. 맞으면 ${pc ? '스페이스 키를 누르세요' : '두 번 탭하세요'}.` : `${at ? `${at}에 ` : ''}테두리를 둘렀어요. 맞으면 직접 눌러 주세요.`].filter(Boolean).join(' '), aim: spotOf(e) };
+  return { summary: [`${josa(call(e), '은/는')} 돈이 나갈 수 있어서 제가 누르지 않아요.`, money(price(s.items, e)), pc ? `그 자리로 옮길게요. ${by(e)}`.trim() : reader ? '톡백을 거기로 옮길게요. 맞으면 두 번 탭하세요.' : `${at ? `${at}에 ` : ''}테두리를 둘렀어요. 맞으면 직접 눌러 주세요.`].filter(Boolean).join(' '), aim: spotOf(e) };
 }
 /** 옮길 자리 하나. AI가 넘길 때도 쓴다 */
 export const spotOf = (e) => ({ id: e.id, name: known(e) ? call(e) : may(e) ? `아마 ${may(e)}` : '이름표 없는 버튼', at: place(e) });
@@ -216,10 +224,13 @@ export async function run(dev, w, opt = {}) {
   const { pc = false } = opt, soft = w.sure === false; let s = soft ? await dev.look() : await front(dev);
   if (s.self) return soft || REAL.test(w.name) ? null : { summary: HERE };
   const no = shut(s, pc); if (no) return soft ? null : { summary: no };
-  const first = s, found = (moved = 0) => { const hit = w.edge ? edge(s.items, w.edge) : seek(s.items, w.name, w.noun); return hit && tell(s, hit, { ...opt, name: w.name, moved }); }; let r = found(); if (r) return r;
+  const first = s, hit = (x) => (w.edge ? edge(x.items, w.edge) : seek(x.items, w.name, w.noun)), sure = (x) => { const h = hit(x); return h && !soso(h, w.name, w.noun) ? h : null; }, said = (h, moved = 0) => tell(s, h, { ...opt, name: w.name, moved });
+  const h = hit(s); if (h && (soft || s.more === false || sure(s))) return said(h);
   if (soft) return null; if (w.edge) return { summary: '이 화면에서 누를 버튼을 찾지 못했어요.' };
   // 하나씩 넘겨 찾으시는 수고를 대신한다
-  const end = {}; if (!REAL.test(w.name) && await below(dev, s, (x) => seek(x.items, w.name, w.noun), opt.stopped, end)) { s = end.s; return found(end.n); } s = end.s ?? s; const n = end.n ?? 0;
+  const end = {}; let at = h ? 0 : -1; if (!REAL.test(w.name) && await below(dev, s, (x) => { if (at < 0 && hit(x)) at = end.n; return sure(x); }, opt.stopped, end)) { s = end.s; return said(sure(s), end.n); } s = end.s ?? s; const n = end.n ?? 0;
+  // 끝까지 봐도 더 맞는 것이 없으면, 아까 본 덜 맞는 것으로 되돌아간다
+  if (at >= 0) for (let i = 0; i <= n - at + 1; i++) { const x = hit(s); if (x) return said(x, at); const up = await dev.scroll?.('up', null).catch(() => null); if (!up?.items) break; s = up; }
   if (REAL.test(w.name)) return null;
   // 이름표 없는 버튼이 있거나 읽히는 버튼이 거의 없으면, 그림 속의 글자도 읽어 본다. 휴대폰 안에서만 읽는다
   const mute = (x) => x.items.filter((e) => e.tap && !known(e) && !e.password && e.role !== '입력칸').length;

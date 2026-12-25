@@ -31,6 +31,7 @@
 | `go` | `wid`, `quiet` | 그 창을 앞으로. quiet면 `true`, 아니면 화면 |
 | `look` | | 화면(아래) |
 | `tap` | `item` | 누른 뒤의 화면. 글 쓰는 칸이면 커서를 그 칸으로 옮긴다 |
+| `aim` | `item` | 누르지 않고 키보드의 자리만 그 항목으로 옮긴다. `{ok:true, key}` key는 거기서 누르는 키(`space`/`enter`), 글 쓰는 칸이면 `null`. 못 옮기면 `그 자리로 옮기지 못했습니다.` |
 | `type` | `item`, `text`, `enter` | 쓴 뒤의 화면 |
 | `key` | `keys` 예: `ctrl+s`, `enter`, `shift+tab` | 누른 뒤의 화면 |
 | `scroll` | `dir`: down/up/left/right, `on`: 목록 번호(없으면 가장 큰 것) | 넘긴 뒤의 화면 |

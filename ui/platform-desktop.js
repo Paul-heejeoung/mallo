@@ -24,7 +24,7 @@ export function desktop() {
     apps: () => n.appNames(), windows: () => hand('windows'),
     go: async (wid) => rich(await hand('go', { wid })),
     look: async () => rich(await hand('look')), see: async () => shape(await hand('see')),
-    tap: async (id) => rich(await hand('tap', { item: id })), type: async (id, text, enter) => rich(await hand('type', { item: id, text, enter: !!enter })), key: async (keys) => rich(await hand('key', { keys })),
+    tap: async (id) => rich(await hand('tap', { item: id })), aim: (id) => hand('aim', { item: id }), type: async (id, text, enter) => rich(await hand('type', { item: id, text, enter: !!enter })), key: async (keys) => rich(await hand('key', { keys })),
     scroll: async (dir, on) => rich(await hand('scroll', { dir, ...(on != null ? { on } : {}) })), point: async (x, y) => shape(await hand('point', { x, y })),
     picture: () => hand('picture').then(shape), photo: (whole) => hand('photo', { whole: !!whole }).then(shape),
     open: async (name) => { if (!(await p.openApp(name))) throw new Error(`${name} 프로그램을 찾지 못했습니다.`); let s; for (let i = 0; i < 6; i++) { s = await pc.look(); if (s.items.length > 2) break; await wait(500); } return s; },
