@@ -15,6 +15,7 @@ import * as update from './update.js';
 import * as photo from './photo.js';
 import { urgent, advice } from './urgent.js';
 import * as basic from './basic.js';
+import * as lite from './lite.js';
 import { denies, fits, more } from './fits.js';
 import { parse, told, trap, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
@@ -341,7 +342,7 @@ export class Mallo {
     const p = this.pending; if (!p?.want || p.tries || p.aside?.(text)) return false;
     if (consent(text, p.question) != null || quick(text) && quick(text) !== 'weather' || /무슨\s?(말|뜻|소리)|뭐라고|왜\s?(물어|묻)|모르겠|그게\s?뭐|이게\s?뭐/.test(text)) return false; // 되묻는 말은 여쭌 것에 대한 말씀이다
     const { intent, score } = understand(text); if (intent in p.want && score > 0.3) return false;
-    if (memory.wants(text) && !/기억/.test(p.question) || !/알림|드릴까요\?|바꿀까요/.test(p.question.replace(/(열어|연결해) 드릴까요/, '')) && (alarms.wants(text) || alarms.parse(text, this.now()) || alarms.untimed(text)) || this.platform.full === false && basic.what(text)) return true;
+    if (memory.wants(text) && !/기억/.test(p.question) || !/알림|드릴까요\?|바꿀까요/.test(p.question.replace(/(열어|연결해) 드릴까요/, '')) && (alarms.wants(text) || alarms.parse(text, this.now()) || alarms.untimed(text)) || this.platform.full === false && basic.what(text) || this.platform.lite && lite.cannot(text, this.platform.lite, true)) return true;
     if (parse(text) && !parse(text).soft || sound.wants(text) || eyes.wants(text) || eyes.wantsDate(text) || photo.wants(text) || update.wants(text) || looks(text)) return true;
     if (ANSWERS[intent] || ['yes', 'no', 'stuck', 'help', 'earphones', 'alone', 'company', 'free_way', 'paid_way', 'login_way', 'have_key', 'hello', 'thanks'].includes(intent)) return false;
     return !CONTROL.has(intent) && (score >= 0.8 || text.length >= 7 && /(줘|줘요|주세요|줄래|줄래요|봐|봐요|어때|뭐야|뭐예요|이야|인가요|있어|있나요)[.?!]*$/.test(text));
@@ -530,6 +531,7 @@ export class Mallo {
       if (/(화면|창|팝업|페이지|공지|오류|에러|경고|표|단추|버튼)/.test(text) && /(읽어|말해|알려|찾아|뭐|뭘|무슨|왜|됐)/.test(text) && await pf.phone.ready().catch(() => false)) return this.#onScreen({ do: 'read', part: true }, text);
     }
     const no = pf.full === false && basic.what(text), way = no && basic.reply(no); if (way) return this.#cannot(way); // AI를 이어도 못 하는 일이면 AI를 권하지 않는다
+    const web = pf.lite && !['weather', 'time', 'date'].includes(intent) && (intent === 'news' ? lite.news(pf.lite) : lite.cannot(text, pf.lite, !!this.ai)); if (web) return this.#web(web); // 웹에서는 AI를 이어도 못 하는 일이다
     const cant = (pf.trial ?? pf.lite)?.[intent]; if (cant) return say(cant);
     if (ANSWERS[intent]) { for (const a of ANSWERS[intent]) if (await say(a) === 'stopped') return; return; }
     switch (intent) {
@@ -1115,8 +1117,8 @@ export class Mallo {
     const n = this.stops;
     if (this.platform.trial) return this.speaker.say(this.platform.trial.task);
     if (!this.ai) {
-      const yes = await this.confirm('이 일은 AI를 연결해야 할 수 있어요. 지금 연결할까요?');
-      if (!yes && this.platform.lite) return this.speaker.say('네. 시간과 날씨는 지금도 알려 드릴 수 있어요.');
+      const web = this.platform.lite, yes = await this.confirm(web ? lite.link(this.toldLink) : '이 일은 AI를 연결해야 할 수 있어요. 지금 연결할까요?'); if (web) this.toldLink = true;
+      if (!yes && web) { const l = lite.instead(text); return l ? this.#web(l) : this.speaker.say('네. 시간과 날씨는 지금도 알려 드릴 수 있어요.'); }
       if (!yes) return this.speaker.say(`네. ${josa(basic.free(this.platform), '은/는')} 지금도 해 드릴 수 있어요.`);
       await this.#connect();
       if (!this.ai) return;
@@ -1169,8 +1171,12 @@ export class Mallo {
     await this.platform.web?.hide?.();
     this.#state('idle');
     if (!r.stuck && !resume && !/못\s?(했|찾|하|봤)|없어요/.test(r.summary)) await this.recipes.learn(text, r.path); else if (path) await this.recipes.forget(text);
+    const more = this.platform.lite && lite.after(r, text, [text, this.about, ...this.worker.history.filter((x) => x.role === 'user').map((x) => this.worker.vault.restore(x.content)), ...(this.shot?.talk ?? []).flatMap((x) => [x.ask, x.said])]); // 웹의 AI가 외운 번호면 그렇다고 밝힌다
     if (await this.speaker.present(r) !== 'stopped' && !r.details?.length && Date.now() - from > (this.longMs ?? 15000)) await this.#offerNotice(n);
+    if (more && this.stops === n) return this.#web(more);
   }
+  /** 웹 버전: 못 하는 까닭이나 다음 길을 말하고, 누르실 버튼을 함께 드린다 */
+  #web({ say, link, aside }) { if (link) this.emit({ type: 'link', ...link }); return this.speaker.say(say, { remember: !aside }); }
   /** 오래 걸린 일이 처음 끝났을 때 한 번만, 다음부터 알림으로 알려 드릴지 여쭌다 */
   async #offerNotice(n) {
     const N = this.platform.notice, st = this.platform.store; if (!N || this.platform.pc || !this.speaker.reader || await st.get('notice.asked')) return;

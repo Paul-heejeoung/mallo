@@ -1,5 +1,5 @@
 // 설치 없이 쓰는 웹 버전: 아이폰 받아쓰기 먹통, 사진 이어 묻기, 못 하는 부탁, 로그인하러 다녀오기
-import test from 'node:test'; import assert from 'node:assert/strict'; import { ear } from '../ui/ear.js'; import { flip } from '../core/photo.js'; import { fake, boot, until } from './fake.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { ear } from '../ui/ear.js'; import { flip } from '../core/photo.js'; import * as lite from '../core/lite.js'; import { systemPrompt, toolsFor } from '../core/agent.js'; import { fake, boot, until } from './fake.mjs';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── 받아쓰기(말하기 버튼)
@@ -84,4 +84,39 @@ test('사진을 보는 동안 조용하지 않다. 바로 보고 있다고 하�
   const x = await web(); let go; x.photo = () => new Promise((r) => { go = () => r('바닷가 사진이에요.'); }); x.m.tickMs = 5; x.m.quietMs = 25; await say(x.m, '이 사진 뭐야'); x.p.events.length = 0; const h = x.m.hear('네'); await until(() => go);
   await until(() => /아직 보고 있어요\. 멈추시려면 그만이라고 말씀하세요/.test(texts(x.p, 'announce'))); assert.match(texts(x.p, 'announce'), /^네, 사진을 보고 있어요\./); go(); await h; await until(() => !x.m.busy); assert.match(heard(x.p), /바닷가 사진이에요/);
   const y = await web({}, false); y.photo = '산 사진이에요.'; await all(y.m, '이 사진 뭐야', '네'); const i = y.p.spoken.findIndex((t) => /사진을 보고 있어요/.test(t)); assert.ok(i > 0 && y.p.spoken.findIndex((t) => /산 사진이에요/.test(t)) > i, y.p.all());
+});
+// ── 웹에서 못 하는 부탁과 AI가 외운 번호
+const links = (p) => p.events.filter((e) => e.type === 'link').map((e) => e.label), L = { news: '뉴스는 못 해요.', letters: '메시지는 못 해요.', press: '누르기는 못 해요.', notifications: '알림은 못 해요.', read_screen: '화면은 못 읽어요.', open_app: '앱은 못 열어요.', screen: '화면은 못 봐요.' };
+test('웹에서 AI를 연결해도 못 하는 부탁에는 AI를 권하지 않고, 까닭과 바로 누를 버튼을 드린다', async () => {
+  const want = [['근처 치과 찾아서 전화번호 알려 줘', '네이버에서 근처 치과 전화번호 찾기'], ['내일 부산 가는 기차 찾아 줘', '네이버에서 내일 부산 가는 기차 찾기'], ['내일 아침 부산 가는 기차 몇 시에 있어', '네이버에서 내일 아침 부산 가는 기차 시간 찾기'], ['점자 도서관 전화번호 뭐야', '네이버에서 점자 도서관 전화번호 찾기'], ['국립중앙도서관 내일 열어?', '네이버에서 국립중앙도서관 운영 시간 찾기'], ['이마트 몇 시에 닫아', '네이버에서 이마트 영업시간 찾기'], ['이 근처 약국 어디야', '네이버에서 근처 약국 찾기'], ['오늘 환율 얼마야', '네이버에서 오늘 환율 찾기'], ['시청역까지 어떻게 가', '네이버에서 시청역 가는 길 찾기'], ['택시 불러 줘', '네이버에서 콜택시 전화번호 찾기'], ['장애인 콜택시 불러 줘', '네이버에서 장애인 콜택시 전화번호 찾기'], ['기차표 예매해 줘', '네이버에서 기차표 예매 찾기'], ['쿠팡에서 휴지 주문해 줘', '네이버에서 쿠팡 휴지 찾기'], ['트로트 틀어 줘', '유튜브에서 트로트 찾기'], ['유튜브에서 임영웅 노래 찾아 줘', '유튜브에서 임영웅 노래 찾기'], ['KBS 라디오 틀어 줘', '네이버에서 KBS 라디오 듣기 찾기'], ['유튜브 열어 줘', '유튜브 열기'], ['뉴스 들려 줘', '네이버에서 오늘 뉴스 찾기'], ['인터넷에서 전동 칫솔 찾아 줘', '네이버에서 전동 칫솔 찾기'],
+    ['에어컨 켜 줘'], ['와이파이 켜 줘'], ['지금 어디야'], ['부재중 전화 있어?'], ['손전등 켜 줘'], ['엄마한테 5만원 보내 줘'], ['확인 눌러 줘'], ['길 찾아 줘'], ['말로 꺼 줘'], ['엄마 전화번호 알려 줘'], ['톡백이 말을 안 해']];
+  for (const [t, l] of want) for (const ai of [false, true]) {
+    const { p, m, sent } = await web({ lite: L }); if (!ai) m.ai = null; await say(m, t); const said = heard(p);
+    assert.equal(m.pending, null, `${t}: 여쭙지 않는다`); assert.equal(sent.length, 0, `${t}: AI에게 보내지 않는다`); assert.deepEqual(links(p), l ? [l] : [], t); if (l) assert.ok(said.includes(`화면의 ${l} 버튼을 누르`), `${t}: ${said}`); assert.doesNotMatch(said, /기본판|연결할까요/, t); assert.ok(said.length > 8, t);
+  }
+  const { p, m } = await web({ lite: L }); await say(m, '근처 치과 찾아서 전화번호 알려 줘'); assert.equal(p.events.find((e) => e.type === 'link').url, `https://search.naver.com/search.naver?query=${encodeURIComponent('근처 치과 전화번호')}`); assert.equal(heard(p), '여기서는 인터넷을 찾아 드리지 못해요. 화면의 네이버에서 근처 치과 전화번호 찾기 버튼을 누르시면, 찾은 화면이 새로 열려요.');
+});
+test('AI가 답할 수 있는 말은 가로채지 않는다', async () => {
+  for (const t of ['환율이 뭐야', '이 글에서 틀린 거 찾아 줘', '기차에서 할 수 있는 운동 알려 줘', '주소 바꾸는 방법 알려 줘', '엄마 생신에 보낼 문자 써 줘', '근처에 사는 친구한테 보낼 인사말 알려 줘', '거기 전화번호 알려 줘', '방금 사진에 있는 전화번호 알려 줘', '전화번호도 있어?', '유통기한은?', '전화번호가 영어로 뭐야', '기초연금 신청하는 방법 알려 줘', '성공으로 가는 길 알려 줘', '인증번호가 뭐야', '집 주소가 뭐야', '영희가 보낸 주소 어디야', '혈압계 어떻게 눌러', '주변에 뭐가 있어', '역사가 왜 중요해', '고혈압에 좋은 음식 알려 줘', '심심해', '책 추천해 줘']) assert.equal(lite.cannot(t, L, true), null, t);
+  for (const t of ['차이나타운 맛집 알려 줘', '왜관역 가는 기차 찾아 줘', '역사박물관 전화번호 알려 줘', '시내버스 시간표 알려 줘']) assert.ok(lite.cannot(t, L, true)?.link, t);
+});
+test('AI를 연결하시기 전에 무엇이 되고 안 되는지 말하고, 싫다고 하시면 직접 찾아보실 버튼을 드린다', async () => {
+  const { p, m } = await web({ lite: L }); m.ai = null; await say(m, '당뇨에 좋은 음식 알려 줘'); assert.match(m.pending.question, /^이 말씀에는 AI를 연결해야 답해 드릴 수 있어요\. 여기서 AI는 묻고 답하기와 글쓰기, 사진 설명을 해요\. 인터넷 찾기, 전화, 다른 앱 쓰기는 연결해도 못 해요\. 지금 연결할까요\?$/);
+  await say(m, '아니요'); assert.deepEqual(links(p), ['네이버에서 당뇨에 좋은 음식 찾기']); assert.match(heard(p), /네\. 직접 찾아보시려면 화면의 네이버에서 당뇨에 좋은 음식 찾기 버튼을 누르세요\.$/);
+  p.events.length = 0; await say(m, '엄마 생신에 보낼 문자 써 줘'); assert.equal(m.pending.question, 'AI를 연결해야 답해 드릴 수 있어요. 지금 연결할까요?', '두 번째부터는 짧게'); await say(m, '에어컨 켜 줘'); assert.equal(m.pending, null, '여쭙는 중에 하신 새 부탁도 받는다'); assert.match(heard(p), /에어컨을 켜고 끄지 못해요/); assert.deepEqual(links(p), []);
+});
+test('AI가 외운 전화번호에는 틀릴 수 있다고 먼저 밝히고, 찾아볼 버튼을 드린다. 말씀하셨거나 사진에 있던 번호는 그대로 읽는다', async () => {
+  const x = await web({ lite: L }); x.task = () => done('행복복지관은 02-123-4567로 전화하시면 돼요.'); await say(x.m, '복지관에서 무엇을 배울 수 있어');
+  assert.match(heard(x.p), /AI가 외운 번호라 틀릴 수 있어요\. 행복복지관은/); assert.match(heard(x.p), /전화하시기 전에, 맞는 번호인지 다른 분께 확인해 주세요\.$/); assert.deepEqual(links(x.p), []);
+  for (const n of ['1588-1234', '0212345678', '0 2, 1 2 3 4, 5 6 7 8', '1577 0000', '031) 123-4567']) { const r = { summary: '물어보실 곳을 알려 드릴게요.', details: ['천천히 하세요.', `번호는 ${n}이에요.`] }; const a = lite.after(r, '행복치과 알려 줘', []); assert.match(r.details[1], /^AI가 외운 번호라 틀릴 수 있어요/, n); assert.equal(a.link.label, '네이버에서 행복치과 찾기'); }
+  for (const s of ['급하시면 119에 전화하세요.', '임진왜란은 1592-1598년이에요.', '청나라는 1644-1911년이에요.', '12,000원이에요.', '1588년이에요.']) { const r = { summary: s, details: [] }; assert.equal(lite.after(r, '알려 줘', []), null, s); assert.equal(r.summary, s); }
+  const y = await web({ lite: L }); y.task = () => done('치과 02-123-4567, 이렇게 적어 두시면 돼요.'); await say(y.m, '치과 번호 02-123-4567 외우기 쉽게 만들어 줘'); assert.doesNotMatch(heard(y.p), /외운 번호/); await say(y.m, '다시 짧게 해 줘'); assert.doesNotMatch(heard(y.p), /외운 번호/, '앞에서 말씀하신 번호다');
+  const z = await web({ lite: L }); z.photo = '행복약국 봉투예요. 전화번호는 02-777-8888이에요.'; z.task = () => done('02-777-8888이에요.'); await all(z.m, '약 봉투 읽어 줘', '네', '전화번호도 있어?'); assert.doesNotMatch(heard(z.p), /외운 번호/);
+});
+test('웹의 AI에게는 여기서 되는 일만 시킨다. 찾아볼 것은 버튼으로 나가고, 넘겨 드릴 화면이 없으면 헛걸음시키지 않는다', async () => {
+  const lt = { lite: L, kind: 'web' }, s = systemPrompt(lt, Date.now(), '수원에 산다'); assert.match(s, /인터넷 검색도, 기기 조작도 못 한다/); assert.match(s, /전화번호, 주소, 가격, 시세, 시간표, 여는 시간, 요즘 소식은 외운 것을 말하지 않는다/); assert.match(s, /수원에 산다/); assert.doesNotMatch(s, /먼저 찾아본다|검색 결과부터|handoff|아는 만큼만|직접 끝까지|114/);
+  const names = toolsFor(lt).map((t) => t.function.name); assert.deepEqual(names, ['finish', 'ask_user', 'remember']); assert.ok(toolsFor(lt)[0].function.parameters.properties.search); assert.equal(toolsFor({ web: {} })[0].function.parameters.properties.search, undefined); assert.ok(toolsFor({ web: {} }).some((t) => t.function.name === 'handoff'));
+  const x = await web({ lite: L }); x.task = () => done('여기서는 여는 시간을 찾아볼 수 없어요.', { search: '행복미용실 영업시간' }); await say(x.m, '행복미용실은 쉬는 날이 언제일 것 같아'); assert.deepEqual(links(x.p), ['네이버에서 행복미용실 영업시간 찾기']); assert.match(heard(x.p), /직접 찾아보시려면 화면의 네이버에서 행복미용실 영업시간 찾기 버튼을 누르세요/);
+  const y = await web({ lite: L }); y.task = (msgs, n) => (n === 1 ? call('handoff', { what: '코레일에 로그인해 주세요' }) : done('여기서는 예매해 드릴 수 없어요.')); await say(y.m, '코레일 표를 어떻게 하면 좋을까'); assert.equal(y.m.pending, null); assert.match(y.sent[1].msgs.at(-1).content, /넘겨 드릴 화면이 없습니다/); assert.doesNotMatch(heard(y.p), /로그인해 주세요/);
+  const z = await web({ lite: L }); z.task = () => done('찾아볼 수 없어요.', { search: '[가림:전화번호1] 누구' }); await say(z.m, '이 번호 누구 것인지 궁금해'); assert.deepEqual(links(z.p), []);
 });

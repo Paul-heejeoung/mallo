@@ -5,6 +5,7 @@ import { josa } from './text.js';
 import { SECRET_APP } from './photo.js';
 import { safe, same } from './recipes.js';
 import { Own } from './own.js';
+import * as lite from './lite.js';
 
 const MAX_STEPS = 40, KEEP = 900000; // 멈춘 일은 15분까지 이어 할 수 있다
 const ABOUT = '예매, 주문, 보내기, 삭제처럼 되돌리기 어려운 버튼일 때만: 누르면 무엇이 되는지 화면에서 확인한 내용 한 문장. 예: 내일 아침 7시 10분 부산행 기차 한 장을 예매해요';
@@ -26,6 +27,7 @@ export function toolsFor(platform, services) {
     fn('remember', '다음에도 쓸 만한 취향이나 습관을 기억해 둔다. 사용자에게 자동으로 여쭌다. 번호, 건강, 돈 이야기는 안 된다.', { text: S('한 문장. 예: 기차는 늘 창가 자리로 고르세요') }, ['text']),
     fn('handoff', '로그인, 비밀번호, 결제, 로봇 방지처럼 사용자가 직접 해야 할 때 넘긴다. 끝나면 이어서 한다.', { what: S('사용자가 할 일. 화면을 못 보는 분께 버튼 이름으로 설명한다.') }, ['what']),
   ];
+  if (platform.lite) lite.tools(t);
   if (platform.web) t.push(
     fn('web_search', '인터넷에서 찾는다. 결과 화면을 돌려준다.', { query: S('찾을 말') }, ['query']),
     fn('web_open', '인터넷 주소를 연다.', { url: S('https로 시작하는 주소') }, ['url']),
@@ -76,6 +78,7 @@ export function toolsFor(platform, services) {
 }
 
 export function systemPrompt(platform, now, about) {
+  if (platform.lite) return lite.prompt(new Date(now), about);
   const d = new Date(now);
   const day = '일월화수목금토'[d.getDay()];
   return `너는 '말로'다. 화면을 보지 못하는 한국의 50대 사용자를 대신해 기기를 조작하고 결과를 소리로 전한다.
@@ -243,7 +246,7 @@ export class Agent {
   #end(request, r, judged = false) {
     const out = { summary: this.vault.restore(r.summary), details: (Array.isArray(r.details) ? r.details : []).map((d) => this.vault.restore(String(d))), private: !!r.private };
     const at = this.lastWhere && this.screens[this.lastWhere]?.title; // 이어지는 부탁("두 번째 걸로 해 줘")이 어디 이야기인지
-    out.open = judged && this.own.open(r, [request, this.about], this.history.slice(-8));
+    out.open = judged && this.own.open(r, [request, this.about], this.history.slice(-8)); if (r.search) out.search = r.search;
     this.history.push({ role: 'user', content: this.vault.redact(request) }, { role: 'assistant', content: this.vault.redact([out.summary, ...out.details].join('\n')) + (at ? `\n(마지막에 본 곳: ${this.vault.redact(at)})` : '') });
     out.path = this.path; this.own.keep(out, this.history.slice(-2));
     this.history = this.history.slice(-12);
@@ -333,6 +336,8 @@ export class Agent {
 
   async #do(name, a) {
     const { web, phone, calendar } = this.platform, D = this.dev;
+    if (name === 'handoff' && this.platform.lite) return lite.HAND;
+
     switch (name.replace(/^pc_/, 'phone_')) {
       case 'ask_user': { this.#seal(); const t = await this.ui.ask(this.vault.restore(a.question), (Array.isArray(a.choices) ? a.choices : []).slice(0, 4).map((x) => this.vault.restore(String(x)))); this.own.said(t); return `사용자의 대답: ${this.vault.redact(t)}`; }
       case 'alarm_set': return this.ui.alarm ? this.ui.alarm(a) : '알림을 맞출 수 없습니다.';
