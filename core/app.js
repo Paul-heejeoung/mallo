@@ -1277,10 +1277,26 @@ export class Mallo {
     await this.setAbout([...memory.lines(this.about), text].join('\n')); return '기억했습니다.';
   }
 
+  /** 찾아야 아는 것을 AI 없이 물으셨다. 연결부터 권하지 않고, 찾은 화면을 열어 드릴지 여쭌다 */
+  async #hunt(q) {
+    const pf = this.platform, say = (t) => this.speaker.say(t);
+    if (!(await this.confirm(`AI를 연결하시면 제가 찾아서 읽어 드려요. 지금은 네이버에서 ${josa(q, '을/를')} 찾은 화면을 열어 드릴 수 있어요. 열까요?`))) return say('네, 열지 않을게요. AI를 연결하시려면 AI 연결해 줘라고 하세요.');
+    await say(pf.pc ? '네이버 화면이 열려요. 열린 뒤에 저를 부르고 지금 창 읽어 줘라고 하시면 읽어 드려요.' : '네이버 화면이 열려요.');
+    try { await pf.openUrl(lite.naver(q).url); if (this.worker) this.worker.away = true; } catch (e) { pf.log?.(String(e)); return say('인터넷 앱을 열지 못했어요.'); }
+  }
+  /** "카카오택시 불러 줘": AI 없이는 앱까지만 연다. 가실 곳을 고르고 부르는 일은 그 앱에서 하신다 */
+  async #ride(name) {
+    const r = await this.#slowly(this.platform.openApp(name));
+    if (!r) return this.speaker.say(`${josa(name, '이라는/라는')} 앱을 찾지 못했어요. 장애인 콜택시는 장애인 콜택시 불러 줘라고 하시면 전화 화면을 열어 드려요.`);
+    return this.speaker.present({ summary: `${josa(r, '을/를')} 열었어요. 가실 곳을 고르고 부르는 일은 그 앱에서 직접 하셔야 해요.`, moved: true });
+  }
+
   async #task(text, resume = false) {
     const n = this.stops;
     if (this.platform.trial) return this.speaker.say(this.platform.trial.task);
     if (!this.ai) {
+      const ride = outside.ride(text, this.platform); if (ride) return this.#ride(ride);
+      const q = !resume && outside.hunts(this.platform) ? lite.find(text) : null; if (q) return this.#hunt(q);
       const web = this.platform.lite, yes = await this.confirm(web ? lite.link(this.toldLink) : '이 일은 AI를 연결해야 할 수 있어요. 지금 연결할까요?'); if (web) this.toldLink = true;
       if (!yes && web) { const l = lite.instead(text); return l ? this.#web(l) : this.speaker.say('네. 시간과 날씨는 지금도 알려 드릴 수 있어요.'); }
       if (!yes) return this.speaker.say(`네. ${josa(basic.free(this.platform), '은/는')} 지금도 해 드릴 수 있어요.`);
@@ -1667,6 +1683,8 @@ function LENGTH(t) {
   if (/^(이제|앞으로)*(보통|원래대로|평소처럼)(으로)?(말해|말해줘|말해주세요)(요)?$/.test(s)) return 'normal';
   return null;
 }
+/** 말로가 내는 소리와 진동의 뜻을 물으신 말: "신호음이 무슨 뜻이야", "띵 소리가 뭐야" */
+const BEEP = /^(?:말로)?(?:방금|아까|지금|이|그|저)*(?:난|나온|울린)?(?:(?:신호음|신호|진동|효과음|소리|(?:띵|둥|딩|뚜|삐|띠|띠링|띵동|딩동|부르르)+(?:하는|거리는)?(?:소리|진동)?)(?:들)?(?:이|가|은|는|의)?(?:다|각각)?(?:뭔|무슨|뭐|무엇|어떤)?(?:뜻|의미)(?:이|가|을|를)?|(?:띵|둥|딩|뚜|삐|띠|띠링|띵동|딩동|부르르)+(?:하는|거리는)?(?:소리|진동)(?:는|가|은|이)?)(?:뭐|무엇|뭔지|무엇인지|무슨소리)?(?:야|예요|이에요|이야|지|인지|이지|일까)?(?:좀)?(?:알려줘|가르쳐줘|설명해줘|알려주세요)?(?:요)?$/;
 function quick(t) {
   const s = t.replace(/[\s.,!?~]/g, '');
   if (/^(말로)?(목소리|소리|말소리|볼륨)(를|을)?(좀|더|조금)*(크게|키워|올려|높여)(줘|봐|해|해줘|해주세요|주세요|말해줘)?$/.test(s)) return 'louder';
@@ -1677,6 +1695,7 @@ function quick(t) {
   if (/^(고마해|고마해라|고만해|고만|됐다마|치아라|시끄러|시끄러워|말그만해?)$/.test(s)) return 'stop';
   if (/^(나)?(좀)?도와(줘|주세요|줘요|주라|주이소)$/.test(s)) return 'help';
   if (/^여보세요+$/.test(s)) return 'hello';
+  if (BEEP.test(s)) return 'vibration';
   if (/^(이거|말로|이앱)?(는|은)?(정말|진짜|다)?(무료|공짜|유료)(야|예요|에요|이야|인가|인가요|맞아|맞아요|지)$|^(이거|말로|이앱)?(쓰면|쓰는데)?돈(이|은)?(안)?(나가|나가요|나가나|들어|들어요|드나|드나요|내야돼|내야돼요|내야해|내야하나|내야되나)$/.test(s)) return 'cost';
   if (/^(말로|네)?(목소리|말|말소리|말하는거|말하는게|읽는거|읽는게)(가|이)?(너무|좀|왜이렇게|왜이리)+(빨라|빠르다|빠르네|빨라요|빨라서못듣겠어)$/.test(s)) return 'slower';
   if (/^(말로|네)?(목소리|말|말소리|말하는거|말하는게|읽는거|읽는게)(가|이)?(너무|좀|왜이렇게|왜이리)+(느려|느리다|느리네|느려요)$/.test(s)) return 'faster';

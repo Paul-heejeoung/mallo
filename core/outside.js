@@ -259,6 +259,11 @@ async function cab(c, w) {
   return (await pf.outside.dial(p.num)) ? 'open' : c.tell(`전화 화면을 열지 못했어요. 휴대폰의 전화 앱에서 ${spell(p.num)}번을 누르세요.`);
 }
 async function net(c, url) { try { await c.pf.openUrl(url); return 'open'; } catch (e) { if (e instanceof Cancelled) throw e; c.pf.log?.(String(e)); return c.tell('인터넷 앱을 열지 못했어요.'); } }
+/** 찾은 화면을 열어 드릴 수 있는 기기인지. 웹 버전은 누르실 버튼을 드린다(lite.js) */
+export const hunts = (pf) => !!pf.openUrl && !pf.lite && !!(pf.outside?.dial || pf.pc);
+/** "카카오택시 불러 줘": 부르신 택시 앱의 이름. 그냥 "택시 불러 줘"는 콜택시 번호를 찾는 말이다 */
+const CABS = /^(카카오\s?(?:택시|티|T)|카택|우티|우버|타다|티맵\s?택시|아이엠\s?택시)(?:를|을|로|에서|으로)?\s?(?:택시(?:를)?\s?)?(?:(?:좀|한\s?대|빨리|얼른|지금)\s?)*(?:불러|잡아|호출해)\s?(?:줘|줘요|주세요|줄래|줄래요|봐)?(?:요)?$/i;
+export const ride = (text, pf) => { const m = pf.openApp && pf.apps && !pf.pc && clean(text).match(CABS); return m ? m[1].replace(/\s/g, '').replace(/^카택$|^카카오(?:티|T)$/i, '카카오택시') : null; };
 /** 모르는 번호는 지어내지 않고 찾는 길을 드린다. AI가 있으면 AI가 찾아 전화 화면까지 잇고, 없으면 찾은 화면을 연다. 웹에서는 AI도 찾지 못해서 누르실 버튼을 드린다 */
 async function hunt(c, q, no) {
   const { pf } = c, url = `https://search.naver.com/search.naver?query=${encodeURIComponent(q)}`;

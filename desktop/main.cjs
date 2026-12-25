@@ -266,8 +266,8 @@ const handlers = {
   oauthWait: (url) => new Promise((ok) => { doorDone = ok; if (testing) trace.push(['open', url]); else shell.openExternal(url); setTimeout(() => { if (doorDone === ok) closeDoor(null); }, 10 * 60000); }),
   oauthCancel: () => closeDoor(null),
   openApp: (n) => (testing && process.env.MALLO_HANDS !== '1' ? (trace.push(['openApp', n]), n) : openApp(n)), appNames: () => appNames(), appAlias: (n) => [n, ALIAS[n], ...(/ ?폴더$/.test(n) ? [n.replace(/ ?폴더$/, ''), { downloads: 'Downloads', documents: 'Documents', desktop: 'Desktop', pictures: 'Pictures', music: 'Music', videos: 'Videos' }[FOLDERS[n.replace(/ ?폴더$/, '')]]] : [])].filter(Boolean), recent, openRecent,
-  openUrl: (u) => { // 정해 둔 두 곳만 연다
-    if (!/^https:\/\/(github\.com\/Paul-heejeoung\/mallo\/releases\/download\/v[\d.]+\/mallo-[\w.-]+|openrouter\.ai\/settings\/privacy)$/.test(u)) throw new Error('안전하지 않은 주소');
+  openUrl: (u) => { // 정해 둔 세 곳만 연다: 새 버전 파일, 무료 모델 설정, 네이버에서 찾은 화면
+    if (!/^https:\/\/(github\.com\/Paul-heejeoung\/mallo\/releases\/download\/v[\d.]+\/mallo-[\w.-]+|openrouter\.ai\/settings\/privacy|search\.naver\.com\/search\.naver\?query=[\w%.!~*'()-]{1,900})$/.test(u)) throw new Error('안전하지 않은 주소');
     if (testing) trace.push(['open', u]); else return shell.openExternal(u);
   },
   webLoad: async (u, stay) => { if (!/^https?:\/\//.test(u)) throw new Error('주소가 아닙니다'); if (!stay) webClean(); const wc = webTop().webContents; let dom = false; const seen = () => { dom = true; }; wc.once('did-navigate', seen);

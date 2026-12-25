@@ -51,7 +51,7 @@ const GEAR = /세탁기|건조기|레인지|밥솥|에어컨|보일러|정수기
  * sure가 false면 버튼이라고 하지 않으셨다. 화면에 그런 이름이 없으면 다른 부탁으로 듣는다
  */
 /** "맨 아래 버튼 뭐야" */
-const WHICH = /^(?:(?:이|지금) ?)?(?:(?:화면|앱|창)(?:의|에서|에)? ?)?(?:맨|제일|가장) ?(위|아래|밑)(?:에|의|쪽)? ?(?:있는 ?)?(?:버튼|단추)(?:은|는|이|가)? ?(?:뭐|무엇|무슨 ?버튼)(?:가)? ?(?:야|예요|이에요|지|있어|있나|있지|인지 ?(?:알려|말해|읽어) ?(?:줘|주세요|줄래))(?:요)?$/;
+const WHICH = /^(?:(?:이|지금) ?)?(?:(?:화면|앱|창)(?:의|에서|에)? ?)?(?:(?:맨|제일|가장) ?(위|아래|밑|처음|앞|끝|마지막)|(첫 ?번째|첫째|처음|마지막))(?:에|의|쪽)? ?(?:있는 ?)?(?:버튼|단추)(?:은|는|이|가)? ?(?:뭐|무엇|무슨 ?버튼)(?:가)? ?(?:야|예요|이에요|지|있어|있나|있지|인지 ?(?:알려|말해|읽어) ?(?:줘|주세요|줄래))(?:요)?$/;
 export function wants(text, pc = false) {
   const s = text.trim().replace(/[.!?~…]+$/, '').replace(/\s+/g, ' ').replace(LEAD, ''), t = pc ? s : s.replace(/(검색|주소|댓글|메모|채팅|메시지|아이디|비밀 ?번호|인증 ?번호) ?(?:창|란)(?=[이가은는을를으로에 ]|$)/, '$1 칸'); // 컴퓨터의 "메모 창"은 다른 창이다
   if (!t || t.length > 60) return null;
@@ -59,7 +59,7 @@ export function wants(text, pc = false) {
   if (/지 ?마|말고|방법|하는 ?법|어떻게|설명서/.test(t)) return null;
   if (!pc && NAMELESS.some((r) => r.test(t))) return { do: 'nameless' };
   if (!pc && THIS.some((r) => r.test(t))) return { do: 'this' };
-  const wh = t.match(WHICH); if (wh) return { do: 'aim', name: `맨 ${wh[1] === '위' ? '위' : '아래'}`, noun: '버튼', edge: wh[1] === '위' ? 'top' : 'bottom' };
+  const wh = t.match(WHICH); if (wh) { const up = /^(?:위|처음|앞|첫)/.test(wh[1] ?? wh[2]); return { do: 'aim', name: `맨 ${up ? '위' : '아래'}`, noun: '버튼', edge: up ? 'top' : 'bottom' }; }
   for (const r of FIND) {
     const m = t.match(r); if (!m) continue; const n = title(m[1], m[2]); if (!n || SIDEWORD.test(n.name) && !n.noun) return null;
     return { do: 'aim', ...n, ...(GEAR.test(n.name) || /메뉴|링크/.test(n.noun) && r !== FIND[0] ? { sure: false } : {}) }; // 가전 이야기일 수도 있고, 스마트홈 앱의 버튼일 수도 있다. 화면에 있으면 화면의 것이다. "점심 메뉴 찾아 줘"도 그렇다
