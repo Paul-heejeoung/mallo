@@ -16,6 +16,7 @@ import * as photo from './photo.js';
 import { urgent, advice } from './urgent.js';
 import * as basic from './basic.js';
 import * as lite from './lite.js';
+import { detect, isHealth } from './privacy.js';
 import { denies, fits, more } from './fits.js';
 import { parse, told, trap, undo, match, tell, ago, hidden, appName, kakaoSend } from './messages.js';
 
@@ -749,7 +750,7 @@ export class Mallo {
       return this.#describe(this.shot.image, text);
     }
     if (!pf.camera && (kind === 'scene' ? !pf.eyes?.snap : !pf.phone?.photo)) return say(pf.full === false && kind !== 'scene' ? '지금 쓰시는 것은 말로 기본판이라, 다른 앱의 사진은 보지 못해요. 앞에 뭐가 있어라고 하시면 카메라로 보고 설명해 드려요.' : kind === 'scene' ? '카메라로 보는 일은 휴대폰 말로에서 할 수 있어요.' : '이 컴퓨터에서는 화면의 사진을 볼 수 없어요. 휴대폰 말로에서는 할 수 있어요.');
-    if (!this.ai && pf.camera) { if (!(await this.confirm('사진 설명과 종이 읽기는 AI를 연결해야 쓰실 수 있어요. 지금 연결할까요?'))) return say('네, 하지 않을게요. 필요하실 때 AI 연결해 줘라고 말씀하세요.'); return this.#connect(); }
+    if (!this.ai && pf.camera) { if (!(await this.confirm('사진 설명과 종이 읽기는 AI를 연결해야 쓰실 수 있어요. 지금 연결할까요?'))) return say('네, 하지 않을게요. 필요하실 때 AI 연결해 줘라고 말씀하세요.'); return this.#connect(text); }
     if (!this.ai) {
       if (!(await this.confirm('사진 설명은 AI를 연결해야 쓰실 수 있어요. 지금 연결할까요?'))) return say(pf.pc ? '네. 그림에 적힌 글자는 AI 없이도 읽어 드려요. 그림에 있는 글자 읽어 줘라고 말씀해 보세요.' : '네. 종이에 적힌 글은 AI 없이도 읽어 드려요. 종이 읽어 줘라고 말씀해 보세요.');
       await this.#connect(); if (!this.ai) return;
@@ -805,11 +806,14 @@ export class Mallo {
   }
   /** 브라우저를 열었을 때: 로그인하고 돌아오셨거나, 다른 앱에서 공유하셨으면 이어서 한다 */
   async arrive({ back, shared } = {}) {
+    let wish = shared || !back?.wish || !(this.now() - back.wish.at < 600000) ? null : back.wish.text, go = false; // 연결하러 떠나시기 전에 하신 부탁
     if (back) await this.#guard(async () => {
-      const c = { platform: this.platform, say: (t, last) => this.#sayOrStop(t, last), ask: (q, o) => this.ask(q, o), confirm: (q) => this.confirm(q) };
+      const c = { platform: this.platform, say: (t, last) => this.#sayOrStop(t, last), ask: (q, o) => this.ask(q, o), confirm: (q) => this.confirm(q), wish };
       if (!back.code || back.got !== back.state) return this.speaker.say('로그인이 끝나지 않았어요. 괜찮아요, 언제든 AI 연결해 줘라고 말씀하시면 다시 해 드릴게요.');
       const ai = await finishLogin(c, back); if (ai) this.#join(ai);
+      if (wish && c.done) { await this.speaker.settled(); go = await this.confirm(wish.length > 40 || detect(wish).length || isHealth(wish) ? '아까 부탁하신 것을 이어서 할까요?' : `아까 하신 말씀이에요. ${wish.replace(/([^.!?])$/, '$1.')} 이어서 할까요?`); if (!go) await this.speaker.say('네, 하지 않을게요. 무엇을 도와드릴까요?'); }
     });
+    if (go) return this.hear(wish);
     if (!shared) return undefined;
     const kept = this.platform.shared;
     if (shared.image === 'bad') return this.#guard(() => this.speaker.say('공유하신 사진을 열 수 없었어요. 화면을 캡처한 사진이나 다른 사진으로 다시 공유해 주세요.'));
@@ -1121,7 +1125,7 @@ export class Mallo {
       const web = this.platform.lite, yes = await this.confirm(web ? lite.link(this.toldLink) : '이 일은 AI를 연결해야 할 수 있어요. 지금 연결할까요?'); if (web) this.toldLink = true;
       if (!yes && web) { const l = lite.instead(text); return l ? this.#web(l) : this.speaker.say('네. 시간과 날씨는 지금도 알려 드릴 수 있어요.'); }
       if (!yes) return this.speaker.say(`네. ${josa(basic.free(this.platform), '은/는')} 지금도 해 드릴 수 있어요.`);
-      await this.#connect();
+      await this.#connect(text);
       if (!this.ai) return;
     }
     if (this.platform.phone) this.phoneOk = await this.platform.phone.ready();
@@ -1262,10 +1266,10 @@ export class Mallo {
   async #until(f, n = 120) { const stops = this.stops; for (let i = 0; i < n; i++) { await wait(this.pollMs ?? 1000); if (this.stops !== stops) throw new Cancelled(); if (await f().catch(() => false)) return true; } return false; }
 
   // ── 연결 ─────────────────────────────────
-  async #connect() {
+  async #connect(wish) {
     const stop = this.#guideLogin();
     try {
-      const ai = await connectAi({ platform: this.platform, say: (t, last) => this.#sayOrStop(t, last), ask: (q, o) => this.ask(q, o), confirm: (q) => this.confirm(q) });
+      const ai = await connectAi({ platform: this.platform, say: (t, last) => this.#sayOrStop(t, last), ask: (q, o) => this.ask(q, o), confirm: (q) => this.confirm(q), wish: wish ? { text: wish, at: this.now() } : undefined });
       if (ai) this.#join(ai);
     } finally { stop(); }
   }

@@ -4,9 +4,9 @@ const T = { html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascr
 const srv = http.createServer((q, s) => { const f = path.join('build/site', new URL(q.url, 'http://x').pathname.replace(/\/$/, '/index.html')); if (!fs.existsSync(f)) { s.statusCode = 404; return s.end(); } s.setHeader('content-type', T[f.split('.').pop()] ?? 'text/plain'); s.end(fs.readFileSync(f)); });
 await new Promise((r) => srv.listen(0, r)); const U = `http://localhost:${srv.address().port}/web/`, b = await chromium.launch({ channel: 'chrome' }), axe = fs.readFileSync('node_modules/axe-core/axe.min.js', 'utf8'), SH = process.env.SHOTS, KEY = 'sk-or-v1-fakefakefakefakefakefake';
 
-async function open(o = {}, sw = 'block') {
+async function open(o = {}, sw = 'block', by = b) {
   const asked = [], auth = [];
-  const c = await b.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: sw, ...o }); // 흉내 낸 오픈라우터는 서비스 일꾼이 없을 때만 끼어들 수 있다
+  const c = await by.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: sw, ...o }); // 흉내 낸 오픈라우터는 서비스 일꾼이 없을 때만 끼어들 수 있다
   await c.route('https://openrouter.ai/**', async (r) => {
     const u = new URL(r.request().url()), J = (x) => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, contentType: 'application/json', body: JSON.stringify(x) });
     if (r.request().method() === 'OPTIONS') return J({});
@@ -107,6 +107,31 @@ const jobs = {
     const y = await open(); await y.p.addInitScript(() => { for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('denied', 'SecurityError'); } }); }); await y.p.reload(); await y.p.click('#begin-reader'); await y.at(/말로예요/); await y.tell('AI 연결해 줘'); await y.at(/저장을 막아 두어서/); assert.equal(y.auth.length, 0); await y.c.close();
     const z = await open(); await z.p.addInitScript(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; }); await z.p.reload(); await z.p.click('#begin-reader'); await z.at(/말로예요/); await z.p.click('#oops'); await z.said(/제 목소리로 읽을게요/); assert.deepEqual(z.er, []); await z.c.close();
   },
+  '뒤로 가기를 누르시면 말로를 떠나지 않고 대화로 돌아온다. 버튼으로 돌아오셨으면 기록이 남지 않는다': async () => {
+    const x = await open({ bypassCSP: true }), see = () => x.p.evaluate(() => ['chat', 'things', 'settings'].find((k) => !document.getElementById(k).hidden)), calm = () => new Promise((r) => setTimeout(r, 300)); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.tell('AI 연결해 줘'); await x.at(/무료로 쓸까요/); await x.pick('무료'); await x.at(/준비되셨으면/); await x.pick('네'); await x.at(/AI가 연결됐어요/); await calm();
+    for (const id of ['#go-set', '#go-things']) { await x.p.click(id); assert.notEqual(await see(), 'chat'); await x.p.goBack(); await calm(); assert.equal(await see(), 'chat', id); assert.equal(x.p.url(), U); assert.equal(await x.p.evaluate(() => document.activeElement.id), id.slice(1), '열었던 버튼으로 돌아온다'); }
+    assert.equal(await x.p.evaluate(() => !!window.mallo.ai), true, 'AI 연결이 남는다'); await x.c.close();
+    const y = await open({ bypassCSP: true }), seen = () => y.p.evaluate(() => ['chat', 'things', 'settings'].find((k) => !document.getElementById(k).hidden)); await y.p.click('#begin-reader'); await y.at(/말로예요/);
+    await y.p.click('#go-set'); await y.p.click('#settings .back'); await calm(); await y.p.click('#go-things'); await y.p.locator('#easy button', { hasText: '시간' }).first().click(); await y.at(/시.*분|정각/); await y.p.click('#go-set'); await y.p.keyboard.press('Escape'); await y.p.click('#go-things'); assert.equal(await seen(), 'things', '빼는 중에 다시 여셔도 열린다'); await calm(); assert.equal(await seen(), 'things'); await y.p.goBack(); await calm(); assert.equal(await seen(), 'chat');
+    await y.p.goBack(); assert.equal(y.p.url(), 'about:blank', '대화에서는 한 번에 나간다'); assert.deepEqual(y.er, []); await y.c.close();
+  },
+  '말로 목소리를 잘못 고르셔도 첫 버튼으로 화면 낭독기로 바꾸고, 다시 되돌릴 수 있다': async () => {
+    const x = await open({ bypassCSP: true }); await x.p.click('#begin'); await x.said(/말로예요/); await x.check('낭독기로'); assert.equal(await x.p.innerText('#to-reader'), '톡백이나 보이스오버를 쓰시면 누르세요. 화면 낭독기로 듣기'); await x.p.click('#to-reader'); await x.at(/제 목소리는 끄고, 답은 화면 낭독기가 읽어요/); assert.equal(await x.p.locator('#to-reader').count(), 0); assert.equal(await x.p.locator('#oops').count(), 1);
+    const n = await x.p.evaluate(() => window.__said.length); await x.tell('지금 몇 시야'); await x.at(/시.*분|정각/); assert.equal(await x.p.evaluate(() => window.__said.length), n, '말로는 더 소리 내지 않는다'); await x.p.click('#oops'); await x.said(/제 목소리로 읽을게요/); await x.tell('톡백이랑 겹쳐'); await x.at(/제 목소리는 끄고/); assert.deepEqual(x.er, []); await x.c.close();
+  },
+  '부탁하시다가 로그인하고 돌아오시면 그 부탁을 이어서 할지 여쭙고, 끊겼을 때는 떠나지 않는다': async () => {
+    const x = await open({ bypassCSP: true }); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.tell('장애인 활동지원은 어디에 신청해?'); await x.at(/여기서 AI는 묻고 답하기와 글쓰기, 사진 설명을 해요/); await x.pick('네'); await x.at(/무료로/); await x.pick('무료'); await x.at(/준비되셨으면/);
+    await x.c.setOffline(true); await x.pick('네'); await x.at(/인터넷이 끊겨 있어서 AI에 로그인할 수 없어요/); assert.equal(x.auth.length, 0); await x.c.setOffline(false);
+    await x.tell('장애인 활동지원은 어디에 신청해?'); await x.at(/AI를 연결해야/); await x.pick('네'); await x.at(/무료로/); await x.pick('무료'); await x.at(/준비되셨으면/); await x.pick('네'); await x.at(/아까 하신 말씀이에요\. 장애인 활동지원은 어디에 신청해\? 이어서 할까요/); assert.ok(!(await x.p.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).includes('활동지원'), '맡긴 말이 남음'); await x.pick('네'); await x.at(/주민센터에/); assert.match(await x.p.innerText('#log h2 >> nth=-1'), /장애인 활동지원은 어디에 신청해/); assert.deepEqual(x.er.filter((e) => !/ERR_INTERNET_DISCONNECTED/.test(e)), []); await x.c.close();
+  },
+  '로그인 화면에서 뒤로 돌아오시면 끝나지 않았다고 알리고, 다시 하실 수 있다': async () => {
+    const x = await open({ bypassCSP: true, stay: true }); await x.p.click('#begin-reader'); await x.at(/말로예요/); await x.tell('장애인 활동지원은 어디에 신청해?'); await x.at(/AI를 연결해야/); await x.pick('네'); await x.at(/무료로/); await x.pick('무료'); await x.at(/준비되셨으면/); await x.pick('네'); await x.p.waitForURL(/openrouter/); await x.p.goBack(); await x.at(/로그인이 끝나지 않았어요\. 괜찮아요/); assert.doesNotMatch(await x.p.innerText('#log'), /이어서 할까요/);
+    await x.p.reload(); await x.p.waitForTimeout(1200); assert.doesNotMatch(await x.p.innerText('#log'), /끝나지 않았어요/, '새로 여실 때마다 되풀이하지 않는다'); await x.c.close();
+    // 크롬이 떠나기 전 화면을 그대로 되살릴 때(뒤로 가기 저장). 시험 도구는 이것을 꺼 두므로 켠 브라우저로 한 번 더 본다
+    const keep = await chromium.launch({ channel: 'chrome', ignoreDefaultArgs: ['--disable-back-forward-cache'] }), y = await open({ bypassCSP: true, stay: true }, 'block', keep); await y.p.evaluate(() => { window.__same = true; }); await y.p.click('#begin-reader'); await y.at(/말로예요/); await y.tell('장애인 활동지원은 어디에 신청해?'); await y.at(/AI를 연결해야/); await y.pick('네'); await y.at(/무료로/); await y.pick('무료'); await y.at(/준비되셨으면/); await y.pick('네'); await y.p.waitForURL(/openrouter/); await y.p.evaluate(() => history.back()).catch(() => {}); await y.at(/로그인이 끝나지 않았어요\. 괜찮아요/);
+    assert.equal(await y.p.evaluate(() => window.__same === true), true, '되살아난 화면이다'); const kept = await y.p.evaluate(() => sessionStorage.getItem('mallo.login')); assert.ok(!kept?.includes('활동지원'), '부탁하신 말은 버린다'); await y.p.goto(`${U}?code=abc123&state=${y.auth.at(-1).searchParams.get('state')}`); await y.at(/AI가 연결됐어요/); assert.doesNotMatch(await y.p.innerText('#log'), /이어서 할까요/); await keep.close(); // 다시 가서 마저 로그인하셔도 된다
+  },
 };
-const out = await Promise.allSettled(Object.entries(jobs).map(async ([n, f]) => { await f(); console.log('✔', n); })); await b.close(); srv.close();
+const only = process.argv[2] ?? ''; // 이름의 한 부분을 주면 그것만 돌린다
+const out = await Promise.allSettled(Object.entries(jobs).filter(([n]) => n.includes(only)).map(async ([n, f]) => { await f(); console.log('✔', n); })); await b.close(); srv.close();
 for (const [i, r] of out.entries()) if (r.status === 'rejected') { console.log('✖', Object.keys(jobs)[i], '\n  ', String(r.reason.message ?? r.reason).slice(0, 900)); process.exitCode = 1; } if (!process.exitCode) console.log('웹 버전 통과');

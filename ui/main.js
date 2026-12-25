@@ -223,3 +223,4 @@ addEventListener('mallo-mute', () => { const p = el('p', '이 인터넷 앱에�
 if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); oops(); } }); });
 await Promise.race([app.start({ quiet: !!(platform.lite && await ring.then((a) => a?.back || a?.shared)) }).then(async () => { const a = await ring; if (a) await (platform.lite ? app.arrive(a) : app.alarm(a)); }), new Promise((r) => { const off = app.on((e) => { if (e.type === 'ready') { off(); r(); } }); })]);
 await fill();
+if (lite) addEventListener('pageshow', (e) => { if (e.persisted && platform.left) platform.again().then((a) => app.arrive(a)); });

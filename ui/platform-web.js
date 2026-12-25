@@ -61,7 +61,7 @@ function live(pf, reading) {
   const P = 'mallo.', L = box, $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), NO = ONLY;
   const load = (k) => { try { return JSON.parse(L.getItem(P + k)) ?? undefined; } catch { return undefined; } };
   let key = null, done = null, saved = null; try { saved = JSON.parse(sessionStorage.getItem(P + 'login')); sessionStorage.removeItem(P + 'login'); } catch { /* 없음 */ }
-  const back = saved && !q.has('shared') ? { ...saved, code: q.get('code'), got: q.get('state') } : null, shared = q.has('shared'); if (location.search) history.replaceState(null, '', location.pathname); // 주소에 남은 확인 번호를 바로 지운다
+  const back = saved && !q.has('shared') && (q.has('code') || !saved.told) ? { ...saved, code: q.get('code'), got: q.get('state') } : null, shared = q.has('shared'); if (location.search) history.replaceState(null, '', location.pathname); // 주소에 남은 확인 번호를 바로 지운다
   delete pf.trial; delete pf.messages;
   const start = pf.gate, input = $('photo');
   input.addEventListener('cancel', () => done?.('none'));
@@ -88,6 +88,9 @@ function live(pf, reading) {
     link: true, // 새 창은 사람이 누른 순간에만 열린다
     canLeave() { try { sessionStorage.setItem(P + 't', '1'); sessionStorage.removeItem(P + 't'); return true; } catch { return false; } },
     leave(url, keep) { this.left = true; sessionStorage.setItem(P + 'login', JSON.stringify(keep)); location.assign(url); },
+    online: async () => navigator.onLine !== false,
+    /** 로그인하지 않고 뒤로 돌아오시면 떠나기 전 화면이 그대로 되살아난다. 부탁하신 말은 버리고, 맡긴 사진은 꺼내면서 지운다. 앞으로 가서 마저 로그인하실 수는 있게 둔다 */
+    async again() { this.left = false; try { const s = JSON.parse(sessionStorage.getItem(P + 'login')); if (s) sessionStorage.setItem(P + 'login', JSON.stringify({ ...s, wish: undefined, told: true })); } catch { /* 없음 */ } return { back: {}, shared: await kept.take().catch(() => null) }; },
     ready: async () => (back ? null : await (saved ? kept.drop() : kept.tidy()).catch(() => {}), { back, shared: shared ? await take().catch(() => ({})) : back ? await kept.take().catch(() => null) : null }),
     shared: kept,
     /** 사진 한 장. 누르셔야 카메라나 앨범이 열린다. 그만두시면 null */

@@ -58,7 +58,9 @@ export async function loadAi(platform) {
 }
 export async function forgetAi(platform) { await platform.store.set('ai', null); await platform.secret.set('ai.key', null); }
 
-/** @param {{platform, say, ask, confirm}} c  @returns {Promise<Ai|null>} */
+/** 로그인하러 떠나는 웹에서, 인터넷이 끊겨 있으면 가지 않는다. 떠나면 말로가 사라지고 오류 화면만 남는다 */
+const off = async ({ platform: p, say }) => !!p.leave && !!p.online && !(await p.online()) && (await say('인터넷이 끊겨 있어서 AI에 로그인할 수 없어요. 인터넷이 연결되면, AI 연결해 줘라고 다시 말씀해 주세요.', true), true);
+/** @param {{platform, say, ask, confirm, wish}} c  wish: 이 일을 하시려고 연결하신다는 부탁 {text, at}  @returns {Promise<Ai|null>} */
 export async function connectAi(c) {
   const { platform, say, ask } = c;
   if (await platform.localClaude?.available()) {
@@ -70,6 +72,7 @@ export async function connectAi(c) {
     }
   }
   if (platform.leave && platform.canLeave && !platform.canLeave()) { await say('이 인터넷 앱은 저장을 막아 두어서 AI에 로그인할 수 없어요. 설정에서 쿠키와 저장을 허용하시거나, 다른 인터넷 앱에서 열어 주세요. 날씨와 시간은 그대로 쓰실 수 있어요.', true); return null; }
+  if (await off(c)) return null;
   await say('AI를 연결할게요. 궁금한 점이 있으면 언제든 모르겠어요라고 말씀하세요.');
   const way = platform.leave ? 'login' : await ask('AI를 처음 연결하시나요, 아니면 복사해 둔 API 키가 있으신가요? 처음이에요, 또는 API 키 있어요라고 말씀해 주세요.', {
     want: { login_way: 'login', no: 'login', have_key: 'key', yes: 'key', connect: 'login' }, hint: '처음이에요, API 키 있어요',
@@ -119,9 +122,10 @@ async function byLogin(c) {
 
   const verifier = random(48), state = random(16);
   if (platform.leave) { // 새 창을 띄우지 않고 이 화면에서 로그인하러 갔다 온다
+    if (await off(c)) return null;
     const q = new URLSearchParams({ callback_url: platform.callback, code_challenge: await challenge(verifier), code_challenge_method: 'S256', key_label: 'Mallo web', expiration: '1-day', state });
     q.set('limit', '1'); // 무료로 시작해도 붙인다. 나중에 유료로 바꾸시면 이 한도가 지켜 준다
-    platform.leave(`https://openrouter.ai/auth?${q}`, { verifier, state, tier }); return null;
+    platform.leave(`https://openrouter.ai/auth?${q}`, { verifier, state, tier, wish: c.wish }); return null;
   }
   let back;
   try {
@@ -161,7 +165,8 @@ export async function finishLogin(c, { code, verifier, tier }) {
     await say(e.code === 'nofree' ? '연결은 됐는데, 오픈라우터 설정에서 무료 AI가 꺼져 있어요. 다음에 AI를 쓰실 때 설정을 여는 것부터 도와드릴게요.' : e.code === 'money' ? '연결은 됐는데, 오픈라우터에 충전된 금액이 없어요. 충전하시거나, 무료로 바꿔 줘라고 말씀해 주세요.' : `연결은 됐는데 아직 응답이 없어요. ${e.spoken ?? ''}`);
     return ai;
   }
-  await say(platform.lite ? '다 됐어요. AI가 연결됐어요. 약 봉투 읽어 줘나 사진 설명해 줘라고 하시거나, 궁금한 것을 물어보세요. 말로를 닫으면 연결이 끊어지고, 길어도 하루까지예요.' : '다 됐어요. AI가 연결됐어요. 이제 내일 부산 가는 기차 찾아 줘처럼 말씀해 보세요.', true);
+  c.done = true;
+  await say(c.wish ? '다 됐어요. AI가 연결됐어요. 말로를 닫으면 연결이 끊어지고, 길어도 하루까지예요.' : platform.lite ? '다 됐어요. AI가 연결됐어요. 약 봉투 읽어 줘나 사진 설명해 줘라고 하시거나, 궁금한 것을 물어보세요. 말로를 닫으면 연결이 끊어지고, 길어도 하루까지예요.' : '다 됐어요. AI가 연결됐어요. 이제 내일 부산 가는 기차 찾아 줘처럼 말씀해 보세요.', true);
   return ai;
 }
 

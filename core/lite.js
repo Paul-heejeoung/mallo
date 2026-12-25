@@ -118,7 +118,7 @@ export function cannot(text, L, ai = false) {
   if ((m = t.match(CAB))) { const drive = /대리/.test(m[2]), l = naver(drive ? '대리운전 전화번호' : /장애인|복지|장콜|약자/.test(t) ? '장애인 콜택시 전화번호' : '콜택시 전화번호'); return { say: `여기서는 ${drive ? '대리운전을' : '택시를'} 부르지 못해요. ${press(l)}`, link: l }; }
   if (WHERE.test(t)) return { say: '저는 계신 곳을 알지 못해요. 휴대폰의 시리나 빅스비, 구글 어시스턴트에게 여기가 어디야라고 물어보세요.' };
   if ((m = t.match(WAY)) && !((m[1] ??= m[2]) && (/(고|서|면|는|데|인생|성공|천국)$/.test(m[1]) || points(t)))) { const to = tidy(m[1] ?? ''); if (!to || /^((우리|내|저희)\s?)?(집|회사|직장|학교|사무실)$/.test(to)) return { say: '여기서는 길을 찾아 드리지 못해요. 시청역 가는 길 알려 줘처럼 가실 곳을 넣어 말씀하시면, 네이버에서 찾는 버튼을 드려요.' }; const l = naver(`${to} 가는 길`); return { say: `여기서는 길을 찾아 드리지 못해요. ${press(l)}`, link: l }; }
-  if (!TALK.test(t)) for (const re of ORDER) if ((m = t.match(re)) && !/(고|서|면)$/.test(m[1].trim()) && !points(t)) {
+  if (!TALK.test(t) && !/어디|어떻게|어느|언제|누가|누구|무엇|무슨|뭐|뭘|얼마|몇\s|꼭|(해도|하면|해야)\s?(돼|되|하)/.test(t)) for (const re of ORDER) if ((m = t.match(re)) && !/(고|서|면)$/.test(m[1].trim()) && !points(t)) {
     const did = is(DO).test(m[2]) ? m[2] : m[2].replace(/해$/, '').replace(/^(시켜|사|배달시켜|배달)$/, '주문'), thing = tidy(m[1]); if (/^(운동|공부|인사|소개|연습|일|심부름)$/.test(thing)) return null;
     const l = thing && naver(`${thing}${is('예매|예약|신청|발급|접수|가입').test(did) ? ` ${did}` : /시켜|배달/.test(m[2]) && !/배달/.test(thing) ? ' 배달' : ''}`); return { say: `여기서는 ${josa(did, '을/를')} 대신 하지 못해요.${l ? ` ${press(l)}` : ' 휴대폰의 앱이나 전화로 하셔야 해요.'}`, ...(l ? { link: l } : {}) };
   }

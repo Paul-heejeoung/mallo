@@ -97,7 +97,7 @@ test('웹에서 AI를 연결해도 못 하는 부탁에는 AI를 권하지 않�
   const { p, m } = await web({ lite: L }); await say(m, '근처 치과 찾아서 전화번호 알려 줘'); assert.equal(p.events.find((e) => e.type === 'link').url, `https://search.naver.com/search.naver?query=${encodeURIComponent('근처 치과 전화번호')}`); assert.equal(heard(p), '여기서는 인터넷을 찾아 드리지 못해요. 화면의 네이버에서 근처 치과 전화번호 찾기 버튼을 누르시면, 찾은 화면이 새로 열려요.');
 });
 test('AI가 답할 수 있는 말은 가로채지 않는다', async () => {
-  for (const t of ['환율이 뭐야', '이 글에서 틀린 거 찾아 줘', '기차에서 할 수 있는 운동 알려 줘', '주소 바꾸는 방법 알려 줘', '엄마 생신에 보낼 문자 써 줘', '근처에 사는 친구한테 보낼 인사말 알려 줘', '거기 전화번호 알려 줘', '방금 사진에 있는 전화번호 알려 줘', '전화번호도 있어?', '유통기한은?', '전화번호가 영어로 뭐야', '기초연금 신청하는 방법 알려 줘', '성공으로 가는 길 알려 줘', '인증번호가 뭐야', '집 주소가 뭐야', '영희가 보낸 주소 어디야', '혈압계 어떻게 눌러', '주변에 뭐가 있어', '역사가 왜 중요해', '고혈압에 좋은 음식 알려 줘', '심심해', '책 추천해 줘']) assert.equal(lite.cannot(t, L, true), null, t);
+  for (const t of ['환율이 뭐야', '이 글에서 틀린 거 찾아 줘', '기차에서 할 수 있는 운동 알려 줘', '주소 바꾸는 방법 알려 줘', '엄마 생신에 보낼 문자 써 줘', '근처에 사는 친구한테 보낼 인사말 알려 줘', '거기 전화번호 알려 줘', '방금 사진에 있는 전화번호 알려 줘', '전화번호도 있어?', '유통기한은?', '전화번호가 영어로 뭐야', '기초연금 신청하는 방법 알려 줘', '성공으로 가는 길 알려 줘', '인증번호가 뭐야', '집 주소가 뭐야', '영희가 보낸 주소 어디야', '혈압계 어떻게 눌러', '주변에 뭐가 있어', '역사가 왜 중요해', '고혈압에 좋은 음식 알려 줘', '심심해', '책 추천해 줘', '장애인 활동지원은 어디에 신청해?', '기초연금 언제 신청해', '여권은 어떻게 발급해', '보험은 꼭 가입해야 해', '백내장 수술은 어디서 예약해']) assert.equal(lite.cannot(t, L, true), null, t);
   for (const t of ['차이나타운 맛집 알려 줘', '왜관역 가는 기차 찾아 줘', '역사박물관 전화번호 알려 줘', '시내버스 시간표 알려 줘']) assert.ok(lite.cannot(t, L, true)?.link, t);
 });
 test('AI를 연결하시기 전에 무엇이 되고 안 되는지 말하고, 싫다고 하시면 직접 찾아보실 버튼을 드린다', async () => {
@@ -147,4 +147,28 @@ test('웹에서 마이크가 안 되거나 아이폰에서 쓰시려고 하면 A
   for (const t of ['아이폰에서도 돼?', '아이폰에 말로 어떻게 깔아', '아이폰에서 쓸 수 있어?']) { const { p, m } = await web({ lite: L }); m.ai = null; await say(m, t); assert.equal(m.pending, null, t); assert.match(heard(p), /아이폰에서는 설치하지 않고 이 화면에서 바로 쓰시면 돼요/, t); assert.deepEqual(links(p), ['홈 화면에 추가하는 방법 열기']); }
   const a = await web({ lite: L }); await say(a.m, '10분 뒤에 알려 줘'); assert.match(heard(a.p), /안드로이드 휴대폰에 설치한 말로에서 할 수 있어요/);
   for (const t of ['아이폰 화면 캡처 어떻게 해', '아이폰 얼마야', '아이폰에서 톡백 되나', '노래방 마이크 추천해 줘', '엄마가 내 말을 못 알아들어']) assert.equal(lite.usage(t), null, t);
+});
+// ── AI에 로그인하러 다녀오시는 길
+/** 오픈라우터로 떠났다가 돌아오는 웹 흉내. left: 떠날 때 맡긴 것 */
+const trip = async (o = {}) => {
+  const left = [], x = await web({ lite: L, reader: { on: async () => true, quiet: async () => {} }, canLeave: () => true, callback: 'https://x/web/', leave(url, keep) { this.left = true; left.push({ url, keep: JSON.parse(JSON.stringify(keep)) }); }, http: async (r) => (/auth\/keys/.test(r.url) ? { status: 200, text: JSON.stringify({ key: 'sk-or-v1-test' }) } : { status: 200, text: JSON.stringify({ choices: [{ message: r.body.includes('네 라고만') ? { content: '네' } : { content: null, tool_calls: [{ id: '1', type: 'function', function: { name: 'finish', arguments: JSON.stringify({ summary: '주민센터에 신청하시면 돼요.', details: [], private: false }) } }] } }] }) }), ...o }); x.m.ai = null;
+  return Object.assign(x, { left, home: async (more = {}) => { const k = left.at(-1).keep; const y = await trip(o); y.t = x.t + 60000; const go = y.m.arrive({ back: { ...k, code: 'abc', got: k.state, ...more } }); await Promise.race([go, until(() => y.m.pending)]); await wait(60); return y; } });
+};
+test('부탁하시다가 AI를 연결하러 다녀오시면, 그 부탁을 기억했다가 이어서 할지 여쭙는다', async () => {
+  const x = await trip(); await all(x.m, '장애인 활동지원은 어디에 신청해?', '네', '무료', '네'); assert.equal(x.left.length, 1); assert.equal(x.left[0].keep.wish.text, '장애인 활동지원은 어디에 신청해?');
+  const y = await x.home(); assert.match(heard(y.p), /AI가 연결됐어요/); assert.equal(y.m.pending?.question, '아까 하신 말씀이에요. 장애인 활동지원은 어디에 신청해? 이어서 할까요?'); assert.doesNotMatch(heard(y.p), /궁금한 것을 물어보세요/, '이어서 여쭐 것이 있으면 다른 권유는 하지 않는다');
+  y.p.events.length = 0; await say(y.m, '네'); await until(() => /주민센터/.test(heard(y.p))); assert.ok(y.p.events.some((e) => e.type === 'user' && e.text === '장애인 활동지원은 어디에 신청해?'), '대화에도 다시 적힌다');
+  const n = await x.home(); await say(n.m, '아니요'); assert.match(heard(n.p), /하지 않을게요/); assert.doesNotMatch(heard(n.p), /주민센터/);
+  const z = await trip(); await all(z.m, '약 봉투 읽어 줘', '네', '무료', '네'); assert.equal(z.left[0].keep.wish.text, '약 봉투 읽어 줘'); const w = await z.home(); await say(w.m, '네'); await until(() => /사진 찍기나 저장된 사진 고르기/.test(heard(w.p)));
+});
+test('맡긴 부탁은 10분까지만 쓰고, 로그인을 마치지 않으셨으면 버린다. 건강이나 번호가 든 말은 소리 내어 되풀이하지 않는다', async () => {
+  const x = await trip(); await all(x.m, '요약하는 법 좀 가르쳐 줄래', '네', '무료', '네'); const k = x.left[0].keep;
+  const late = await x.home({ wish: { ...k.wish, at: k.wish.at - 700000 } }); assert.equal(late.m.pending, null); assert.match(heard(late.p), /궁금한 것을 물어보세요/);
+  const quit = await x.home({ code: null }); assert.equal(quit.m.pending, null); assert.match(heard(quit.p), /로그인이 끝나지 않았어요\. 괜찮아요/); assert.doesNotMatch(heard(quit.p), /이어서 할까요/);
+  for (const t of ['우울증 약을 끊어도 되는지 알려 줘', '010-1234-5678이 어느 통신사야']) { const y = await trip(); await all(y.m, t, '네', '무료', '네'); const h = await y.home(); assert.equal(h.m.pending?.question, '아까 부탁하신 것을 이어서 할까요?', t); }
+  const own = await trip(); await all(own.m, 'AI 연결해 줘', '무료', '네'); assert.equal(own.left[0].keep.wish, undefined); const h = await own.home(); assert.equal(h.m.pending, null); assert.match(heard(h.p), /궁금한 것을 물어보세요/);
+});
+test('인터넷이 끊겨 있으면 로그인하러 떠나지 않는다', async () => {
+  let on = false; const x = await trip({ online: async () => on }); await say(x.m, 'AI 연결해 줘'); assert.equal(x.m.pending, null, '끝까지 안내한 뒤에 막지 않는다'); assert.match(heard(x.p), /인터넷이 끊겨 있어서 AI에 로그인할 수 없어요/); assert.equal(x.left.length, 0);
+  on = true; await all(x.m, 'AI 연결해 줘', '무료'); on = false; await say(x.m, '네'); assert.equal(x.left.length, 0, '떠나기 바로 전에도 본다'); assert.match(heard(x.p), /인터넷이 연결되면, AI 연결해 줘라고 다시 말씀해 주세요\.$/);
 });
