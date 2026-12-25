@@ -1,0 +1,24 @@
+# 깃허브의 맥에서 진짜 보이스오버를 켜고 말로를 써 보며, 들리는 말을 적는다 (tests/voiceover/README.md)
+name: 맥판을 보이스오버로 써 보기
+on:
+  push: { branches: [vo-lab], paths: ['tests/voiceover/**', '.github/workflows/voiceover-app.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  use:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: xcode-27, from: release, only: 'ear,first,ask' }
+          - { os: macos-26, from: source, only: 'ear,first,ask' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/voiceover/ready.sh v0.6.1
+      - run: node tests/voiceover/app.mjs ${{ matrix.from == 'release' && '--app /Applications/Mallo.app' || '--source' }} --only '${{ matrix.only }}' --models models/listen --out vo-out
+        timeout-minutes: 10
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'use-${{ matrix.from }}-${{ matrix.os }}', path: vo-out, if-no-files-found: ignore }

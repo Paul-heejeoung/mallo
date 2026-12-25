@@ -1,0 +1,141 @@
+// 보이스오버 시험의 손과 귀. 진짜 키를 누르고, 앞에 있는 프로그램을 보고, 보이스오버가 내놓은 말을 계속 받아 적는다.
+// 한 줄에 하나씩 JSON으로 주고받는다. 깃허브의 맥에서만 켠다(ready.sh가 만든다).
+import AppKit
+import ApplicationServices
+typealias Obj = [String: Any]
+
+let gate = NSLock()
+func now() -> Int { Int((Date().timeIntervalSince1970 * 1000).rounded()) }
+func put(_ o: Obj) { guard var d = try? JSONSerialization.data(withJSONObject: o) else { return }; d.append(10); gate.lock(); FileHandle.standardOutput.write(d); gate.unlock() }
+struct Oops: Error { let why: String; init(_ w: String) { why = w } }
+
+// ── 귀: 보이스오버에게 마지막으로 내놓은 말을 묻는다 (tell application "VoiceOver" to content of last phrase) ──
+func four(_ s: String) -> FourCharCode { s.utf8.reduce(0) { ($0 << 8) + FourCharCode($1) } }
+func part(_ code: String, _ of: NSAppleEventDescriptor) -> NSAppleEventDescriptor {
+    let r = NSAppleEventDescriptor.record()
+    r.setDescriptor(NSAppleEventDescriptor(typeCode: four("prop")), forKeyword: four("want")); r.setDescriptor(NSAppleEventDescriptor(enumCode: four("prop")), forKeyword: four("form"))
+    r.setDescriptor(NSAppleEventDescriptor(typeCode: four(code)), forKeyword: four("seld")); r.setDescriptor(of, forKeyword: four("from"))
+    return r.coerce(toDescriptorType: four("obj ")) ?? r
+}
+func ask(_ what: NSAppleEventDescriptor) -> (String?, Int) {
+    let e = NSAppleEventDescriptor(eventClass: four("core"), eventID: four("getd"), targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: "com.apple.VoiceOver"), returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    e.setParam(what, forKeyword: four("----"))
+    do {
+        let r = try e.sendEvent(options: [.waitForReply, .neverInteract], timeout: 2)
+        if let n = r.paramDescriptor(forKeyword: four("errn"))?.int32Value, n != 0 { return (nil, Int(n)) }
+        return (r.paramDescriptor(forKeyword: four("----"))?.stringValue ?? "", 0)
+    } catch { return (nil, (error as NSError).code) }
+}
+let LAST = part("lptx", part("lapr", .null())), CURSOR = part("votx", part("vocu", .null()))
+var hearing = false
+func listen() {
+    var was: String? = nil, bad = 0
+    while true {
+        usleep(20_000); guard hearing else { continue }
+        let t = now(), (s, code) = ask(LAST)
+        if let s { bad = 0; if s != was { was = s; put(["k": "말", "t": t, "text": s]) } } else if code != bad { bad = code; put(["k": "귀", "t": t, "code": code]) }
+    }
+}
+/// 애플스크립트 한 줄을 돌린다. 큰 줄기에서만 돌 수 있다
+func script(_ s: String) throws -> String {
+    var r = "", e: NSDictionary?
+    DispatchQueue.main.sync { r = NSAppleScript(source: s)?.executeAndReturnError(&e).stringValue ?? "" }
+    if let e { throw Oops("\(e[NSAppleScript.errorNumber] ?? "") \(e[NSAppleScript.errorMessage] ?? "")") }; return r
+}
+
+// ── 손: 사람이 누르는 것처럼 글쇠를 하나씩 누르고 뗀다 ──
+let src = CGEventSource(stateID: .hidSystemState)
+let MODS: [String: (CGKeyCode, CGEventFlags)] = ["ctrl": (59, .maskControl), "alt": (58, .maskAlternate), "shift": (56, .maskShift), "cmd": (55, .maskCommand)]
+let KEYS: [String: CGKeyCode] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "enter": 36, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, "tab": 48, "space": 49, "back": 51, "esc": 53, "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100, "home": 115, "end": 119, "pageup": 116, "pagedown": 121, "left": 123, "right": 124, "down": 125, "up": 126, "`": 50, ".": 47, "/": 44, "ctrl": 59, "alt": 58, "shift": 56, "cmd": 55]
+func post(_ code: CGKeyCode, _ down: Bool, _ flags: CGEventFlags, mod: Bool = false) {
+    guard let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down) else { return }
+    if mod { e.type = .flagsChanged }; e.flags = flags; e.post(tap: .cghidEventTap)
+}
+func press(_ s: String, hold: UInt32 = 40_000) throws {
+    let p = s.split(separator: "+").map(String.init); var flags: CGEventFlags = [], on: [String] = []
+    guard let last = p.last, let code = KEYS[last] else { throw Oops("모르는 글쇠: \(s)") }
+    for m in p.dropLast() { guard let (k, f) = MODS[m] else { throw Oops("모르는 글쇠: \(s)") }; flags.insert(f); post(k, true, flags, mod: true); on.append(m); usleep(25_000) }
+    if let (k, f) = MODS[last] { flags.insert(f); post(k, true, flags, mod: true); usleep(hold); flags.remove(f); post(k, false, flags, mod: true) } else {
+        let extra: CGEventFlags = (123...126).contains(code) ? [.maskNumericPad, .maskSecondaryFn] : (96...122).contains(code) ? [.maskSecondaryFn] : []
+        post(code, true, flags.union(extra)); usleep(hold); post(code, false, flags.union(extra))
+    }
+    for m in on.reversed() { usleep(15_000); flags.remove(MODS[m]!.1); post(MODS[m]!.0, false, flags, mod: true) }
+}
+/// 글을 한 글자씩 넣는다. 한글은 다 만든 글자를 그대로 넣는다(입력기는 거치지 않는다)
+func type(_ s: String, gap: UInt32) {
+    for c in s { let u = Array(String(c).utf16); for down in [true, false] { guard let e = CGEvent(keyboardEventSource: src, virtualKey: c == " " ? 49 : 0, keyDown: down) else { return }; e.flags = []; e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: u); e.post(tap: .cghidEventTap); usleep(12_000) }; usleep(gap) }
+}
+
+// ── 눈: 앞에 있는 프로그램, 창, 초점, 커서 자리 ──
+func get(_ e: AXUIElement, _ k: String) -> AnyObject? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
+func child(_ e: AXUIElement, _ k: String) -> AXUIElement? { guard let v = get(e, k), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }; return (v as! AXUIElement) }
+func words(_ v: AnyObject?) -> String { let s = (v as? String) ?? (v as? NSNumber)?.stringValue ?? ""; return String(s.prefix(160)) }
+func frontPid() -> pid_t {
+    if let a = child(AXUIElementCreateSystemWide(), "AXFocusedApplication") { var p: pid_t = 0; AXUIElementGetPid(a, &p); if p > 0 { return p } }
+    return NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+}
+func look(_ pid: pid_t) -> Obj {
+    let r = NSRunningApplication(processIdentifier: pid), a = AXUIElementCreateApplication(pid); AXUIElementSetMessagingTimeout(a, 1)
+    var o: Obj = ["pid": Int(pid), "app": r?.localizedName ?? "", "bundle": r?.bundleIdentifier ?? ""]
+    if let w = child(a, "AXFocusedWindow") { o["window"] = words(get(w, "AXTitle")) }
+    if let f = child(a, "AXFocusedUIElement") {
+        o["role"] = words(get(f, "AXRole")); o["name"] = [words(get(f, "AXTitle")), words(get(f, "AXDescription"))].first { !$0.isEmpty } ?? ""; o["value"] = words(get(f, "AXValue"))
+        if let v = get(f, "AXSelectedTextRange"), CFGetTypeID(v) == AXValueGetTypeID() { var c = CFRange(); AXValueGetValue(v as! AXValue, .cfRange, &c); o["caret"] = [c.location, c.length] }
+    }
+    return o
+}
+func bring(_ pid: pid_t) -> Bool { // 맥 말로의 손(desktop/hands/mac)이 원래 창으로 돌아갈 때와 같은 방법
+    for i in 0..<12 { if frontPid() == pid { return true }; if i % 4 == 0 { AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXFrontmost" as CFString, true as CFBoolean); NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateIgnoringOtherApps]) }; usleep(100_000) }
+    return frontPid() == pid
+}
+func pids(_ bundle: String) -> [pid_t] { NSRunningApplication.runningApplications(withBundleIdentifier: bundle).map(\.processIdentifier) }
+
+// ── 알리는 이: 뒤에 있는 프로그램이 보이스오버에게 "이 말을 해 달라"고 알림을 보낸다 (announcementRequested) ──
+var pane: NSWindow?
+func announce(_ q: Obj) {
+    let level: NSAccessibilityPriorityLevel = q["priority"] as? String == "low" ? .low : q["priority"] as? String == "medium" ? .medium : .high
+    var from: Any = NSApp as Any
+    if q["from"] as? String == "window" {
+        if pane == nil { pane = NSPanel(contentRect: NSRect(x: 40, y: 40, width: 200, height: 60), styleMask: [.nonactivatingPanel, .titled], backing: .buffered, defer: false); pane?.title = "말로"; pane?.isReleasedWhenClosed = false }
+        pane?.orderFrontRegardless(); from = pane as Any
+    }
+    NSAccessibility.post(element: from, notification: .announcementRequested, userInfo: [.announcement: q["text"] as? String ?? "", .priority: level.rawValue])
+}
+
+func run(_ q: Obj) throws -> Any {
+    switch q["do"] as? String ?? "" {
+    case "env":
+        let s = NSScreen.main?.frame.size ?? .zero
+        return ["ax": AXIsProcessTrusted(), "screen": "\(Int(s.width))x\(Int(s.height))", "lang": Locale.preferredLanguages.prefix(2).joined(separator: ","), "apps": NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map { "\($0.localizedName ?? "") \($0.bundleIdentifier ?? "")" }]
+    case "hear": hearing = q["on"] as? Bool ?? true; return true
+    case "last": let (s, c) = ask(LAST); if let s { return s }; throw Oops("대답 없음 \(c)")
+    case "cursor": let (s, c) = ask(CURSOR); if let s { return s }; throw Oops("대답 없음 \(c)")
+    case "script": let t = now(), r = try script(q["text"] as? String ?? ""); return ["r": r, "ms": now() - t]
+    case "key": let n = q["times"] as? Int ?? 1; for i in 0..<n { if i > 0 { usleep(120_000) }; try press(q["key"] as? String ?? "", hold: UInt32((q["hold"] as? Int ?? 40) * 1000)) }; return true
+    case "text": type(q["text"] as? String ?? "", gap: UInt32((q["gap"] as? Int ?? 30) * 1000)); return true
+    case "front": return look(frontPid())
+    case "look": guard let p = pids(q["bundle"] as? String ?? "").last else { throw Oops("켜져 있지 않음") }; return look(p)
+    case "raise": guard let p = (q["pid"] as? Int).map({ pid_t($0) }) ?? pids(q["bundle"] as? String ?? "").last else { throw Oops("켜져 있지 않음") }; return bring(p)
+    case "windows":
+        let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [Obj] ?? []
+        return l.filter { ($0["kCGWindowLayer"] as? Int ?? 0) < 1000 }.map { "\($0["kCGWindowOwnerName"] ?? "") | \($0["kCGWindowName"] ?? "") | 층 \($0["kCGWindowLayer"] ?? "") | \(($0["kCGWindowBounds"] as? Obj).map { "\($0["Width"] ?? 0)x\($0["Height"] ?? 0)" } ?? "")" }
+    case "announce": DispatchQueue.main.sync { announce(q) }; return true
+    default: throw Oops("모르는 부탁")
+    }
+}
+
+setvbuf(stdout, nil, _IONBF, 0)
+Thread.detachNewThread { listen() }
+Thread.detachNewThread {
+    while let l = readLine() {
+        guard let q = (try? JSONSerialization.jsonObject(with: Data(l.utf8))) as? Obj else { continue }; let id = q["id"] ?? NSNull()
+        do { put(["id": id, "ok": try run(q)]) } catch let e as Oops { put(["id": id, "error": e.why]) } catch { put(["id": id, "error": "\(error)"]) }
+    }
+    exit(0)
+}
+NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { n in
+    if let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { put(["k": "앞", "t": now(), "app": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? ""]) }
+}
+NSApplication.shared.setActivationPolicy(CommandLine.arguments.contains("--accessory") ? .accessory : .prohibited)
+put(["ready": true, "ax": AXIsProcessTrusted()])
+NSApplication.shared.run()
