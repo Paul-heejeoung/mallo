@@ -59,7 +59,7 @@ const logLine = (t) => { try { fs.appendFileSync(path.join(app.getPath('userData
 const hands = new Hands(path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'build'), 'hands', mac ? 'mallo-hands' : 'mallo-hands.exe'), ['--skip', String(process.pid)], logLine);
 // 시험할 때는 쓰시는 분의 진짜 창을 읽지 않는다. 시험이 가짜 손을 넣거나, 깃허브에서 진짜 손을 쓰겠다고 밝힌 때만 움직인다
 const real = !testing || process.env.MALLO_HANDS === '1' || process.argv.includes('--smoke');
-const hand = (what, o) => (testing && global.testHands ? Promise.resolve(global.testHands(what, o ?? {})) : real ? hands.ask(what, o) : Promise.reject(new Error('시험에서는 다른 창을 읽지 않습니다.')));
+const hand = (what, o, ms) => (testing && global.testHands ? Promise.resolve(global.testHands(what, o ?? {})) : real ? hands.ask(what, o, ms) : Promise.reject(new Error('시험에서는 다른 창을 읽지 않습니다.')));
 
 // 답을 화면 낭독기로 들으시게 말로 창을 앞으로 가져온다. 쓰시던 창은 기억했다가 Esc로 돌아간다.
 // from: 돌아갈 창. seen: 부르셨을 때나 말로가 만졌을 때 앞에 있던 창. 답이 나왔을 때 앞에 있는 것이 seen이 아니거나
@@ -90,7 +90,7 @@ async function comeUp(kind = 'done', short = '', all = '') {
 /** 화면 낭독기가 하던 말을 마칠 때까지. 엔브이디에이는 다 읽은 때를 알려 준다. 아니면 어림한 만큼 기다린다 */
 async function quiet(ms) {
   const t = Date.now(); if (testing && !global.testHands) return sleep(ms);
-  if (reader === 'nvda') { await sleep(350); if (await hand('quiet', { ms: 20000 }).then((r) => !!r?.by, () => false)) return; }
+  if (reader === 'nvda') { await sleep(350); if (await hand('quiet', { ms: 30000 }, 33000).then((r) => !!r?.by, () => false)) return; }
   await sleep(Math.max(0, ms - (Date.now() - t)));
 }
 async function goBack() {

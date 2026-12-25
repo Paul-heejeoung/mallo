@@ -38,12 +38,15 @@ const BOX = '(?:입력 ?(?:칸|란|창)|검색 ?(?:칸|란|창)|주소 ?(?:칸|�
 const FOCUS = re(`(?:(?:초점|커서|포커스)(?:을|를)? ?)?(?:([^.?!]{1,16}?) ?)?(${BOX})(?:으로|로|에)(?: ?(?:초점|커서|포커스)(?:을|를)?)?${HOW} ?(?:이동해|이동|가|옮겨|데려다|데려가|보내|놔|놓아|둬)${GIVE}`);
 const BOXES = re(`(?:여기(?:에|에서)? ?|이 ?(?:창|화면|페이지)(?:에|에서)? ?)?(?:내가 ?)?(?:입력 ?(?:칸|란)|(빈 ?칸|비어 ?있는 ?칸|안 ?(?:쓴|채운|적은) ?(?:칸|것|거)|빠진 ?(?:칸|것|거|데)|빼먹은 ?(?:칸|것|거|데)|빠뜨린 ?(?:칸|것|거|데)))(?:들)?(?:이|은|을|를|에)?${HOW} ?(?:뭐가?|어디에?|몇 ?개나?)? ?(?:야|지|뭐야|있|없|알려|읽어|말해|찾아)${SAID}(?: ?(?:알려|봐)${GIVE})?${GIVE}`);
 const CHECK = re(`([^.?!]{1,24}?)(?:에|을|를|은|는)? ?체크(?: ?(?:박스|상자))?(?:를|을)?${HOW} ?(해제해|해제|빼|꺼|풀어|없애|지워|해|켜|넣어)${GIVE}`);
+/** 설치할 때 딸려 오는 것처럼, 이름을 모르는 체크를 듣거나 빼 달라는 말 */
+const CHECKS = re(`(?:여기(?:에|에서)? ?|이 ?(?:창|화면)(?:에|에서)? ?)?(?:체크 ?(?:박스|상자|표시)?(?:가|이|를|는)? ?(?:(?:된|한|되어 ?있는|돼 ?있는|표시된) ?(?:것|거|항목|게|곳|데)?|안 ?(?:된|한) ?(?:것|거|항목|게))|체크 ?(?:박스|상자|항목))(?:들)?(?:이|가|은|는|을|를)?${HOW} ?(?:뭐가?|어떤 ?(?:게|것이)|무엇이|몇 ?개나?)? ?(?:뭐야|있|돼|되|알려|읽어|말해|이야)${SAID}${GIVE}`);
+const EXTRA = re(`(?:(?:혹시 ?)?(?:같이|함께|딸려|덤으로|몰래)?(?: ?(?:깔리|설치되|설치하|깔려 ?있|들어 ?있|묶인|묶여 ?있|체크되어 ?있|체크된))?(?:는|된)? ?)?(?:(?:다른|필요 ?없는|쓸데없는|불필요한|이상한|추가|광고|제휴|선택) ?)*(?:프로그램|것|거|게|항목|체크|상자|박스)?(?:들)?(?:이|가)? ?(?:체크되어 ?|깔리게 ?되어 ?|설치되게 ?되어 ?)?(?:있으면|있거든|있다면|보이면|나오면)(?: ?(?:전부|다|모두))? ?(?:체크(?: ?(?:박스|상자|표시))?(?:를|을)? ?)?(?:다 ?|전부 ?|모두 ?)?(?:해제해|빼|꺼|풀어|없애|지워)${GIVE}`);
 const DESKTOP = [re(`(?:바탕 ?화면|데스크톱|데스크탑)(?:으로|로|을|를)?${HOW} ?(?:가|이동해|보여|나가|옮겨|열어)${GIVE}`), re(`(?:모든|열린|열려 ?있는|전체) ?(?:창|프로그램)(?:들)?(?:을|를)?${HOW} ?(?:내려|최소화해|숨겨|치워)${GIVE}`), re(`(?:창|프로그램)(?:들)?(?:을|를)? ?(?:다|모두|전부) ?(?:내려|최소화해|숨겨|치워)${GIVE}`)];
 const COPYALL = re(`(?:(?:이|여기|지금) ?)?(?:글|문서|내용|본문|페이지)?(?:을|를)? ?(?:전체|전부|모두|다|통째로)(?:를|을)? ?(?:선택해서 ?)?복사(?:해|하기)${GIVE}`);
 const SHUTS = re(`([^.?!]{1,20}?)(?:을|를|은|는)?(?: ?(창|프로그램|앱))?(?:을|를)?${HOW} ?(닫아|꺼|끝내|종료해)${GIVE}`);
 const PRESS = re(`[^.?!]{1,24}?${HOW}(?: ?(?:찾아서|찾아))? ?(?:눌러|클릭해)${GIVE}`);
 /** 뒷말을 하기 전에 붙이는 사정 이야기. "설치하다 멈췄어. 다음 단추 눌러 줘" */
-const STORY = /(모르겠|안\s?(돼|되|보여|나와|들려|열려|눌러)|떴|났|나왔|멈췄|막혔|못\s?(찾|하|누르)|있|했|됐|눌렀|바꿨|열었|거든|는데)[가-힣\s]*[.?!~]*$/;
+const STORY = /(같은데|같아|인데|은데|니까|모르겠|안\s?(돼|되|보여|나와|들려|열려|눌러)|떴|났|나왔|멈췄|막혔|못\s?(찾|하|누르)|있|했|됐|눌렀|바꿨|열었|거든|는데)[가-힣\s]*[.?!~]*$/;
 const LIST = [
   re(`(?:열려 ?있는|열린|켜져 ?있는|켜진|떠 ?있는|실행 ?(?:중인|되고 ?있는|된)) ?(?:창|프로그램|앱|것|거)(?:들)?(?:이|가|을|를|은|는)?${HOW} ?(?:뭐가?|무엇이|몇 ?개|어떤 ?(?:게|것이))? ?(?:뭐야|있|돼|되|알려|말해|이야|예요)${SAID}${GIVE}`),
   re(`(?:창|프로그램) ?(?:목록|리스트)(?:을|를)?${HOW}(?: ?(?:읽어|알려|말해|보여|들려))?${GIVE}`),
@@ -55,13 +58,13 @@ const TAPS = [
   re(`(?:무슨|어떤) ?버튼(?:이|들이)? ?있${SAID}`), re(`버튼 ?(?:목록|이름)(?:을|를)?${HOW}(?: ?(?:읽어|알려|말해))?${GIVE}`),
 ];
 const MENU = re(`(?:위쪽 ?|맨 ?위 ?)?(?:메뉴|도구 ?모음)(?: ?(?:이름|목록))?(?:을|를|에|에는|은|는|가)?${HOW} ?(?:뭐가?|무엇이|어떤 ?게)? ?(?:읽어|알려|말해|있|뭐야)${SAID}${GIVE}`);
-const SEE = re(`(?:이 ?|저 ?)?(?:화면|창|그림|이미지|사진|문서|피디에프|PDF)?(?:을|를|에|에서|으로|로|속에?|안에?)? ?(?:있는|적힌|나온)? ?(?:찍어서|캡[처쳐]해서|그림으로|이미지로|눈으로|오씨알로|OCR로)?${HOW} ?(?:글자|글씨|글)?(?:를|을|로)?${HOW} ?(?:인식해|인식|읽어)(?:서 ?(?:읽어|알려))?${GIVE}`);
-const EYE = /찍어서|캡[처쳐]해서|그림으로|이미지로|눈으로|오씨알|OCR|인식|(그림|이미지|사진|피디에프|PDF)(에|\s?속|\s?안|에\s?있는|에\s?적힌|에\s?나온|\s?글자|\s?글씨)/i;
+const SEE = re(`(?:이 ?|저 ?)?(?:화면|창|그림|이미지|사진|문서|피디에프|PDF|스크린 ?샷)?(?:을|를|에|에서|으로|로|속에?|안에?)? ?(?:있는|적힌|나온)? ?(?:찍어서|캡[처쳐]해서|그림으로|이미지로|눈으로|오씨알로|OCR로)?${HOW} ?(?:글자|글씨|글)?(?:를|을|로)?${HOW} ?(?:인식해|인식|읽어)(?:서 ?(?:읽어|알려))?${GIVE}`);
+const EYE = /찍어서|캡[처쳐]해서|그림으로|이미지로|눈으로|오씨알|OCR|인식|스크린 ?샷|글(자|씨)로 ?읽|(그림|이미지|사진|피디에프|PDF)(에|\s?속|\s?안|에\s?있는|에\s?적힌|에\s?나온|\s?글자|\s?글씨)/i;
 const DIRS = { 아래: 'down', 밑: 'down', 위: 'up', 왼쪽: 'left', 오른쪽: 'right' };
 const NTH = { 첫: 1, 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 };
 /** 컴퓨터에서 자주 하는 일을 키로. 맥은 컨트롤 대신 커맨드다 */
 const DO = [
-  [/^(?:이 ?|현재 ?)?(?:문서|파일|이거|이것)?(?:를|을)? ?저장(?:해|하기|시켜)/, 'ctrl+s', '저장하기를'], [/^(?:이거|이것|이 ?부분|선택한 ?(?:것|거|글))?(?:를|을)? ?복사(?:해|하기)/, 'ctrl+c', '복사하기를'],
+  [/^(?:이 ?|현재 ?)?(?:문서|파일|이거|이것)?(?:를|을)? ?저장(?:해|하기|시켜)/, 'ctrl+s', '저장하기를'], [/^(?:이거|이것|이 ?(?:부분|글|문장|문단|줄|내용|주소|단어|번호)|선택한 ?(?:것|거|글|부분))?(?:를|을)? ?복사(?:해|하기)/, 'ctrl+c', '복사하기를'],
   [/^(?:여기(?:에|다|에다)? ?)?(?:복사한 ?(?:것|거|글)(?:을|를)? ?)?붙여 ?(?:넣어|넣기)/, 'ctrl+v', '붙여넣기를'], [/^(?:전체|전부|모두|다) ?선택(?:해|하기)/, 'ctrl+a', '모두 선택하기를'],
   [/^(?:(?:방금 ?)?(?:한|쓴|지운) ?(?:것|거)(?:을|를)? ?)?(?:실행 ?취소(?:해|하기)|되돌려|되돌리기)/, 'ctrl+z', '되돌리기를'], [/^(?:이거|이것|이 ?(?:문서|페이지))?(?:를|을)? ?(?:인쇄|프린트)(?:해|하기)/, 'ctrl+p', '인쇄하기를'],
   [/^(?:이 ?(?:페이지|홈페이지|화면) ?)?새로 ?고침(?:해|하기)/, 'ctrl+r', '새로 고침을'],
@@ -103,14 +106,16 @@ export function wants(text, pc = false) {
     if (re(`(?:원래|아까|이전|전|앞|하던|보던|쓰던)(?:의)? ?(?:창|프로그램|화면|데|곳)?(?:으로|로)? ?(?:돌아|돌려|되돌아)?(?:가|보내|놔)${GIVE}`).test(t) || re(`돌아가${GIVE}`).test(t)) return { do: 'go', back: true };
     if ((m = t.match(re(`(첫|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\\d+) ?번째? ?(?:창|프로그램|거|것)?(?:으로|로)? ?(?:이동해|가|바꿔|열어|넘어가)${GIVE}`)))) return { do: 'go', nth: NTH[m[1]] ?? +m[1] };
     if ((m = t.match(re(`([^.?!]{1,24}?) ?(창|프로그램|앱)?(?:으로|로)${HOW} ?(?:이동해|이동|가|바꿔|넘어가|옮겨|전환해)${GIVE}`)))) return { do: 'go', name: m[1].trim(), sure: !!m[2] };
-    if ((m = t.match(CHECK))) return { do: 'check', name: m[1].trim(), on: !/해제|빼|꺼|풀어|없애|지워/.test(m[2]) };
+    if (EXTRA.test(t)) return { do: 'extras' };
+    if (CHECKS.test(t)) return { do: 'checks', off: /안 ?(된|한)/.test(t) };
+    if ((m = t.match(CHECK)) && !/(으면|거든|다면)$/.test(m[1].trim())) return { do: 'check', name: m[1].trim(), on: !/해제|빼|꺼|풀어|없애|지워/.test(m[2]) };
     if ((m = t.match(SHUTS))) return { do: 'close', name: m[1].trim(), quit: m[3] !== '닫아', sure: false };
   }
   if (re(`(?:여기(?:에|다|에다)? ?)?(?:내가 ?(?:하는 ?)?말(?:하는)?(?:을|한 ?것|하는 ?것|하는 ?거)?(?:을|를)? ?)?(?:받아 ?(?:써|적어)|받아쓰기(?:해|하자)?|말로 ?(?:써|적어|입력해))${GIVE}`).test(t)) return { do: 'dictate' };
   const q = text.trim().replace(/\s+/g, ' ').replace(LEAD, '').match(/^(.{1,20}?)(?: ?(?:칸|란|입력 ?(?:칸|란|창)))?(?:에|에다|에다가) (.+?) ?(?:이라고|라고)(?: ?좀)? ?(?:써|적어|입력해|쳐|넣어)(?: ?(?:줘|줘요|주세요|줄래))?[.!]?$/);
   if (q && !/(한테|에게|께|방)$/.test(q[1])) return { do: 'type', into: /^(여기|이 ?칸|지금 ?칸|커서|이곳|거기)$/.test(q[1]) ? '' : q[1].trim().replace(/^(검색|주소) ?(창|칸|란)$/, '$1').replace(/^(입력|채팅|대화) ?(창|칸|란)$/, ''), text: q[2].replace(/^["'“‘]|["'”’]$/g, '') };
   // 사정을 먼저 말하고 부탁하셨으면, 끝의 부탁을 듣는다
-  if (pc) { const l = text.trim().split(/(?<=[.?!])\s+/); if (l.length > 1 && l.length < 4 && STORY.test(l.slice(0, -1).join(' '))) { const last = l.at(-1).trim(), w = wants(last, pc); if (w && w.sure !== false) return w; if (!w && PRESS.test(last.replace(/[.!?~…]+$/, ''))) return { do: 'press', text: last }; } }
+  if (pc) { const l = text.trim().split(/(?<=[.?!])\s+|(?<=[가-힣](?:는데|은데|인데|던데|거든|거든요|니까|으니까)),?\s+/); if (l.length > 1 && l.length < 4 && STORY.test(l.slice(0, -1).join(' '))) { const last = l.at(-1).trim(), w = wants(last, pc); if (w && w.sure !== false) return w; if (!w && PRESS.test(last.replace(/[.!?~…]+$/, ''))) return { do: 'press', text: last }; } }
   return null;
 }
 
@@ -135,7 +140,7 @@ function lines(items, pc) {
   const l = []; for (const e of items) { if (!e.label || e.password) continue; const t = line(e, pc); if (l.at(-1) !== t) l.push(t); } return l;
 }
 /** 짧은 줄은 한 덩어리로 묶는다 */
-function pack(l, max = 90) { const g = []; for (const t of l) { if (g.length && g.at(-1).length + t.length < max) g[g.length - 1] += `. ${t}`; else g.push(t); } return g; }
+function pack(l, max = 90) { const g = []; for (const t of l) { if (g.length && g.at(-1).length + t.length < max) g[g.length - 1] = `${g.at(-1).replace(/[.\s]+$/, '')}${/[?!…]$/.test(g.at(-1)) ? '' : '.'} ${t}`; else g.push(t); } return g; }
 /** 읽을 것이 없을 때, 까닭을 말한다 */
 function empty(s, pc) {
   if (s.busy) return `${josa(s.title || '그 프로그램', '이/가')} 아직 바빠서 화면을 읽지 못했어요. 잠시 뒤에 다시 말씀해 주세요.`;
@@ -234,6 +239,30 @@ export async function check(dev, w, ui, { pc = true } = {}) {
   const x = r.items.find((y) => y.role === e.role && y.label === e.label);
   return { summary: x && x.checked === w.on ? `${n}, ${w.on ? '선택했어요' : '선택을 풀었어요'}.` : `${josa(n, '을/를')} 눌렀는데, 바뀌었는지 확인하지 못했어요. 지금 창 읽어 줘라고 해 보세요.` };
 }
+const ticks = (s) => { const l = s.items.filter((e) => ['체크', '스위치'].includes(e.role) && e.label), main = l.filter((e) => !e.bar); return main.length ? main : l; };
+/** 체크 상자마다 켜졌는지. 체크된 것부터 */
+export async function checks(dev, w, { pc = true } = {}) {
+  const s = await dev.look(); if (s.none || s.locked || s.busy) return { summary: empty(s, pc) };
+  const l = ticks(s), on = l.filter((e) => e.checked), off = l.filter((e) => !e.checked); if (!l.length) return { summary: '이 창에는 체크 상자가 없어요.' };
+  const [a, b, x, y] = w.off ? [off, on, '체크 안 된', '체크된'] : [on, off, '체크된', '체크 안 된'], names = (k) => pack(k.map((e) => e.label), 70);
+  if (!a.length) return { summary: `${x} 것은 없어요. ${y} 것은 ${b.length}개예요. ${names(b)[0]}.`, details: names(b).slice(1) };
+  return { summary: `${x} 것은 ${a.length}개예요. ${names(a)[0]}.`, details: [...names(a).slice(1), ...(b.length ? names(b).map((t, i) => (i ? t : `${y} 것은 ${b.length}개예요. ${t}`)) : []), `바꾸시려면 ${a[0].label} 체크 ${w.off ? '해' : '빼'} 줘처럼 말씀하세요.`] };
+}
+const MUST = /필수|이용 ?약관|사용권|라이[선센]스|license|(?<!un)agree|동의함/i;
+/** 설치할 때 딸려 오는 것 빼기. 무엇이 딸려 온 것인지는 말로가 정하지 않고 하나씩 여쭌다 */
+export async function extras(dev, w, ui, { pc = true } = {}) {
+  const s = await dev.look(); if (s.none || s.locked || s.busy) return { summary: empty(s, pc) };
+  const all = ticks(s).filter((e) => e.checked && !e.disabled), l = all.filter((e) => !MUST.test(e.label)); if (!all.length) return { summary: ticks(s).length ? '체크된 것이 없어요. 그대로 두셔도 돼요.' : '이 창에는 체크 상자가 없어요.' };
+  if (!l.length) return { summary: `체크된 것은 ${all.map((e) => e.label).join(', ')}뿐이에요. 꼭 필요한 것으로 보여서 그대로 두었어요.` };
+  const out = [], kept = [], sad = [];
+  for (const e of l.slice(0, 8)) {
+    if (!(await ui.confirm(`${josa(e.label, '이/가')} 체크되어 있어요. 뺄까요?`))) { kept.push(e.label); continue; }
+    const now = await dev.look(), x = ticks(now).find((y) => y.label === e.label); if (!x) { sad.push(e.label); break; } if (!x.checked) { out.push(e.label); continue; }
+    const r = await dev.tap(x.id), y = r?.wid === s.wid && !r.busy ? ticks(r).find((z) => z.label === e.label) : null; (y && !y.checked ? out : sad).push(e.label);
+  }
+  const say = [out.length ? `${josa(out.join(', '), '을/를')} 뺐어요.` : '뺀 것은 없어요.', kept.length ? `${josa(kept.join(', '), '은/는')} 그대로 두었어요.` : '', sad.length ? `${josa(sad.join(', '), '은/는')} 뺐는지 확인하지 못했어요. 지금 창 읽어 줘라고 해 보세요.` : ''];
+  return { summary: say.filter(Boolean).join(' '), ...(s.more ? { details: ['아래에 더 있을 수 있어요. 아래로 내려 달라고 하신 뒤에 한 번 더 말씀해 주세요.'] } : {}) };
+}
 const SHUT = [/^(닫기|닫음|창닫기|팝업닫기|레이어닫기|광고닫기|알림닫기|닫기버튼|팝업창닫기|close|x|×|✕|✖|dismiss)$/i, /^(나중에|나중에하기|다음에|다음에하기|건너뛰기|괜찮습니다|관심없음|notnow|skip)$/i, /^(취소|아니요|아니오|cancel|no)$/i];
 const TODAYS = /오늘.*(안보|보지않|그만보|열지않|안열|보이지않)|(하루|일주일|7일).*(안보|보지않|열지않)|다시보지않|다시열지않/;
 /** 팝업이나 대화 상자 닫기. 창 전체를 닫는 버튼은 누르지 않는다 */
@@ -283,13 +312,14 @@ export async function key(dev, w, ui, { pc = true, mac = false } = {}) {
   if (/\+c$/.test(keys) && ui.clip) return copy(dev, w, ui, { mac, all: false });
   if (v === 'handoff') return { summary: '돈이 나갈 수 있는 버튼이라 직접 눌러 주세요.' };
   if (v === 'confirm' && !(await ui.confirm(`${s.title} 창에서 ${w.name}${/[을를]$/.test(w.name) ? '' : ' 키를'} 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
-  return told(w.say ?? (/[을를]$/.test(w.name) ? `${w.name} 눌렀어요.` : `${w.name} 키를 눌렀어요.`), s, await dev.key(keys), { pc });
+  const r = await dev.key(keys); if (w.say && r?.wid === s.wid && !r.busy && !fresh(s, r).length) return { summary: w.say };
+  return told(w.say ?? (/[을를]$/.test(w.name) ? `${w.name} 눌렀어요.` : `${w.name} 키를 눌렀어요.`), s, r, { pc });
 }
 /** 창 닫기. 저장하지 않은 것이 있으면 그 프로그램이 스스로 여쭙는다 */
 export async function close(dev, w = {}, { mac = false } = {}, names = async (x) => [x]) {
   if (w.name) { // "크롬 꺼 줘". 그런 창이 없으면 다른 부탁이다
-    const n = (await names(w.name)).map(flat).filter((x) => x.length > 1), l = await dev.windows(), to = l.find((x) => n.includes(flat(x.title))) ?? l.find((x) => n.includes(flat(x.window)) || n.includes(flat((x.window ?? '').split(/\s[-–—|]\s/).at(-1))));
-    if (!to) return null; await dev.go(to.wid);
+    const known = await names(w.name), n = known.map(flat).filter((x) => x.length > 1), l = await dev.windows(), to = l.find((x) => n.includes(flat(x.title))) ?? l.find((x) => n.includes(flat(x.window)) || n.includes(flat((x.window ?? '').split(/\s[-–—|]\s/).at(-1))));
+    if (!to) return known.length > 1 ? { summary: `${josa(w.name, '은/는')} 열려 있지 않아요.` } : null; await dev.go(to.wid);
   }
   const s = await dev.look(); if (s.none) return { summary: empty(s, true) };
   const r = await dev.key(mac ? (w.quit ? 'cmd+q' : 'cmd+w') : 'alt+f4');

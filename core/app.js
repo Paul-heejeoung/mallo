@@ -610,12 +610,12 @@ export class Mallo {
     try {
       r = await this.#slowly({
         read: async () => screen.describe(await dev.look(), opt), see: async () => screen.describe(await dev.see(), opt), press: () => skills.press(pf, w.text ?? text, ui),
-        spot: () => screen.spot(dev, opt), boxes: () => screen.boxes(dev, w, opt), focus: () => screen.focus(dev, w, opt), check: () => screen.check(dev, w, ui, opt), dismiss: () => screen.dismiss(dev, w, opt), back: () => screen.back(dev, opt), copy: () => screen.copy(dev, w, ui, opt),
+        spot: () => screen.spot(dev, opt), boxes: () => screen.boxes(dev, w, opt), focus: () => screen.focus(dev, w, opt), check: () => screen.check(dev, w, ui, opt), checks: () => screen.checks(dev, w, opt), extras: () => screen.extras(dev, w, ui, opt), dismiss: () => screen.dismiss(dev, w, opt), back: () => screen.back(dev, opt), copy: () => screen.copy(dev, w, ui, opt),
         desktop: async () => { if (!opt.mac) { await dev.key('win+d'); return { summary: '바탕 화면으로 왔어요.', moved: true }; } const o = await pf.openApp('바탕 화면'); return { summary: o ? '바탕 화면 폴더를 열었어요.' : '바탕 화면을 열지 못했어요.', moved: !!o }; },
         where: () => screen.where(dev, opt), taps: () => screen.taps(dev, false, opt), menu: () => screen.taps(dev, true, opt), scroll: () => screen.scroll(dev, w, opt), type: () => screen.type(dev, w, ui, opt),
         windows: () => screen.windows(dev), go: () => screen.go(dev, w, pf.names), key: () => screen.key(dev, w, ui, opt), close: () => screen.close(dev, w, opt, pf.names),
       }[w.do]());
-    } catch (e) { if (e instanceof Cancelled) throw e; pf.log?.(String(e)); r = { summary: screen.sorry(e, { ...opt, did: ['press', 'type', 'key', 'close', 'check', 'dismiss', 'back', 'copy', 'desktop'].includes(w.do) }) }; }
+    } catch (e) { if (e instanceof Cancelled) throw e; pf.log?.(String(e)); r = { summary: screen.sorry(e, { ...opt, did: ['press', 'type', 'key', 'close', 'check', 'extras', 'dismiss', 'back', 'copy', 'desktop'].includes(w.do) }) }; }
     if (n !== this.stops) throw new Cancelled();
     if (!r) return false;
     if (w.part) r = { ...r, details: ['말씀하신 것만 골라서 들으시거나 여러 단계를 맡기시려면 AI를 연결해야 해요. AI 연결해 줘라고 하세요.', ...(r.details ?? [])] };

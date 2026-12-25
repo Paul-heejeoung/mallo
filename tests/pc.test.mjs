@@ -101,6 +101,17 @@ test('커서가 있는 자리, 입력칸, 빠진 칸을 알려 주고 칸으로 
 test('체크 상자를 켜고 끈다. 이미 그렇게 되어 있으면 누르지 않는다', async () => {
   const on = (name, id) => { const s = NOTE(); if (name === 'tap' && id === 6) s.items[5].checked = true; return s; }, x = await mk({ after: on }); await all(x.m, '중요 체크해 줘'); assert.deepEqual(x.did, [['tap', 6]]); assert.match(x.p.all(), /중요, 선택했어요/); await all(x.m, '중요 체크해 줘'); assert.match(x.p.all(), /이미 선택되어 있어요/); assert.equal(x.did.length, 1); await all(x.m, '광고 받기 체크 빼 줘'); assert.match(x.p.all(), /광고 받기라는 체크 상자를 찾지 못했어요\. 지금 창에 있는 것은 중요예요/);
 });
+test('설치할 때 딸려 오는 것은 하나씩 여쭤 뺀다. 꼭 필요한 동의는 두고, 체크된 것을 들려준다', async () => {
+  const S = () => ({ title: '설치', app: 'setup', window: '설치', wid: 7, more: false, items: [T(1, '함께 설치할 항목'), ...[['이용약관에 동의합니다 (필수)', true], ['네이버를 시작 페이지로 설정', true], ['쇼핑 도우미 설치', true], ['바탕 화면에 바로 가기 만들기', false]].map(([label, checked], i) => ({ id: i + 2, role: '체크', label, checked, tap: true })), B(9, '다음')] });
+  const x = await mk(); x.now = S(); const pc = x.p.phone; pc.tap = async (id) => { x.did.push(['tap', id]); const e = x.now.items.find((y) => y.id === id); e.checked = !e.checked; return x.now; };
+  await all(x.m, '체크된 거 뭐 있어'); assert.match(x.p.all(), /체크된 것은 3개예요/); assert.deepEqual(x.did, []);
+  await all(x.m, '같이 깔리는 프로그램 있으면 체크 빼 줘'); assert.match(x.m.pending.question, /네이버를 시작 페이지로 설정이 체크되어 있어요\. 뺄까요/); await all(x.m, '네'); assert.match(x.m.pending.question, /쇼핑 도우미 설치/); await all(x.m, '아니요');
+  assert.deepEqual(x.did, [['tap', 3]]); assert.match(x.p.all(), /네이버를 시작 페이지로 설정을 뺐어요\. 쇼핑 도우미 설치는 그대로 두었어요/);
+});
+test('열려 있지 않은 프로그램을 꺼 달라고 하시면 그렇다고 한다. 맨 위로 가면 거기까지만 말한다', async () => {
+  const x = await mk({ wins: [{ wid: 7, title: '메모장', window: '편지', front: true }] }); await all(x.m, '크롬 꺼 줘'); assert.match(x.p.all(), /크롬은 열려 있지 않아요/); assert.doesNotMatch(x.p.all(), /AI/); assert.deepEqual(x.did, []);
+  await all(x.m, '맨 위로 가 줘'); assert.match(x.p.spoken.at(-1)?.text ?? x.p.spoken.at(-1), /^맨 위로 왔어요\.$/);
+});
 test('팝업은 닫기 버튼으로 닫고, 없으면 ESC를 누른다. 예매 취소 같은 버튼은 누르지 않는다', async () => {
   const web = (...more) => ({ title: '크롬, 극장', app: 'c', window: '극장', wid: 3, items: [T(1, '공지'), { id: 2, role: '링크', label: '오늘 하루 보지 않기', tap: true }, B(3, '닫기'), B(4, '닫기', { bar: true }), ...more], more: false }), gone = { ...web(), items: [T(1, '공연 목록')] };
   { const x = await mk({ after: gone }); x.now = web(); await all(x.m, '팝업 닫아 줘'); assert.deepEqual(x.did, [['tap', 3]]); assert.match(x.p.all(), /^닫았어요/m); } { const x = await mk({ after: gone }); x.now = web(); await all(x.m, '이 팝업 닫아 줘. 오늘 하루 안 보기로'); assert.deepEqual(x.did, [['tap', 2]]); }
