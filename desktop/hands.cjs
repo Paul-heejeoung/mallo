@@ -1,7 +1,7 @@
 // 다른 프로그램의 화면을 읽고 누르는 작은 도우미(hands/)와 이야기한다. 부탁도 답도 한 줄에 하나씩, JSON이다.
 const { spawn } = require('node:child_process'), fs = require('node:fs'), readline = require('node:readline');
 
-const NAMES = new Set(['ready', 'ask', 'skip', 'front', 'windows', 'go', 'look', 'tap', 'type', 'key', 'scroll', 'see', 'picture', 'photo', 'point', 'raise', 'apps', 'say', 'quiet']);
+const NAMES = new Set(['ready', 'ask', 'skip', 'front', 'windows', 'go', 'look', 'tap', 'aim', 'type', 'key', 'scroll', 'see', 'picture', 'photo', 'point', 'raise', 'apps', 'say', 'quiet']);
 class Hands {
   constructor(file, args = [], log = () => {}) { Object.assign(this, { file, args, log }); this.n = 0; this.wait = new Map(); }
   available() { return fs.existsSync(this.file); }

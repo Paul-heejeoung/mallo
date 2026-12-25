@@ -31,6 +31,11 @@ try {
     await tap('버튼', '저장'); await w.said(/누름 저장/); find(v, '글', '누름 저장'); await tap('체크', '알림 받기'); assert.ok(find(v, '체크', '알림 받기').checked); await tap('스위치', '어두운 화면'); await w.said(/스위치 true/); await tap('라디오', '편도'); await w.said(/고름 편도/); await tap('탭', '소리'); find(v, '글', '소리 설정입니다');
     await assert.rejects(tap('버튼', '보내기'), /지금은 누를 수 없는/); v = await h.ask({ do: 'look' });
   });
+  await step('대 놓기: 누르지 않고 키보드의 자리만 옮긴다', async () => {
+    v = await h.ask({ do: 'look' }); const hits = () => w.log.filter((l) => /누름 저장/.test(l)).length, had = hits(), r = await h.raw({ do: 'aim', item: id('버튼', '저장') }); console.log('저장 버튼', JSON.stringify(r)); await wait(300); assert.equal(hits(), had, '누르지 않았다');
+    if (r.ok) { assert.equal(r.v.key, 'space'); await h.ask({ do: 'key', keys: 'space' }); await wait(300); assert.equal(hits(), had + 1, '스페이스로 눌린다'); } else assert.match(r.why, /그 자리로 옮기지 못했습니다/); // 맥은 '키보드 탐색'이 꺼져 있으면 버튼에 키보드가 가지 않는다
+    v = await h.ask({ do: 'look' }); const t = await h.ask({ do: 'aim', item: id('입력칸', '이름') }); assert.equal(t.key, null); await assert.rejects(h.ask({ do: 'aim', item: id('버튼', '보내기') }), /옮기지 못했습니다/);
+  });
   await step('쓰기: 한 줄, 여러 줄, 비밀번호 칸, 엔터', async () => {
     v = await h.ask({ do: 'type', item: id('입력칸', '이름'), text: '박하늘 mallo 123', enter: true }); await w.said(/엔터 박하늘 mallo 123/); assert.equal(find(v, '입력칸', '이름').value, '박하늘 mallo 123');
     v = await h.ask({ do: 'type', item: id('입력칸', '메모'), text: '새로 넣은 글' }); print(v); const t = v.items.map((x) => x.label).join(' '); assert.ok(t.includes('첫 줄입니다.') && t.includes('새로 넣은 글'));
@@ -94,6 +99,13 @@ try {
       v = await h.ask({ do: 'type', item: find(v, '입력칸', '남길 말').id, text: ' 덧붙임' }); assert.ok(v.items.some((x) => /덧붙임/.test(`${x.label}${x.value ?? ''}`)), '여러 줄 칸');
       v = await h.ask({ do: 'tap', item: find(v, '버튼', '상자 버튼').id }); assert.ok(v.items.some((x) => x.label === '상자 눌림'));
       v = await h.ask({ do: 'scroll', dir: 'down' }); const top = () => v.items.filter((x) => !x.bar).slice(0, 4).map((x) => x.label); console.log('넘긴 뒤', top()); const news = v.items.map((x) => x.label.match(/^소식 (\d+)$/)?.[1]).filter(Boolean).map(Number); if (v.items.some((x) => x.label === '기차 시간표')) { await wait(3000); v = await h.ask({ do: 'look' }); console.log('3초 뒤', top()); assert.fail('넘어감'); } assert.ok(news[0] <= 9, `건너뛴 글이 있음: 소식 ${news[0]}부터`);
+      // 이어서 넘겨도 앞 화면의 마지막 글이 다음 화면에 남아 있고, 도로 올리면 처음으로 돌아온다
+      const nums = () => v.items.map((x) => x.label.match(/^소식 (\d+)$/)?.[1]).filter(Boolean).map(Number);
+      for (let i = 0; i < 3; i++) { const a = nums(), t = Date.now(); v = await h.ask({ do: 'scroll', dir: 'down' }); const b = nums(); console.log(`이어 넘기기 ${a[0]}~${a.at(-1)} → ${b[0]}~${b.at(-1)} ${Date.now() - t}ms`); assert.ok(b.at(-1) > a.at(-1), '아래로 넘어감'); assert.ok(b[0] <= a.at(-1) + 1, `건너뛴 글이 있음: ${a.at(-1)} 다음이 ${b[0]}`); }
+      let ups = 0; while (!v.items.some((x) => x.label === '기차 시간표') && ups < 12) { const a = nums(); v = await h.ask({ do: 'scroll', dir: 'up' }); ups++; const b = nums(); if (b.length) assert.ok(b.at(-1) >= a[0] - 1, `올릴 때 건너뛴 글: ${b.at(-1)} 다음이 ${a[0]}`); } console.log(`${ups}번 올려 처음으로`); find(v, '제목', '기차 시간표');
+      // 대 놓기: 누르지 않고 옮기고, 알려 준 키로 눌린다
+      const k = await h.ask({ do: 'aim', item: find(v, '링크', '빠른 기차').id }); assert.equal(k.key, 'enter'); const s = await h.ask({ do: 'aim', item: find(v, '버튼', '조회').id }); assert.equal(s.key, 'space'); v = await h.ask({ do: 'look' }); assert.ok(v.items.some((x) => x.label === '상자 눌림'), '누르지 않았다');
+      v = await h.ask({ do: 'key', keys: 'space' }); assert.ok(v.items.some((x) => /찾는 중/.test(x.label)), '스페이스로 눌린다');
     });
     if (run) run.kill(); else try { sh('pkill', ['-x', bin]); } catch { /* 벌써 꺼졌다 */ } await wait(1500);
   }
