@@ -33,8 +33,8 @@ static class App {
             case "eye": Lines(Eye, true); Thread.Sleep(Timeout.Infinite); break;
             case "wpf": var w = Wpf(); Lines(q => w.Dispatcher.Invoke(Take), true); new W.Application().Run(w); break;
             default:
-                Application.EnableVisualStyles(); var f = a[0] == "form" ? Usual() : a[0] == "drawn" ? Drawn() : a[0] == "hang" ? Hang(a.Length > 1) : a[0] == "slow" ? Slow() : new Form { Text = a[1], Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(300, 200) };
-                if (a[0] == "plain" || a[0] == "old") f.Controls.Add(new TextBox { AccessibleName = "말씀", Bounds = new Rectangle(20, 20, 300, 24) });
+                Application.EnableVisualStyles(); var f = a[0] == "form" ? Usual() : a[0] == "drawn" ? Drawn() : a[0] == "hang" ? Hang(a.Length > 1) : a[0] == "slow" ? Slow() : a[0] == "cold" ? new Cold { Text = a[1], Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(300, 200) } : new Form { Text = a[1], Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(300, 200) };
+                if (a[0] == "plain" || a[0] == "old" || a[0] == "cold") f.Controls.Add(new TextBox { AccessibleName = "말씀", Bounds = new Rectangle(20, 20, 300, 24) });
                 if (a[0] == "old") { var o = new Form { Text = a[1], FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Location = new Point(600, 400), Size = Size.Empty }; o.Show(); o.Size = Size.Empty; f.Owner = o; } // 델파이로 만든 옛 프로그램처럼, 이름이 같고 크기가 없는 주인 창이 보이는 채로 뒤에 있다
                 f.Shown += (s, e) => Print(new { hwnd = f.Handle.ToInt64(), pid = Process.GetCurrentProcess().Id });
                 if (a.Length < 3) Lines(q => f.Invoke((Func<object>)(() => Tell(q, f))), true); Application.Run(f); break;
@@ -98,6 +98,7 @@ static class App {
     static void Nap(string why) { log.Add(why); Thread.Sleep(14000); log.Add("깸"); }
     sealed class Slug : Control { protected override AccessibleObject CreateAccessibilityInstance() => new Slow1(this); sealed class Slow1 : ControlAccessibleObject { public Slow1(Control c) : base(c) { } public override string Name { get { if (sly) Thread.Sleep(3000); return "느린 이름"; } set { } } public override AccessibleRole Role => AccessibleRole.StaticText; } }
     sealed class Lazy : ListBox { protected override void WndProc(ref Message m) { if (sly && (m.Msg == 0x115 || m.Msg == 0x197 || m.Msg == 0x20A)) { sly = false; Nap("넘김"); } base.WndProc(ref m); } }
+    /** 막 켜져, 화면을 처음 묻는 말에는 2초 넘게 걸려 답하는 창 */ sealed class Cold : Form { bool woke; protected override void WndProc(ref Message m) { if (m.Msg == 0x3D && (int)m.LParam.ToInt64() == -25 && !woke) { woke = true; Thread.Sleep(2400); } base.WndProc(ref m); } }
     sealed class Still : Form { protected override void WndProc(ref Message m) { if (sly && m.Msg == 0) Thread.Sleep(2200); base.WndProc(ref m); } }
     static Form Slow() {
         var f = new Still { Text = "느린 창", ClientSize = new Size(500, 400), StartPosition = FormStartPosition.Manual, Location = new Point(180, 120), KeyPreview = true }; f.KeyDown += (s, e) => { if (e.KeyCode == Keys.F9) Nap("키"); };
