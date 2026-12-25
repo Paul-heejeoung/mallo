@@ -41,10 +41,10 @@
 <section id="settings" class="page" aria-labelledby="h-set" hidden>
   <button type="button" class="back">대화로 돌아가기</button>
   <h1 id="h-set" tabindex="-1">설정</h1>
-  <p id="keys" hidden>어디서든 컨트롤, 시프트, 스페이스를 함께 누르면 들어요. ESC 키를 누르면 멈춰요.</p>
+  <p id="keys" hidden></p>
     <div class="group own" id="tone"><h2>말로 목소리</h2>
     <div class="set"><label for="s-rate">말 빠르기</label><select id="s-rate"><option value="0.7">아주 천천히</option><option value="0.85">천천히</option><option value="1">보통</option><option value="1.2">조금 빠르게</option><option value="1.4">빠르게</option><option value="1.7">꽤 빠르게</option><option value="2">아주 빠르게, 두 배</option><option value="2.5">두 배 반</option><option value="3">가장 빠르게, 세 배</option></select></div>
-    <div class="set"><label for="s-tone">목소리</label><select id="s-tone" aria-describedby="tone-note"><option value="">기본 목소리</option></select><p id="tone-note" hidden></p></div>
+    <div class="set"><label for="s-tone">목소리 <span id="tone-note" class="note" hidden></span></label><select id="s-tone"><option value="">기본 목소리</option></select></div>
     <button type="button" id="hear">들어 보기</button>
     </div>
   <div class="group" id="on"><h2>지금 켜진 것</h2><ul id="on-list"></ul></div>
@@ -54,6 +54,11 @@
     <div class="set own"><label for="s-length">말 길이</label><select id="s-length"><option value="short">결론만 짧게</option><option value="normal">결론 먼저, 하나씩</option><option value="long">끝까지 이어서</option></select></div>
     <div class="set"><label for="s-listen">물어본 뒤 바로 듣기</label><select id="s-listen"><option value="on">바로 들어요</option><option value="off">말하기 버튼을 눌러야 들어요</option></select></div>
     <div class="set"><label for="s-follow">답한 뒤 이어서 듣기</label><select id="s-follow"><option value="on">말로 부탁하면 이어서 들어요</option><option value="off">듣지 않아요</option></select></div>
+    </details>
+    <details class="group" id="pc" hidden>
+    <summary><h2>컴퓨터에서 쓰기</h2></summary>
+    <div class="set"><label for="s-key">말로를 부르는 단축키</label><select id="s-key"></select></div>
+    <div class="set"><label for="s-start">컴퓨터를 켤 때</label><select id="s-start"><option value="off">말로를 켜지 않아요</option><option value="on">말로도 함께 켜요</option></select></div>
     </details>
     <details class="group">
     <summary><h2>개인정보</h2></summary>
@@ -68,11 +73,11 @@
     </details>
     <details class="group">
     <summary><h2>나에 대해</h2></summary>
-    <div class="set"><label for="s-about">말로가 알아 두면 좋은 것</label><textarea id="s-about" rows="3" aria-describedby="about-note"></textarea><p id="about-note">예: 수원에 살아요. 안내견과 함께 다녀요. 주민번호나 비밀번호는 적지 마세요.</p></div>
+    <div class="set"><label for="s-about">말로가 알아 두면 좋은 것 <span class="note">예: 수원에 살아요. 안내견과 함께 다녀요. 주민번호나 비밀번호는 적지 마세요.</span></label><textarea id="s-about" rows="3"></textarea></div>
     </details>
 </section>
 </main>
-<div id="announce" class="sr" aria-live="polite"></div>
+<div id="announce" class="sr" role="status" aria-live="polite"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

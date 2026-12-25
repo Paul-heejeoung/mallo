@@ -36,11 +36,11 @@ export class Speaker {
     return this.#voice(out);
   }
   /** 잇달아 올라온 글은 한 덩어리로 모아, 초점을 한 번만 옮긴다 */
-  #lead(text) {
-    this.fresh += ` ${text}`; clearTimeout(this.leading);
+  #lead(text, away = false) {
+    this.fresh += ` ${text}`; this.away = away; clearTimeout(this.leading);
     this.leading = setTimeout(() => this.#flush(), Math.max(140, this.readyAt - Date.now()));
   }
-  #flush() { clearTimeout(this.leading); if (!this.fresh) return 0; const n = this.fresh.length; this.fresh = ''; this.unread = n; this.emit({ type: 'focus' }); return n; }
+  #flush() { clearTimeout(this.leading); if (!this.fresh) return 0; const n = this.away ? 0 : this.fresh.length; this.fresh = ''; this.unread = n; this.emit({ type: 'focus', ...(this.away ? { away: true } : {}) }); this.away = false; return n; }
   /** 화면 낭독기가 방금 올린 글을 다 읽을 때까지 기다린다. 다른 화면을 열거나 마이크를 켜기 전에 부른다 */
   async settled() {
     if (!this.reader) return;
@@ -51,13 +51,14 @@ export class Speaker {
     await Promise.race([this.platform.reader?.quiet ? this.platform.reader.quiet(guess) : wait(guess), over]); off = true;
   }
 
-  /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. */
-  async present({ summary, details = [], private: priv = false, first = false }) {
-    if (this.hush) { this.missed.push({ show: { summary, details, private: priv, first } }); return 'stopped'; }
+  /** 결과를 전한다. summary 먼저, details는 '다음'으로 하나씩. moved: 컴퓨터에서 다른 창이 앞에 떠서, 화면 낭독기가 그 창을 읽고 있다 */
+  async present({ summary, details = [], private: priv = false, first = false, moved = false }) {
+    if (this.hush) { this.missed.push({ show: { summary, details, private: priv, first, moved } }); return 'stopped'; }
     // 글 대신 {text: 함수, done}도 받는다. "3분 전"처럼 때에 따라 바뀌는 글은 들려드리는 순간에 만든다
     const items = [summary, ...details].filter((t) => t && (t.text || String(t).trim())).map((t) => (t.text ? { get text() { return t.text(); }, private: priv, done: t.done, talk: t.talk } : { text: String(t), private: priv }));
     if (!items.length) return;
     this.deck = { items, at: 0, t: this.gate.now(), first }; // first: 결론이 첫 항목을 품고 있다. 다음 것이 두 번째다
+    if (this.reader && moved && this.platform.pc) return this.#leave(items[0]);
     if (this.reader) return this.#lay(items);
     this.emit({ type: 'answer', items: items.map((it) => ({ text: this.#covered(it), private: this.#level(it) > 0 })) });
     this.platform.signal(this.#level(items[0]) ? 'private' : 'done');
@@ -78,6 +79,11 @@ export class Speaker {
   #heard(...l) { for (const x of l) { x.heard = true; x.done?.(); } this.held = this.held.filter((x) => !l.includes(x)); }
 
   #covered(it) { if (!this.#level(it)) return speakable(plain(it.text)); const m = mask(it.text); return m.spans.length && !whole(it) ? speakable(plain(m.text)) : '개인적인 내용이라 가려 두었어요.'; }
+  /** 새로 뜬 창은 화면 낭독기가 스스로 읽는다. 한 일만 대화에 적어 두고 초점은 빼앗지 않는다 */
+  #leave(it) {
+    this.last = it; it.heard = true; this.platform.signal('done');
+    this.emit({ type: 'answer', items: [{ text: speakable(plain(mask(it.text).text)) }] }); this.#lead(it.text, true); return 'done';
+  }
   /** 화면 낭독기용: 물어볼 것을 먼저 묻고, 결론과 자세한 내용을 한꺼번에 올린다. 넘기는 것은 화면 낭독기의 손짓이 한다 */
   async #lay(items) {
     this.last = items[0];
