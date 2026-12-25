@@ -4,7 +4,7 @@ using UIA; using Windows.Graphics.Imaging; using Windows.Media.Ocr;
 static class Probe {
     [STAThread] static void Main(string[] a) {
         SetProcessDpiAwarenessContext(new IntPtr(-4)); Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
-        switch (a[0]) { case "win": Win(); break; case "wpf": Wpf(); break; case "read": Console.WriteLine(Read(New(), new IntPtr(long.Parse(a[1])))); break; case "block": Block(); break; case "front": Front(); break; case "ocr": Ocr(); break; case "desk": Desk(); break; case "try": Try(int.Parse(a[1]), new IntPtr(long.Parse(a[2]))); break; case "draw": Draw(); break; case "native": Native(); break; case "front2": Front2(); break; case "hold": Hold(); break; case "thin": Thin(); break; case "speed": Speed(); break; }
+        switch (a[0]) { case "win": Win(); break; case "wpf": Wpf(); break; case "read": Console.WriteLine(Read(New(), new IntPtr(long.Parse(a[1])))); break; case "block": Block(); break; case "front": Front(); break; case "ocr": Ocr(); break; case "desk": Desk(); break; case "try": Try(int.Parse(a[1]), new IntPtr(long.Parse(a[2]))); break; case "draw": Draw(); break; case "native": Native(); break; case "front2": Front2(); break; case "hold": Hold(); break; case "thin": Thin(); break; case "speed": Speed(); break; case "tall": Tall(); break; case "love": Love(); break; }
     }
     static void P(string s) { Console.WriteLine(s); Console.Out.Flush(); }
     static IUIAutomation2 New() { IUIAutomation2 u = new CUIAutomation8(); u.ConnectionTimeout = 2000; u.TransactionTimeout = 2500; return u; }
@@ -104,6 +104,26 @@ static class Probe {
         } catch (Exception e) { P($"{when} | {way}: {e.Message}"); } finally { if (x != null) { x.Kill(); x.WaitForExit(); } File.Delete("high.flag"); Thread.Sleep(500); if (when == "시작 메뉴" && GetForegroundWindow() != A) { Ask(typist, "press 27"); Thread.Sleep(600); } } }
         a.Kill(); hand.Kill(); typist.Kill();
     }
+    // 관리자 권한 창에서 단축키를 누르셨을 때, 그 단축키를 등록해 둔 보통 권한 프로그램은 앞으로 나올 수 있나
+    static void Tall() {
+        new Thread(() => { for (;; Thread.Sleep(30)) if (File.Exists("tall.key")) { File.Delete("tall.key"); foreach (var (k, up) in new[] { (17, false), (16, false), (32, false), (32, true), (16, true), (17, true) }) { SendInput(1, new[] { K(k, up) }, 40); Thread.Sleep(15); } } }) { IsBackground = true }.Start();
+        for (;;) { while (!File.Exists("tall.flag")) Thread.Sleep(50); var f = new Form { Text = "관리자 창", Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(240, 160) }; var w = new System.Windows.Forms.Timer { Interval = 50, Enabled = true }; w.Tick += (s, e) => { if (!File.Exists("tall.flag")) f.Close(); }; f.Shown += (s, e) => Raise(f.Handle); Application.Run(f); w.Dispose(); }
+    }
+    sealed class Caller : Form {
+        public int late; public bool mine; public readonly ManualResetEventSlim rang = new ManualResetEventSlim();
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x312) { rang.Set(); if (mine) { if (late == 0) Up(); else { var t = new System.Windows.Forms.Timer { Interval = late, Enabled = true }; t.Tick += (s, e) => { t.Dispose(); Up(); }; } } } base.WndProc(ref m); }
+        void Up() { if (WindowState == FormWindowState.Minimized) ShowWindowAsync(Handle, 9); SetForegroundWindow(Handle); }
+    }
+    static void Love() {
+        Caller c = null; IntPtr h = IntPtr.Zero; var up = new ManualResetEventSlim(); var ui = new Thread(() => { c = new Caller { Text = "말로", Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(20, 20) }; c.Shown += (s, e) => { h = c.Handle; P($"단축키 등록 {RegisterHotKey(h, 1, 2 | 4 | 0x4000, 32)}"); up.Set(); }; Application.Run(c); }) { IsBackground = true }; ui.SetApartmentState(ApartmentState.STA); ui.Start(); up.Wait();
+        var hand = Go(me, "hold", out _); string Ask(string s) { hand.StandardInput.WriteLine(s); hand.StandardInput.Flush(); return hand.StandardOutput.ReadLine(); }
+        foreach (var when in new[] { "보통 창", "관리자 창" }) foreach (var small in new[] { false, true }) foreach (var (who, late) in new[] { ("스스로", 0), ("스스로", 300), ("스스로", 1500), ("도우미", 0), ("도우미", 300) }) { Process x = null; try {
+            c.Invoke((Action)(() => { c.WindowState = small ? FormWindowState.Minimized : FormWindowState.Normal; c.mine = who == "스스로"; c.late = late; c.rang.Reset(); }));
+            if (when == "보통 창") { x = Go(app, "plain 나", out var X); Raise(X); } else { File.WriteAllText("tall.flag", ""); Thread.Sleep(1500); }
+            var was = GetForegroundWindow(); File.WriteAllText("tall.key", ""); bool rang = c.rang.Wait(3000); string said = ""; if (who == "도우미" && rang) { Thread.Sleep(late); said = Ask($"in 0 {h.ToInt64()}"); } else Thread.Sleep(late + 600); var f = GetForegroundWindow(); P($"{when} | {(small ? "내려 둔" : "뒤에 있는")} 말로 | {who} {late}ms 뒤: 단축키 {(rang ? "받음" : "못 받음")}, {(f == h ? "앞으로 나옴" : "못 나옴")} (앞서 {Title(was)}, 지금 {Title(f)}) {said}");
+        } catch (Exception e) { P($"{when}: {e.Message}"); } finally { if (x != null) { x.Kill(); x.WaitForExit(); } File.Delete("tall.flag"); Thread.Sleep(500); } }
+        hand.Kill(); Process.GetCurrentProcess().Kill();
+    }
     // 층층이 물을 때와 한꺼번에 물을 때
     static void Speed() {
         foreach (var what in new[] { "form", "wpf" }) { var p = Go(app, what, out var h); try { Raise(h); Thread.Sleep(1000); var u = New(); u.TransactionTimeout = 20000; int[] all = { 30001, 30003, 30005, 30008, 30010, 30011, 30012, 30013, 30019, 30020, 30024, 30031, 30040, 30045, 30046, 30047, 30048, 30049, 30050, 30055, 30057, 30058, 30070, 30079, 30086, 30101, 30173 }, few = { 30001, 30003, 30005, 30010, 30019, 30020 };
@@ -153,7 +173,7 @@ static class Probe {
     static string Title(IntPtr h) { var s = new StringBuilder(300); GetWindowTextW(h, s, 300); return s.ToString(); } static string Class(IntPtr h) { var s = new StringBuilder(300); GetClassNameW(h, s, 300); return s.ToString(); }
     delegate bool Each(IntPtr h, IntPtr l); struct MSG { public IntPtr h; public uint message; public IntPtr w, l; public uint time; public int x, y, z; }
     [StructLayout(LayoutKind.Explicit, Size = 40)] struct INPUT { [FieldOffset(0)] public uint type; [FieldOffset(8)] public int dx; [FieldOffset(12)] public int dy; [FieldOffset(20)] public uint mflags; [FieldOffset(8)] public ushort vk; [FieldOffset(10)] public ushort scan; [FieldOffset(12)] public uint kflags; }
-    [DllImport("user32")] static extern bool SetProcessDpiAwarenessContext(IntPtr c); [DllImport("user32")] static extern bool EnumWindows(Each f, IntPtr l); [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32")] static extern bool IsHungAppWindow(IntPtr h); [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+    [DllImport("user32")] static extern bool SetProcessDpiAwarenessContext(IntPtr c); [DllImport("user32")] static extern bool ShowWindowAsync(IntPtr h, int how); [DllImport("user32")] static extern bool EnumWindows(Each f, IntPtr l); [DllImport("user32")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32")] static extern bool IsHungAppWindow(IntPtr h); [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n); [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n); [DllImport("user32")] static extern IntPtr GetForegroundWindow(); [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32")] static extern bool AttachThreadInput(uint a, uint b, bool on); [DllImport("kernel32")] static extern uint GetCurrentThreadId(); [DllImport("user32")] static extern uint SendInput(uint n, INPUT[] a, int size); [DllImport("user32")] static extern uint MapVirtualKeyW(uint c, uint t); [DllImport("user32")] static extern bool RegisterHotKey(IntPtr h, int id, uint mod, uint vk); [DllImport("user32")] static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32")] static extern bool PeekMessageW(out MSG m, IntPtr h, uint a, uint b, uint how); [DllImport("user32")] static extern IntPtr DispatchMessageW(ref MSG m); [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(uint ex, string cls, string name, uint style, int x, int y, int w, int h, IntPtr up, IntPtr menu, IntPtr inst, IntPtr p); [DllImport("user32")] static extern bool DestroyWindow(IntPtr h); [DllImport("user32")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint how);
