@@ -13,7 +13,7 @@ import { josa } from './text.js';
 import * as eyes from './eyes.js';
 import * as update from './update.js';
 import * as photo from './photo.js';
-import { urgent, advice, cross } from './urgent.js';
+import { urgent, advice, cross, eased } from './urgent.js';
 import * as basic from './basic.js';
 import * as lite from './lite.js';
 import { detect, isHealth } from './privacy.js';
@@ -674,7 +674,7 @@ export class Mallo {
   async #urgent(u, text) {
     const pf = this.platform;
     if (pf.pc || !pf.phone && !pf.eyes) { await this.speaker.say(advice(u)); return this.#call(u.to); } // 여쭙는 동안 시간만 간다
-    if (await this.#sure(`${advice(u)} 전화 앱을 열어 드릴까요?`, (t) => (urgent(t) ? { as: 'yes' } : null)) === true) return this.#call(u.to);
+    if (await this.#sure(`${advice(u)} 전화 앱을 열어 드릴까요?`, (t) => (eased(t) ? { as: 'no' } : urgent(t) ? { as: 'yes' } : null)) === true) return this.#call(u.to);
     if (u.why === 'sad') return this.speaker.say('네. 힘드실 때 언제든 다시 말씀해 주세요.');
     await this.speaker.say(`네, 열지 않을게요. 급해지면 ${u.to.split('').join(' ')} 불러 줘라고 말씀하세요.`, { remember: false });
     return this.ai ? this.#task(text) : undefined; // 급하지 않으시면 물어보신 것으로 듣는다

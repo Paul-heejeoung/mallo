@@ -1,5 +1,5 @@
 // 부탁을 알아듣고 답하는 말. AI가 없는 기본판 휴대폰에서도 "못 해요"로 끝나지 않고 다음 길을 드리는지 본다.
-import test from 'node:test'; import assert from 'node:assert/strict'; import { fake, boot, until } from './fake.mjs'; import { urgent } from '../core/urgent.js'; import { untimed } from '../core/alarms.js'; import { mask, Vault } from '../core/privacy.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { fake, boot, until } from './fake.mjs'; import { urgent, advice } from '../core/urgent.js'; import { untimed } from '../core/alarms.js'; import { mask, Vault } from '../core/privacy.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), AT = new Date(2026, 11, 28, 9, 12).getTime();
 /** 한마디 하고, 말로가 다 하거나 새로 여쭐 때까지 */
 const say = async (m, t) => { const was = m.pending; let end = false; m.hear(t).finally(() => { end = true; }).catch(() => {}); await until(() => m.pending && m.pending !== was || end && !m.busy); await wait(8); };
@@ -22,6 +22,18 @@ test('다치거나 위험하다는 말은 급한 말로, 이야기나 묻는 말
   for (const t of ['가슴이 너무 아파', '가슴이 답답하고 숨이 차', '숨쉬기가 힘들어', '넘어져서 못 일어나겠어', '엄마가 넘어졌어', '침대에서 떨어졌어', '선로에 떨어졌어', '피가 안 멈춰', '머리를 부딪쳤어', '다리가 부러진 것 같아', '쓰러질 것 같아', '가스 냄새가 나', '타는 냄새가 나는데 어떡해', '집에 연기가 가득해', '약을 잘못 먹었어', '약을 두 번 먹은 것 같아', '락스를 물인 줄 알고 마셨어', '목에 떡이 걸렸어', '길을 잃었어', '길 잃어버렸어 도와줘', '도와줘요 급해요']) assert.equal(urgent(t)?.to, '119', t);
   for (const t of ['도둑이 들었어', '누가 자꾸 따라와']) assert.equal(urgent(t)?.to, '112', t); assert.equal(urgent('죽고 싶어')?.to, '109');
   for (const t of ['가스 냄새 없애는 방법', '숨이 차는 이유가 뭘까', '피가 나는 꿈을 꿨어', '드라마에서 주인공이 쓰러졌어', '가슴 아픈 노래 틀어 줘', '아침에 못 일어나겠어', '못 일어나겠어', '주가가 떨어졌어', '휴대폰이 침대에서 떨어졌어', '화분이 넘어졌어', '딸한테 넘어졌다고 카톡 보내 줘', '커피가 너무 많이 나왔어', '약을 잘못 먹으면 어떻게 돼', '약 먹었어', '넘어질 뻔했어', '어제 머리를 부딪쳤어', '길 찾아 줘', '가방을 잃어버렸어', '배고파 죽겠어', '도와줘', '누가 왔어', '예약을 두 번 했어', '손흥민이 다쳤어?']) assert.equal(urgent(t), null, t);
+});
+test('급한 말은 사투리로 하셔도, 말이 조금 달라도 알아듣는다', () => {
+  for (const t of ['가슴이 마이 아프다', '가심이 답답혀', '가슴이 쥐어짜듯이 아파', '심장이 너무 빨리 뛰어', '숨을 쉴 수가 없어', '아기가 숨을 안 쉬어', '넘어져서 못 일나겄다', '넘어졌는데 일어날 수가 없어', '화장실에서 미끄러졌어', '계단 내려오다가 넘어졌어', '화분 옮기다가 넘어졌어', '허리를 다쳐서 못 움직이겠어', '한쪽 팔에 힘이 없어', '말이 어눌해', '정신을 잃었어', '피가 철철 나', '칼에 찔렸어', '뜨거운 국에 데었어', '까스 냄새가 나', '부엌에 불 붙었어', '콘센트에서 불꽃이 튀어', '목에 뭐가 걸렸어', '아이가 동전을 삼켰어', '다른 약을 먹었어', '약을 두 번 먹었는데 괜찮을까', '엘리베이터에 갇혔어', '화장실 문이 안 열려서 갇혔어', '차에 치였어', '교통사고 났어', '개한테 물렸어', '여기가 어딘지 모르겠어', '아파 죽을 것 같아', '응급실 가야 될 것 같아']) assert.equal(urgent(t)?.to, '119', t);
+  for (const t of ['누가 집에 들어왔어', '모르는 남자가 따라와', '누가 문을 따고 있어', '남편이 자꾸 때려', '신고해 줘']) assert.equal(urgent(t)?.to, '112', t); for (const t of ['죽는 게 나을 것 같아', '죽고 싶은 생각이 들어']) assert.equal(urgent(t)?.to, '109', t);
+  assert.match(advice(urgent('엘리베이터에 갇혔는데 어떡해')), /억지로 열지 마시고.*비상 호출 버튼.*1 1 9에/);
+});
+test('사람이 아니라 물건이나 동물 이야기면, 다친 데가 없다고 하시면 급한 말로 듣지 않는다', () => {
+  for (const t of ['물 떨어졌어', '냉장고에 물 떨어졌어', '휴대폰 물에 빠졌는데 어떡해', '리모컨 침대에서 떨어졌어', '화분 넘어졌어', '물컵 엎어졌어', '태풍에 나무 쓰러졌대', '강아지 다쳤어', '강아지가 비누 먹었어', '고양이가 베란다에 갇혔어', '은행 전산이 마비됐대', '담배 연기가 들어와', '목에 스카프 걸렸어', '넘어졌는데 안 다쳤어', '넘어졌는데 괜찮아', '하루에 약 두 번 먹었어', '오늘 약 두 번 먹었어', '엄마 약 드셨어', '허리가 너무 아파', '이가 아파 죽겠어', '배고파서 쓰러지겠어', '감동받아서 가슴이 터질 것 같아', '딸이 보고 싶어서 가슴이 아파', '손주가 말을 안 들어', '화면이 안 움직여', '이거 다 끝내고 싶어', '누가 자꾸 전화해', '택배 분실 신고해 줘', '산불 났어', '안경 어디 있는지 모르겠어', '사우나 40도야']) assert.equal(urgent(t), null, t);
+});
+test('119를 여쭙는 중에 괜찮아졌다고 하시면 열지 않는다', async () => {
+  for (const t of ['괜찮아졌어', '이제 안 아파', '그 정도는 아니야', '급한 건 아니야']) { const { m, p, opened } = await mk(); await all(m, '가슴이 너무 아파', t); assert.deepEqual(opened, [], t); assert.equal(m.pending, null, t); assert.match(p.all(), /열지 않을게요/, t); }
+  { const { m, p, opened } = await mk(); await say(m, '가슴이 너무 아파'); m.hear('괜찮아').catch(() => {}); await until(() => /헷갈려요/.test(p.all())); assert.deepEqual(opened, [], '사양인지 승낙인지 모르면 되묻는다'); assert.ok(m.pending); await m.stop(); }
 });
 test('급한 말에는 AI를 권하지 않고 119로 가는 길을 여쭌다', async () => {
   for (const t of ['가슴이 너무 아파', '넘어져서 못 일어나겠어', '가스 냄새가 나', '약을 잘못 먹었어', '길을 잃었어']) { const { m, p, opened } = await mk(); await say(m, t); assert.match(asks(m), /1 1 9에 전화하세요\. 전화 앱을 열어 드릴까요/, t); assert.doesNotMatch(p.all(), /AI/, t); assert.deepEqual(opened, [], '여쭙기 전에 열지 않는다'); await say(m, '네'); assert.deepEqual(opened, ['전화'], t); }
