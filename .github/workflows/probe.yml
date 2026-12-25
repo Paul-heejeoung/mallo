@@ -19,5 +19,5 @@ jobs:
       - uses: actions/checkout@v4
       - { uses: actions/download-artifact@v4, with: { name: probe, path: build/hands } }
       - { shell: powershell, run: "1..2 | ForEach-Object { Get-Process WWAHost, SystemPropertiesPerformance, wsl, OneDrive, OneDriveSetup -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 25 }" }
-      - { shell: bash, run: 'chcp.com 65001 > /dev/null; mkdir -p probe-out; build/hands/probe.exe tall & for w in love; do echo "== $w"; timeout 420 build/hands/hands-app.exe medium "$(cygpath -w build/hands/probe.exe)" $w | tee probe-out/$w.log || true; done; kill %1; true' }
+      - { shell: bash, run: 'chcp.com 65001 > /dev/null; mkdir -p probe-out; build/hands/probe.exe tall & for w in stuck; do echo "== $w"; timeout 1100 build/hands/hands-app.exe medium "$(cygpath -w build/hands/probe.exe)" $w | tee probe-out/$w.log || true; done; kill %1; true' }
       - { uses: actions/upload-artifact@v4, if: always(), with: { name: 'probe-out-${{ matrix.os }}', path: probe-out } }
