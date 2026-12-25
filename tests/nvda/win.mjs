@@ -110,3 +110,5 @@ export class Book {
 }
 /** 시작 단추 옆 실행 창으로 연다. 사람이 연 것처럼 새 창이 앞으로 온다 */
 export async function run(hands, line) { await hands.key('win+r'); await wait(1200); await hands.text(line); await wait(300); await hands.key('enter'); }
+/** 메모장을 연다. 막 켜진 윈도우에서는 실행 창이 늦게 뜨기도 한다 */
+export async function notepad(hands) { for (let i = 0; i < 4; i++) { await run(hands, 'notepad'); await wait(3500); if (/notepad/i.test((await hands.front()).app)) return; await hands.key('esc'); await wait(1500); } throw new Error('메모장이 열리지 않음'); }

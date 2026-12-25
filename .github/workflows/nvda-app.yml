@@ -29,7 +29,7 @@ jobs:
         run: gh release download $env:TAG -R ${{ github.repository }} -p '*win-x64.exe' -D dl
       - name: 소스 묶기
         if: inputs.from == 'source'
-        run: npm ci && npm run bundle
+        run: npm ci && npx install-electron && npm run bundle
       - name: 써 보기
         env: { ONLY: '${{ inputs.only }}', FROM: '${{ inputs.from }}' }
         run: |
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, architecture: x64 }
       - { name: 자리 차리기, run: ./tests/nvda/ready.ps1 }
-      - { name: 일렉트론 받기, run: npm ci }
+      - { name: 일렉트론 받기, run: npm ci && npx install-electron }
       - { name: 견주기, run: 'node tests/nvda/compare/compare.mjs --nvda nvda --electron node_modules\electron\dist\electron.exe --out nvda-compare' }
       - uses: actions/upload-artifact@v4
         if: always()

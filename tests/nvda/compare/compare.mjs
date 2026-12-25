@@ -1,12 +1,12 @@
 // 메모장이 앞에 있을 때 답을 들려주는 방법을 하나씩 해 보고, 무엇이 앞에 오고 무엇이 들리는지 견준다. 윈도우에서만 돈다.
 // 사용: node tests/nvda/compare/compare.mjs --nvda <NVDA 폴더> --electron <electron.exe> [--out 폴더]
 import { spawn } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-import { Hands, Book, startNvda, run, wait } from '../win.mjs';
+import { Hands, Book, startNvda, notepad as openNotepad, wait } from '../win.mjs';
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const out = path.resolve(arg('out') ?? 'nvda-compare'); fs.mkdirSync(out, { recursive: true });
 const hands = new Hands(); await hands.ready; const env = await hands.do('env'); await hands.do('lock', { ms: 200000 });
 const ear = await startNvda(path.resolve(arg('nvda')), out), book = new Book(out, ear, hands), rows = [];
-const app = spawn(path.resolve(arg('electron')), [path.dirname(fileURLToPath(import.meta.url))], { stdio: 'ignore' });
+const app = spawn(path.resolve(arg('electron')), [path.dirname(fileURLToPath(import.meta.url))], { stdio: 'inherit' }); app.on('error', (e) => console.log('시험용 앱이 켜지지 않음', e));
 const tell = async (o) => (await fetch('http://127.0.0.1:9444', { method: 'POST', body: JSON.stringify(o) })).json();
 const notepad = async () => { for (let i = 0; i < 5; i++) { await hands.do('raise', { app: 'notepad' }); await wait(700); if (/notepad/i.test((await hands.front()).app)) return; } throw new Error('메모장을 앞으로 가져오지 못함'); };
 const calm = () => ear.settle(Date.now(), { least: 300, quiet: 1200 });
@@ -19,7 +19,7 @@ function row(name, r, st, more = {}) {
 try {
   book.say(`# 다른 프로그램이 앞에 있을 때 답을 들려주는 방법 견주기 (${new Date().toISOString()})\n${JSON.stringify(env)}\n앞 창 막는 시간: ${(await hands.do('env')).lockMs}`);
   for (let i = 0; i < 60; i++) { try { await tell({}); break; } catch { await wait(500); } }
-  await run(hands, 'notepad'); await wait(3000); await calm();
+  await openNotepad(hands); await calm();
   const names = { now: '지금 말로: 뒤에 있는 창에서 초점만 옮김', show: '(가) show()+focus()', focus: '(가) focus()만', steal: '(가) app.focus({steal:true})', top: '(가) 항상 위로 켰다가 끄고 focus()', topTop: '(가) 항상 위 + moveTop + focus()', restore: '(가) 최소화했다가 되돌리고 focus()', small: '(나) 작은 새 창에 답', smallDialog: '(나) 작은 새 창, 대화상자로', live: '(다) 라이브 영역(polite), 뒤 창', alert: '(다) role=alert, 뒤 창', ariaNotify: '(다) ariaNotify, 뒤 창', topLive: '(다) 항상 위 창의 라이브 영역', topAlert: '(다) 항상 위 창의 role=alert', topNotify: '(다) 항상 위 창의 ariaNotify', corner: '(다) 초점을 받지 않는 작은 판(항상 위)의 라이브 영역', toast: '(다) 윈도우 알림에 답을 실음' };
   book.head('1. 메모장에 글을 쓰다가 3초 뒤에 답이 도착할 때');
   for (const [way, name] of Object.entries(names)) {

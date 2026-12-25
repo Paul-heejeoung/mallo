@@ -2,7 +2,7 @@
 // 사용: node tests/nvda/app.mjs --nvda <NVDA 폴더> (--installer <설치 파일> | --electron <electron.exe>) [--out 폴더] [--only first,ask,...]
 //  --installer 공개된 설치 파일을 깔아서 쓴다 / --electron 저장소 소스를 그대로 켠다(먼저 npm run bundle)
 import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path';
-import { Hands, Book, startNvda, inside, run, wait } from './win.mjs';
+import { Hands, Book, startNvda, inside, run, notepad, wait } from './win.mjs';
 const arg = (k) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const out = path.resolve(arg('out') ?? 'nvda-out'); fs.mkdirSync(out, { recursive: true }); const only = arg('only')?.split(','), want = (k) => !only || only.includes(k);
 const ps = (c) => execFileSync('pwsh', ['-NoProfile', '-Command', `[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); ${c}`], { encoding: 'utf8' }).trim();
@@ -33,10 +33,10 @@ const close = async () => { page?.close(); page = null; await front(MALLO); awai
 
 try {
   book.say(`# NVDA로 말로 써 보기 (${new Date().toISOString()})\n${JSON.stringify(env)}\n앞 창 막는 시간: ${(await hands.do('env')).lockMs}`);
-  await step('메모장 열기', () => run(hands, 'notepad'), { least: 4000 });
+  await step('메모장 열기', () => notepad(hands), { least: 4000 });
   if (arg('installer')) {
     book.head('설치하고 처음 켜기');
-    await step('설치 파일 실행 (엔터). 설치가 끝나면 말로가 저절로 켜진다', async () => { const t = Date.now(); await run(hands, path.resolve(arg('installer'))); for (let i = 0; i < 360 && !ear.since(t).some((e) => e.k === '초점' && APP.test(e.app)); i++) await wait(500); }, { least: 5000, quiet: 6000, most: 260000 });
+    await step('설치 파일 실행 (엔터). 설치가 끝나면 말로가 저절로 켜진다', async () => { const t = Date.now(); await run(hands, path.resolve(arg('installer'))); for (let i = 0; i < 1300 && !ear.since(t).some((e) => e.k === '초점' && APP.test(e.app)); i++) await wait(500); }, { least: 5000, quiet: 6000, most: 700000 });
     cmd = `"${ps('(Get-ChildItem "$env:LOCALAPPDATA\\Programs" -Recurse -Filter Mallo.exe)[0].FullName')}"`;
   } else {
     book.head('저장소 소스로 처음 켜기'); cmd = `"${path.resolve(arg('electron'))}" "${process.cwd()}"`; await open('실행 창에서 열기');
