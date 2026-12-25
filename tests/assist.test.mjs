@@ -114,6 +114,10 @@ test('이름표도 단서도 없는 구석의 닫기, 맨 아래 버튼, 자리�
   const y = await mk({ st: OVER, screen: { title: '가게', app: 'shop', items: [T(1, '두부'), B(2, '담기'), T(3, '우유'), B(4, '담기'), B(5, '카드로 결제'), B(6, '계좌로 결제')] } }); assert.match(await say(y, '담기 버튼 어디 있어'), /담기 버튼이 2개예요\. 닫기를 누르신 뒤 화면 맨 위에서 오른쪽으로 쓸어 넘기시면 2번째쯤에 나와요/);
   const z = await mk({ st: OVER, screen: { title: '가게', app: 'shop', items: [B(5, '카드로 결제', { x: 50, y: 40 }), B(6, '계좌로 결제', { x: 50, y: 70 })] } }); assert.match(await say(z, '결제 버튼 어디 있어'), /이름에 결제가 들어간 것이 2개예요\. 카드로 결제 버튼은 화면 한가운데, 계좌로 결제 버튼은 화면 아래쪽 가운데에 있어요/);
 });
+test('대화 앱에서는 말씀하신 이름만 되돌려 말하고, 모르고 물으신 이름은 먼저 여쭙는다', async () => {
+  const scr = { title: '카카오톡', app: 'com.kakao.talk', items: [B(1, '박현주, 내일 병원 같이 가자', { x: 50, y: 30, wide: true }), B(2, '더보기, 새 알림', { x: 90, y: 95, wide: true })] }; { const x = await mk({ st: OVER, screen: scr }), t = await say(x, '박현주 어디 있어'); assert.match(t, /박현주 버튼은 화면 위쪽에 있어요/); assert.doesNotMatch(t, /병원/); }
+  { const x = await mk({ st: OVER, screen: scr }), t = await say(x, '맨 아래 버튼 어디 있어'); assert.match(t, /지금 혼자/); assert.doesNotMatch(t, /더보기/); assert.match(await say(x, '혼자 있어'), /맨 아래에는 더보기 버튼이 있어요/); }
+});
 test('화면의 한쪽만, 끝까지, 메일 앱에서만: 말씀하신 만큼 읽는다', async () => {
   { const x = await mk({ st: OVER }); const t = await say(x, '화면 아래쪽 읽어 줘'); assert.match(t, /화면 아래쪽에 있는 글이에요\. 장바구니 담기 버튼\. 바로 구매 버튼, 지금은 못 눌러요\. 확인 버튼/); assert.doesNotMatch(t, /우유|검색어/); assert.match(t, /아래에 더 있어요/); assert.match(await say(x, '맨 위에 뭐가 있어'), /화면 맨 위에 있는 글이에요\. 검색어를 입력하세요 입력칸\. 장바구니 버튼/); }
   { const x = await mk({ st: OVER, screen: SHOP() }); assert.match(await say(x, '화면 맨 아래에 뭐라고 써 있어'), /화면 맨 아래에는 읽을 글이 없어요\. 화면 읽어 줘라고 하시면 전부 읽어 드려요/); }

@@ -108,7 +108,7 @@ function reach(s, e, io) {
 const NTH = ['첫 번째는', '두 번째는', '세 번째는', '네 번째는'], at = (e) => aim.place(e) || '이 화면';
 /** 찾은 것이 어디쯤인지. 같은 이름이 여럿이면 차례로, 돈이 나가는 버튼이면 금액도 말한다 */
 function spots(s, l, how, w, io, priv) {
-  const e = l.find((x) => !x.disabled) ?? l[0], names = l.map((x) => called(x, w.name, priv)), n = names[l.indexOf(e)], go = reach(s, e, io), won = l.length < 2 && !priv && aim.BUY.test(`${n} ${w.name}`) ? aim.money(aim.price(s.items, e)) : '';
+  const e = l.find((x) => !x.disabled) ?? l[0], names = l.map((x) => called(x, w.name, priv && how !== 'edge')), n = names[l.indexOf(e)], go = reach(s, e, io), won = l.length < 2 && aim.BUY.test(`${n} ${w.name}`) ? aim.money(aim.price(s.items, e)) : '';
   if (l.length > 1 && names.some((x) => x !== n)) return `이름에 ${josa(w.name, '이/가')} 들어간 것이 ${l.length}개예요. ${l.slice(0, 4).map((x, i) => `${josa(names[i], '은/는')} ${at(x)}`).join(', ')}에 있어요.${go}`;
   if (l.length > 1 && l.every((x) => aim.place(x))) {
     const few = l.slice(0, 4), side = priv ? [] : few.map((x) => beside(s, x)), tells = side.every(Boolean) && new Set(side).size === few.length, one = new Set(few.map(at)).size === 1;
@@ -130,7 +130,7 @@ function beside(s, e) {
 async function find(s, w, io, priv, see) {
   const n = flat(w.name), press = w.do === 'press', act = press ? '제가 대신 누르지는 못해요. ' : w.go && io.reader ? '톡백을 제가 옮겨 드리지는 못해요. ' : '', details = press && io.platform.phone ? ['다른 앱 대신 쓰기 켜 줘라고 하시면, 다음부터는 제가 대신 눌러 드릴 수 있어요.'] : [];
   const hit = w.edge ? aim.edge(s.items, w.edge) : aim.seek(s.items, w.name, w.noun) ?? (w.noun ? aim.seek(s.items, w.name) : null);
-  if (hit) return { summary: act + spots(s, [...(hit.picks ?? hit.twins ?? [hit.e])].sort((a, b) => s.items.indexOf(a) - s.items.indexOf(b)), hit.how, w, io, priv), details };
+  if (hit) return { summary: act + spots(s, [...(hit.picks ?? hit.twins ?? [hit.e])].sort((a, b) => s.items.indexOf(a) - s.items.indexOf(b)), hit.how, w, io, priv), details, ...(w.edge ? { private: priv } : {}) }; // 맨 아래에 있는 것의 이름은 모르고 물으셨으니, 대화 앱이면 소리 내기 전에 여쭙는다
   if (w.edge) return { summary: `${act}이 화면에서 누를 버튼을 찾지 못했어요.` };
   // 누를 수 있다고 적혀 있지 않아도, 그 글이 어디쯤인지는 알려 드린다. 웹에서는 버튼이 그냥 글로 오기도 한다
   const text = s.items.filter((e) => e.label && !e.tap), same = text.filter((e) => [flat(e.label), flat(first(e))].some((x) => x === n || x === n + flat(w.noun))), l = same.length || n.length < 2 ? same : text.filter((e) => flat(e.label).includes(n));

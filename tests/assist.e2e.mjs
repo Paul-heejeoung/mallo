@@ -60,7 +60,7 @@ try {
     await ask('이름 없는 버튼 뭐 있어', /이름표 없는 버튼이 2개 있어요.*아마 장바구니.*쿠폰 받기/);
   });
   await step('화면의 한쪽만 읽고, 이름표도 단서도 없는 구석의 닫기는 자리로 짐작했다고 말한다', async () => {
-    await ask('화면 맨 위 읽어 줘', /화면 맨 위에 있는 글이에요|화면 맨 위에는 읽을 글이 없어요/); assert.doesNotMatch((await spoken()).join('\n'), /결제하기/); await ask('화면 가운데 읽어 줘', /화면 가운데에 있는 글이에요\.[\s\S]*결제하기 버튼/); assert.doesNotMatch((await spoken()).join('\n'), /두부 한 모/);
+    const alone = async (t, re) => { await ask(t, /개인적인|화면 .*에/); if (await page('!!window.mallo.pending')) await ask('혼자 있어', re); }; await alone('화면 가운데 읽어 줘', /화면 가운데에 있는 글이에요/); await ask('화면 가운데 읽어 줘', /화면 가운데에 있는 글이에요\.[\s\S]*결제하기 버튼/); assert.doesNotMatch((await spoken()).join('\n'), /두부 한 모/);
     await over('ad'); await ask('광고 닫는 버튼 어디 있어', /이름표가 없는 작은 버튼이 화면 .*왼쪽에 있어요\. 자리로 보아 닫기일 수 있어요/); await ask('맨 아래 버튼 눌러 줘', /대신 누르지는 못해요\. 맨 아래에는 자세히 보기 버튼이 있어요/);
   });
   await step('홈으로 가시면 말로도 함께 닫힌다', async () => { await over('mart'); await ask('홈으로 가 줘', /홈으로 가시면 말로도 함께 닫혀요/); sh('input keyevent KEYCODE_HOME'); await until(async () => !(await up()), '홈으로 가면 닫힘', 5000); await over('mart'); });
