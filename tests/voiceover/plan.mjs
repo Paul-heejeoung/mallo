@@ -15,7 +15,7 @@ const ALL = {
   shape: 'compare/compare.mjs --when key --times 2 --ways front400,front400:tail,front400:namedSpan,front400:named,front400:div,front400:span,front400:note', // 답 뒤에 붙는 말을 줄이는 모양 찾기
   note: 'compare/compare.mjs --when key --times 2 --ways front400:noteNamed,before:note,before:noteNamed,front400:noteMore,front150:noteNamed',
 };
-for (const n of [1, 2, 3, 4]) ALL[`focus${n}`] = ALL[`fix${n}`].replace('--fixed', '--fixed focus'); // 둘째 제안(proposal-focus.patch)
+for (const n of [1, 2, 3, 4]) for (const [k, v] of [['focus', 'focus'], ['named', 'note']]) ALL[k + n] = ALL[`fix${n}`].replace('--fixed', `--fixed ${v}`); // 둘째 제안(proposal-focus.patch), 셋째 제안(proposal-note.patch)
 const { SETS = '', RUN = '', OS = '', SOURCE = '' } = process.env, os = OS || 'xcode-27';
 const list = RUN ? [{ name: 'run', os, run: RUN }] : (SETS || 'new,own1,own2').split(',').map((x) => { const [k, at] = x.trim().split('@'); if (!ALL[k]) throw new Error(`그런 묶음이 없음: ${k}. 있는 것: ${Object.keys(ALL).join(', ')}`); return { name: `${k}-${at || os}`, os: at || os, run: ALL[k] }; });
 for (const x of list) if (x.run.startsWith('app.mjs')) x.run += SOURCE ? ' --source' : ' --app /Applications/Mallo.app';

@@ -33,7 +33,7 @@ jobs:
       - if: env.SOURCE # 시험 도구는 언제나 vo-lab의 것을 쓴다
         run: git fetch --depth 1 origin vo-lab && git checkout FETCH_HEAD -- tests/voiceover
       - if: contains(matrix.run, '--fixed') # 고칠 제안을 이 맥에 받은 사본에만 덧댄다
-        run: git apply --verbose tests/voiceover/${{ contains(matrix.run, '--fixed focus') && 'proposal-focus.patch' || 'proposal.patch' }}
+        run: git apply --verbose tests/voiceover/${{ contains(matrix.run, '--fixed focus') && 'proposal-focus.patch' || contains(matrix.run, '--fixed note') && 'proposal-note.patch' || 'proposal.patch' }}
       - run: bash tests/voiceover/ready.sh "${{ inputs.tag || 'v0.6.1' }}"
       - run: node tests/voiceover/${{ matrix.run }} --models models/listen --out vo-out
         timeout-minutes: 10
