@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 잠긴 화면에서는 부르지 않는다. recognitionService 를 비우면 시스템이 고른 것을 되돌린다. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="app.mallo.AsstSession"
+    android:recognitionService="app.mallo.Relay"
+    android:settingsActivity="app.mallo.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="false" />

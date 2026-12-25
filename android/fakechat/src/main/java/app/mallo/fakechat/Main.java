@@ -10,12 +10,22 @@ import android.widget.*;
 /** 공유할 친구 고르기 화면과 대화방 화면의 흉내. */
 public class Main extends Activity {
     private static final String[][] PARTS = {{"친구", "엄마", "엄마 친구", "김철수", "박영희", "박영희"}, {"채팅", "엄마", "가족"}};
+    /** 웹으로 만든 가게 화면. 웹은 누를 수 있다는 표시를 주지 않아 종류로 알아내야 한다 */
+    private static final String SHOP = "<!doctype html><html lang=ko><meta name=viewport content='width=device-width'><title>연습 가게</title><style>body{font:18px sans-serif;margin:16px}.bar{position:fixed;left:0;right:0;bottom:0;background:#eee;padding:12px}.no{display:none}.off{position:absolute;left:-9999px}.far{margin-top:2400px}</style>"
+            + "<h1>연습 가게</h1><nav><a href='#a'>홈</a> <a href='#b'>장바구니</a> <a href='#c'><img alt='내 정보' width=40 height=40 src='data:image/gif;base64,R0lGODlhAQABAAAAACw='></a></nav><p>오늘만 두부 한 모가 <b>천이백 원</b>이에요.</p><p class=no>숨은 글</p><p class=off>화면 밖 글</p>"
+            + "<label>이름 <input name=n placeholder='이름 입력'></label><br><label>주소 <input name=m value='서울시 마포구'></label><br><label>비밀번호 <input type=password value=secret12></label><br><label><input type=checkbox checked> 약관에 동의</label><br><label><input type=radio name=r> 문 앞</label> <label><input type=radio name=r checked> 경비실</label><br><select><option>한 개<option>두 개</select><br>"
+            + "<button>담기</button> <button disabled>품절</button> <button aria-label='찜하기'><svg width=24 height=24><circle r=8 cx=12 cy=12 /></svg></button><div role=button tabindex=0>쿠폰 받기</div><div onclick='1'>그냥 누르는 글</div><ul><li>첫째 줄<li>둘째 줄</ul><p class=far>아주 아래 글</p><div class=bar><button style='width:100%;padding:12px'>바로 구매</button></div>";
     private String text, sel, q = ""; private LinearLayout list; private Button ok;
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b); text = getIntent().getStringExtra("android.intent.extra.TEXT");
         LinearLayout r = new LinearLayout(this); r.setOrientation(LinearLayout.VERTICAL); r.setPadding(40, 140, 40, 140); setContentView(r);
         String show = getIntent().getStringExtra("show");
         if ("home".equals(show) || "pass".equals(show)) { setTitle(show.equals("home") ? "우리집" : "본인확인"); setContentView(new Drawn(this, show.equals("pass"))); return; }
+        if ("web".equals(show)) { android.webkit.WebView w = new android.webkit.WebView(this); w.loadDataWithBaseURL("https://shop.example/", SHOP, "text/html", "utf-8", null); setContentView(w); return; }
+        if ("ask".equals(show)) { // 글 위에 뜬 대화 상자
+            TextView n = new TextView(this); n.setText("뒤에 있는 글"); r.addView(n); Button z = new Button(this); z.setText("뒤에 있는 버튼"); r.addView(z);
+            new android.app.AlertDialog.Builder(this).setTitle("사진 권한").setMessage("사진에 접근하도록 허용할까요?").setPositiveButton("허용", (d, i) -> { }).setNegativeButton("거부", (d, i) -> { }).show(); return;
+        }
         if (show != null) { // 사진이 온 대화방
             TextView n = new TextView(this); n.setText("딸"); r.addView(n);
             android.graphics.Bitmap pic = android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888); pic.eraseColor(0xff2060c0); new android.graphics.Canvas(pic).drawCircle(300, 200, 120, new android.graphics.Paint() {{ setColor(0xffffcc00); }});

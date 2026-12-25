@@ -18,7 +18,7 @@ final class Notice {
     /** 말로 화면이나 떠 있는 판을 쓰고 계시면 알리지 않는다. 답이 이미 그 자리에 있다 */
     static boolean show(Core c, boolean ask) {
         boolean using = c.app.getSystemService(PowerManager.class).isInteractive() && !c.app.getSystemService(KeyguardManager.class).isKeyguardLocked();
-        if (using && (c.visible || Hands.panelUp()) || !allowed(c)) return false;
+        if (using && (c.visible || c.panelUp()) || !allowed(c)) return false;
         NotificationManager nm = c.app.getSystemService(NotificationManager.class);
         NotificationChannel ch = new NotificationChannel(CH, c.app.getString(R.string.notice), NotificationManager.IMPORTANCE_HIGH);
         ch.enableVibration(true); ch.setVibrationPattern(new long[]{0, 120, 120, 120}); nm.createNotificationChannel(ch);
