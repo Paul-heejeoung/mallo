@@ -1414,9 +1414,9 @@ export class Mallo {
     const P = this.platform.phone, st = this.platform.store, say = (t) => this.speaker.say(t);
     if ((this.phoneOk = await P.ready())) { if (!(await st.get('on.phone'))) await st.set('on.phone', true); return true; }
     if (this.platform.os !== 'darwin') { await say('이 컴퓨터에서는 다른 프로그램의 화면을 읽을 수 없어요. 말로를 껐다가 다시 켜 보세요.'); return false; }
-    const was = await st.get('on.phone');
-    if (!(await this.confirm(`${was ? '말로가 새 버전으로 바뀌면서, 맥이 권한을 다시 물어봐요.' : '다른 프로그램의 화면을 읽고 누르려면 맥 설정의 손쉬운 사용에서 말로를 켜야 해요. 켜면 말로가 화면의 글자를 읽을 수 있게 돼요.'} 설정을 열어 드릴까요?`))) { await say('네, 필요하실 때 다시 말씀해 주세요.'); return false; }
-    await say('손쉬운 사용 설정이 열려요. 목록에서 말로를 찾아 스위치를 켜 주세요. 맥 암호를 물으면 직접 넣어 주세요. 다 되면 제가 말씀드릴게요.'); await this.speaker.settled();
+    const was = await st.get('on.phone'), menu = this.platform.macos >= 27 ? '기기 제어 및 데이터 접근' : '손쉬운 사용'; // 맥 27부터 메뉴 이름이 바뀌었다. 옆 목록의 '손쉬운 사용'은 다른 화면이다
+    if (!(await this.confirm(`${was ? '말로가 새 버전으로 바뀌면서, 맥이 권한을 다시 물어봐요.' : `다른 프로그램의 화면을 읽고 누르려면 맥 설정의 ${menu}에서 말로를 켜야 해요. 켜면 말로가 화면의 글자를 읽을 수 있게 돼요.`} 설정을 열어 드릴까요?`))) { await say('네, 필요하실 때 다시 말씀해 주세요.'); return false; }
+    await say(`${menu} 설정이 열려요. 목록에서 말로를 찾아 스위치를 켜 주세요. 맥 암호를 물으면 직접 넣어 주세요. 다 되면 제가 말씀드릴게요.`); await this.speaker.settled();
     await P.openSettings(!!was);
     if (!(await this.#until(async () => P.ready()))) { await say('아직 켜지지 않았어요. 켜신 다음에 다시 말씀해 주세요.'); return false; }
     this.phoneOk = true; await st.set('on.phone', true); await say('잘 켜졌어요. 이제 다른 프로그램도 읽고 눌러 드려요.'); await this.speaker.settled(); return true;
@@ -1427,8 +1427,9 @@ export class Mallo {
     if (!P.can) return true; let c = await P.can();
     if (c.see && c.ocr) return true;
     if (c.see && !c.ocr) { await say('이 컴퓨터에는 한국어 글자를 읽는 기능이 없어요. 윈도우 설정의 언어에서 한국어를 추가하시면 돼요.'); return false; }
-    if (!(await this.confirm('화면을 찍어서 글자를 읽으려면 맥 설정의 화면 기록에서 말로를 켜야 해요. 찍은 화면은 글자만 읽고 바로 지워요. 설정을 열어 드릴까요?'))) { await say('네, 필요하실 때 다시 말씀해 주세요.'); return false; }
-    await say('화면 기록 설정이 열려요. 목록에서 말로를 찾아 스위치를 켜 주세요. 말로를 다시 열어야 한다고 나오면 그렇게 하세요.'); await this.speaker.settled();
+    const menu = this.platform.macos >= 15 ? '화면 및 시스템 오디오 녹음' : '화면 기록';
+    if (!(await this.confirm(`화면을 찍어서 글자를 읽으려면 맥 설정의 ${menu}에서 말로를 켜야 해요. 찍은 화면은 글자만 읽고 바로 지워요. 설정을 열어 드릴까요?`))) { await say('네, 필요하실 때 다시 말씀해 주세요.'); return false; }
+    await say(`${menu} 설정이 열려요. 목록에서 말로를 찾아 스위치를 켜 주세요. 말로를 다시 열어야 한다고 나오면 그렇게 하세요.`); await this.speaker.settled();
     await P.openSettings(false, 'see');
     if (!(await this.#until(async () => (await P.can(true)).see))) { await say('아직 켜지지 않았어요. 켜신 다음에 다시 말씀해 주세요.'); return false; }
     await say('잘 켜졌어요.'); await this.speaker.settled(); return true;
@@ -1513,7 +1514,7 @@ export class Mallo {
     this.#state('idle', '인사하고 있어요');
     this.platform.signal('done');
     await this.platform.store.set('welcomed', true);
-    const pf = this.platform, first = `오늘 날씨 알려 줘${pf.messages ? ', 카카오톡 읽어 줘' : ''}${pf.pc ? ', 메모장 열어 줘' : pf.phone ? ', 에어컨 켜 줘' : ''}`, call = pf.callKey && desk.spoken((await pf.callKey().catch(() => null))?.key);
+    const pf = this.platform, first = `오늘 날씨 알려 줘${pf.messages ? ', 카카오톡 읽어 줘' : ''}${pf.pc ? (pf.os === 'darwin' ? ', 메모 열어 줘' : ', 메모장 열어 줘') : pf.phone ? ', 에어컨 켜 줘' : ''}`, call = pf.callKey && desk.spoken((await pf.callKey().catch(() => null))?.key);
     // 화면 낭독기를 쓰시면 빠르기도 읽는 법도 이미 정해 두셨다. 묻지 않고 바로 쓰시게 한다
     if (this.speaker.reader) return this.speaker.say(`안녕하세요, 저는 말로예요. 하고 싶은 일을 말이나 글로 부탁하시면 제가 대신 하고, 여기에 답을 남겨요. 답이 오면 화면 낭독기가 바로 읽어요. ${pf.pc || pf.kind === 'desktop' ? `탭 키를 누르시면 말하기 버튼과 글자 쓰는 칸이 나와요.${call ? ` 다른 프로그램을 쓰실 때는 ${josa(call, '을/를')} 누르고 말씀하시면 돼요.${pf.pc ? ' 지금 창 읽어 줘, 저장 버튼 눌러 줘도 돼요.' : ''}` : ''}` : '옆으로 넘기면 말하기 버튼과 글자 쓰는 칸이 나와요.'} ${josa(first, '이라고/라고')} 해 보세요.`);
     await say(`안녕하세요. 저는 말로예요. 시키실 일을 말씀하시면, 제가 대신 하고 결과를 소리${this.platform.kind === 'android' ? '와 진동으' : ''}로 알려 드려요.`);
@@ -1552,7 +1553,7 @@ export class Mallo {
     else if (this.platform.full === false && this.platform.share) d.push('엄마한테 지금 간다고 카톡 보내 줘라고 하시면, 보낼 글을 카카오톡에 담아 드려요. 받는 분만 직접 고르시면 돼요. 이것도 늘 무료예요.');
     if (this.platform.eyes) d.push('약 봉투나 우편물은 카메라로 읽어 줘라고 하시면 읽어 드려요. 이것도 늘 무료예요.');
     if (this.platform.eyes?.snap) d.push(`${this.platform.phone ? '사진 설명해 줘, ' : ''}앞에 뭐가 있어라고 하시면 AI가 보고 설명해요. 보내기 전에 꼭 여쭤봐요.`);
-    if (this.platform.pc) d.push('지금 창 읽어 줘, 저장 버튼 눌러 줘라고 하시면 쓰시던 프로그램을 읽고 눌러 드려요. 이것도 늘 무료예요.', '열려 있는 창 알려 줘, 메모장으로 가 줘, 아래로 내려 줘, 버튼 이름 알려 줘도 돼요.', '이름 없이 그림으로만 된 창은 찍어서 읽어 줘라고 하세요. 이 컴퓨터 안에서만 읽어요.');
+    if (this.platform.pc) d.push('지금 창 읽어 줘, 저장 버튼 눌러 줘라고 하시면 쓰시던 프로그램을 읽고 눌러 드려요. 이것도 늘 무료예요.', `열려 있는 창 알려 줘, ${this.platform.os === 'darwin' ? '메모로' : '메모장으로'} 가 줘, 아래로 내려 줘, 버튼 이름 알려 줘도 돼요.`, '이름 없이 그림으로만 된 창은 찍어서 읽어 줘라고 하세요. 이 컴퓨터 안에서만 읽어요.');
     else if (this.platform.phone) d.push('화면 읽어 줘, 확인 눌러 줘라고 하시면 다른 앱의 화면도 읽고 눌러 드려요.');
     if (this.platform.peek) { const s = await this.platform.peek.ready().catch(() => null); if (s) d.push(peek.isOn(s) ? `다른 앱을 쓰시다가 ${peek.call(s)} ${s.can ? '제가 들어요. 화면 읽어 줘, 확인 버튼 어디 있어처럼 말씀하시면 그 화면을 읽어 드려요' : '말로가 열려요'}. 이것도 늘 무료예요.` : '어디서든 부르기 켜 줘라고 하시면, 다른 앱을 쓰시다가 말로를 부르실 수 있어요. 이것도 늘 무료예요.'); }
     if (!lite) d.push(this.ai ? `내일 부산 가는 기차 찾아 줘, ${this.platform.pc ? '이 문서에서 날짜만 읽어 줘' : this.platform.phone ? '에어컨 켜 줘' : '근처 치과 전화번호 찾아 줘'} 같은 일도 시키실 수 있어요. 하는 도중에 아니 버스로처럼 바꿔 말씀하셔도 되고, 멈춘 일은 이어서 해 줘라고 하시면 돼요.` : `AI를 연결하면 ${this.platform.phone ? '기차표 찾기나 앱 조작' : '기차 시간이나 전화번호 찾기'}도 할 수 있어요. AI 연결해 줘라고 말씀하세요.`);

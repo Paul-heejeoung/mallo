@@ -46,7 +46,7 @@ export class Speaker {
     if (!this.reader) return;
     const late = this.readyAt - Date.now(); if (this.fresh && late > 0) await wait(late);
     this.#flush(); const n = this.unread ?? 0; this.unread = 0; if (!n) return;
-    const guess = Math.min(15000, 700 + n * 95);
+    const guess = this.platform.os === 'darwin' ? Math.min(20000, 700 + n * 125) : Math.min(15000, 700 + n * 95); // 맥 보이스오버의 처음 빠르기는 한 글자에 0.12초쯤이다
     let off = false; const over = (async () => { while (!off && !this.hush) await wait(40); })(); // 다음 부탁을 하시면 더 기다리지 않는다
     await Promise.race([this.platform.reader?.quiet ? this.platform.reader.quiet(guess) : wait(guess), over]); off = true;
   }

@@ -55,6 +55,10 @@ test('그림뿐인 창은 찍어서 읽는다. 맥에서 화면 기록이 꺼져
   { const { p, m } = await mk(); await all(m, '화면 찍어서 읽어 줘'); assert.match(p.all(), /난방 24도/); assert.match(p.all(), /이 컴퓨터 안에서/); }
   { const { m, did } = await mk({ os: 'darwin', see: false }); await all(m, '화면 찍어서 읽어 줘'); assert.match(m.pending.question, /화면 기록에서 말로를 켜야/); await all(m, '아니요'); assert.deepEqual(did, []); }
 });
+test('맥 27부터는 켜실 메뉴를 바뀐 이름으로 말한다', async () => {
+  { const { m } = await mk({ os: 'darwin', on: false, macos: 27 }); await all(m, '지금 창 읽어 줘'); assert.match(m.pending.question, /맥 설정의 기기 제어 및 데이터 접근에서 말로를 켜야/); await all(m, '아니요'); }
+  { const { m } = await mk({ os: 'darwin', see: false, macos: 26 }); await all(m, '화면 찍어서 읽어 줘'); assert.match(m.pending.question, /화면 및 시스템 오디오 녹음에서 말로를 켜야/); await all(m, '아니요'); }
+});
 test('맥에서 권한이 꺼져 있으면 설정을 열고, 켜질 때까지 기다렸다 이어서 한다', async () => {
   const x = await mk({ os: 'darwin', on: false }); x.m.pollMs = 5; await all(x.m, '지금 창 읽어 줘'); assert.match(x.m.pending.question, /손쉬운 사용에서 말로를 켜야/); setTimeout(() => { x.on = true; }, 60); await all(x.m, '네');
   await until(() => /편지입니다/.test(x.p.all())); assert.deepEqual(x.did, [['settings', false, undefined]]); assert.match(x.p.all(), /잘 켜졌어요/);

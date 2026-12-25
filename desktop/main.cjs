@@ -64,7 +64,8 @@ const hand = (what, o, ms) => (testing && global.testHands ? Promise.resolve(glo
 // 답을 화면 낭독기로 들으시게 말로 창을 앞으로 가져온다. 쓰시던 창은 기억했다가 Esc로 돌아간다.
 // from: 돌아갈 창. seen: 부르셨을 때나 말로가 만졌을 때 앞에 있던 창. 답이 나왔을 때 앞에 있는 것이 seen이 아니거나
 // 글쇠를 치고 계시면, 그사이에 다른 일을 하고 계신 것이다. 쓰시던 글이 끊기지 않게 끼어들지 않고 알림만 보낸다
-let from = null, seen = null, upAt = 0, calledAt = 0;
+// rose: 말로가 스스로 앞으로 나왔는지. 맥에서 손쉬운 사용 권한이 없으면 from을 알 수 없어, 이것으로 돌아갈지를 정한다
+let from = null, seen = null, upAt = 0, calledAt = 0, rose = false;
 const idle = () => (testing ? global.testIdle ?? 99 : powerMonitor.getSystemIdleTime());
 const isUp = () => (testing && global.testHands ? !!global.testUp : !!win && !win.isDestroyed() && win.isVisible() && win.isFocused());
 const front = () => hand('front').then((f) => (f?.wid != null && !f.none ? f.wid : null), () => null);
@@ -73,7 +74,7 @@ const tell = async (text) => !!text && !isUp() && SAYS.has(reader) && hand('say'
 /** kind: call 단축키로 다시 부르심, ask 여쭙는 말, done 답, away 새 창이 떠서 그 창에 계셔야 함. short: 창을 옮기지 않고 말해도 되는 짧은 답. all: 답 전체 */
 async function comeUp(kind = 'done', short = '', all = '') {
   if (isUp()) return true;
-  const at = await front(); if (kind !== 'call' && at != null && (seen !== at || Date.now() - calledAt > 4000 && idle() < 2)) { if (kind !== 'away') await handlers.notice(kind); return false; }
+  const at = await front(), busy = Date.now() - calledAt > 4000 && idle() < 2; if (kind !== 'call' && (at != null ? seen !== at || busy : mac && busy)) { if (kind !== 'away') await handlers.notice(kind); return false; }
   if (short && await tell(short)) return true; if (kind === 'away') return false;
   from = at; upAt = Date.now();
   if (testing) { trace.push(['up', at]); if (global.testHands) global.testUp = true; return true; }
@@ -83,7 +84,7 @@ async function comeUp(kind = 'done', short = '', all = '') {
     await hand('raise', mac ? { pid: process.pid } : { hwnd: Number(win.getNativeWindowHandle().readBigUInt64LE()) }).catch(() => {});
     for (let i = 0; i < 10 && !isUp(); i++) await sleep(50);
   }
-  if (isUp()) return true; from = null;
+  if (isUp()) { rose = true; return true; } from = null;
   if (kind !== 'ask' && await tell(all)) return true; // 윈도우가 끝내 앞으로 내보내 주지 않으면 그 자리에서 읽어 드린다
   win.flashFrame?.(true); await handlers.notice(kind); return false;
 }
@@ -94,12 +95,12 @@ async function quiet(ms) {
   await sleep(Math.max(0, ms - (Date.now() - t)));
 }
 async function goBack() {
-  const wid = from; from = null; if (wid == null) return false;
+  const wid = from, up = rose; from = null; rose = false; if (wid == null) { if (!mac || !up || testing) return false; step(); return true; } // 말로를 가리면 맥이 바로 앞에 쓰시던 프로그램을 앞으로 보낸다
   if (testing) { trace.push(['back', wid]); if (global.testHands) { global.testUp = false; return true; } }
   return hand('go', { wid, quiet: true }).then(() => true, () => { step(); return true; });
 }
 /** 말로 창을 치운다. 윈도우에서 창을 숨기면 초점이 갈 곳을 잃어서, 작게 내려 두어 그 앞에 쓰시던 창이 앞으로 오게 한다 */
-function step() { if (mac) { win.hide(); app.hide(); } else win.minimize(); }
+function step() { if (mac) app.hide(); else win.minimize(); } // 맥에서 창까지 숨기면, 커맨드와 탭으로 돌아왔을 때 창이 없고 초점도 답에서 첫 버튼으로 옮겨진다
 /** 누르거나 쓰기 전에 그 창을 앞으로 보낸다. 말로가 앞에 있는 채로 누르면, 새로 뜬 창을 화면 낭독기가 알아채지 못한다 */
 const ACT = new Set(['tap', 'type', 'key', 'scroll', 'point']);
 async function reach(what, o) {
@@ -135,7 +136,7 @@ async function checkReader() {
 }
 
 // ── 앱 열기 ──
-const ALIAS = { 메모장: 'Notepad', 계산기앱: 'Calculator', 엣지: 'Microsoft Edge', 파워포인트: 'Microsoft PowerPoint', 탐색기: 'File Explorer', 파일탐색기: 'File Explorer', '파일 탐색기': 'File Explorer', 아웃룩: 'Microsoft Outlook', 팀즈: 'Microsoft Teams', 한글: 'Hancom Office HWP', 카카오톡: 'KakaoTalk', 카톡: 'KakaoTalk', 메일: 'Mail', 달력: 'Calendar', 캘린더: 'Calendar', 메모: 'Notes', 설정: process.platform === 'darwin' ? 'System Settings' : 'Settings', 파인더: 'Finder', 사파리: 'Safari', 크롬: 'Google Chrome', 음악: 'Music', 사진: 'Photos', 계산기: 'Calculator', 메시지: 'Messages', 문자: 'Messages', 지도: 'Maps', 노션: 'Notion', 슬랙: 'Slack', 엑셀: 'Microsoft Excel', 워드: 'Microsoft Word', 줌: 'zoom.us' };
+const ALIAS = { 메모장: process.platform === 'darwin' ? 'Notes' : 'Notepad', 계산기앱: 'Calculator', 엣지: 'Microsoft Edge', 파워포인트: 'Microsoft PowerPoint', ...Object.fromEntries(['탐색기', '파일탐색기', '파일 탐색기'].map((k) => [k, process.platform === 'darwin' ? 'Finder' : 'File Explorer'])), 아웃룩: 'Microsoft Outlook', 팀즈: 'Microsoft Teams', 한글: 'Hancom Office HWP', 카카오톡: 'KakaoTalk', 카톡: 'KakaoTalk', 메일: 'Mail', 달력: 'Calendar', 캘린더: 'Calendar', 메모: 'Notes', 설정: process.platform === 'darwin' ? 'System Settings' : 'Settings', 파인더: 'Finder', 사파리: 'Safari', 크롬: 'Google Chrome', 음악: 'Music', 사진: 'Photos', 계산기: 'Calculator', 메시지: 'Messages', 문자: 'Messages', 지도: 'Maps', 노션: 'Notion', 슬랙: 'Slack', 엑셀: 'Microsoft Excel', 워드: 'Microsoft Word', 줌: 'zoom.us' };
 const SOUND = { Control: '컨트롤', Shift: '시프트', Alt: '알트', Space: '스페이스', M: '엠', F8: '에프 팔' }, sound = (k) => k.split('+').map((x) => SOUND[x] ?? x).join(' ');
 const norm = (s) => s.toLowerCase().replace(/[\s.]/g, '');
 const run = (cmd, args) => new Promise((r) => execFile(cmd, args, { timeout: 15000, windowsHide: true }, (e, out) => r(e ? null : out)));
@@ -289,7 +290,7 @@ const handlers = {
   testListen: () => ({ error: 'silence' }), testRoute: () => global.testRoute ?? { headphones: false, name: '스피커' },
 };
 for (const [k, f] of Object.entries(handlers)) ipcMain.handle(k, (e, ...a) => { if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('허용되지 않은 곳'); return f(...a); });
-ipcMain.on('info', (e) => { e.returnValue = { testing, sttAvailable: sttAvailable(), laptop: process.platform === 'darwin', version: app.getVersion(), hasHands: hands.available() || testing && !!process.env.MALLO_HANDS, quiet: process.argv.includes('--quiet') || mac && app.getLoginItemSettings().wasOpenedAtLogin, os: process.platform, arch: app.runningUnderARM64Translation ? 'arm64' : process.arch }; });
+ipcMain.on('info', (e) => { e.returnValue = { testing, sttAvailable: sttAvailable(), laptop: process.platform === 'darwin', version: app.getVersion(), hasHands: hands.available() || testing && !!process.env.MALLO_HANDS, quiet: process.argv.includes('--quiet') || mac && app.getLoginItemSettings().wasOpenedAtLogin, os: process.platform, macos: mac ? parseInt(process.getSystemVersion(), 10) || 0 : 0, arch: app.runningUnderARM64Translation ? 'arm64' : process.arch }; });
 ipcMain.on('trace', (_, k, v) => trace.push([k, v]));
 
 let quitting = false, tray = null;
@@ -316,7 +317,7 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({ width: 760, height: 900, minWidth: 320, show: !quiet || !load().plain.welcomed, title: '말로', backgroundColor: '#0e1120', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.on('close', stay); win.on('closed', () => app.quit()); win.on('focus', () => { seen = null; checkReader(); win.webContents.send('front'); }); win.on('blur', () => { if (Date.now() - upAt > 1500) from = null; }); setInterval(() => { if (win && !win.isDestroyed() && win.isFocused()) checkReader(); }, 15000).unref?.();
+  win.on('close', stay); win.on('closed', () => app.quit()); win.on('focus', () => { seen = null; checkReader(); win.webContents.send('front'); }); win.on('blur', () => { if (Date.now() - upAt > 1500) { from = null; rose = false; } }); setInterval(() => { if (win && !win.isDestroyed() && win.isFocused()) checkReader(); }, 15000).unref?.();
   if (!mac && !testing) { try { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 32, height: 32 })); tray.setToolTip('말로'); tray.setContextMenu(Menu.buildFromTemplate([{ label: '말로 열기', click: () => { win.show(); win.focus(); } }, { label: '말로 끝내기', click: () => app.quit() }])); tray.on('click', () => { win.show(); win.focus(); }); } catch (e) { logLine(e); } }
   global.trace = trace; global.mainWin = win;
   await win.loadFile(path.join(__dirname, '..', 'build', 'app', 'index.html'));

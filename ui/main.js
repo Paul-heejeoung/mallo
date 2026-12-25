@@ -97,20 +97,25 @@ setInterval(() => { const t = app.gate.trust; if (secret.length && (!t || Date.n
 /** 새 답으로 초점 옮기기. 같은 글에 다시 갈 때는 새로 만들어야 화면 낭독기가 다시 읽는다 */
 async function focusOn(p, again, { call = false, away = false } = {}) {
   if (!p) return; if (view !== 'chat') go('chat', false);
-  const hear = platform.reader, pc = platform.kind === 'desktop';
+  const hear = platform.reader, pc = platform.kind === 'desktop', mac = pc && platform.os === 'darwin', n = ++moves; if (!count && speaker.reader && mac) { await ripe(); if (n !== moves) return; }
   waiting = false; if (!pc && hear?.hold && !(await hear.hold(app.pending ? 'ask' : 'done'))) { waiting = 'missed'; return; } // 다른 앱이 앞에 있다. 돌아오시면 읽는다
   if (again || document.activeElement === p) { const q = p.cloneNode(true); p.replaceWith(q); for (const x of secret) if (x.p === p) x.p = q; items = items.map((x) => (x === p ? q : x)); if (last === p) last = q; if (anchor === p) anchor = q; if (fresh === p) fresh = q; p = q; await new Promise((r) => setTimeout(r, 60)); }
+  const up = async () => { const all = after(p), short = !app.pending && items.length < 2 && all.length <= 160, ok = await hear.hold(away ? 'away' : call ? 'call' : app.pending ? 'ask' : 'done', away || short ? all : '', all); if (!ok) waiting = away ? 'away' : 'missed'; return ok; };
+  // 맥: 뒤에 있는 창에서 먼저 옮겨 둔 초점은 보이스오버가 읽지 않는다(창 이름만 말한다). 창이 앞에 온 조금 뒤에 초점을 옮겨야 답을 읽는다
+  const late = mac && hear?.hold && !document.hasFocus(); if (late) { document.activeElement?.blur(); if (await up()) await new Promise((r) => setTimeout(r, 400)); if (n !== moves) return; }
   p.id = `a${++count}`; p.focus({ preventScroll: true }); p.scrollIntoView({ block: 'nearest' });
   if (hear?.land) await hear.land(p.id);
   // 컴퓨터: 초점을 먼저 옮겨 두고 창을 앞으로 가져와야 답을 한 번만 읽는다. 짧은 답은 쓰시던 창에 그대로 계시게 하고, 화면 낭독기에게 바로 말하게 한다
-  if (pc && hear?.hold) { const all = after(p), short = !app.pending && items.length < 2 && all.length <= 160; if (!(await hear.hold(away ? 'away' : call ? 'call' : app.pending ? 'ask' : 'done', away || short ? all : '', all))) waiting = away ? 'away' : 'missed'; }
+  if (pc && hear?.hold && !late) await up();
 }
 /** 이 글부터 이번 답의 끝까지 */
 const after = (p) => { const l = []; for (let x = p; x; x = x.nextElementSibling) l.push(x.textContent.trim()); return l.join('\n'); };
-let count = 0;
+/** 맥: 막 켜서 화면이 다 뜨기 전에 옮긴 초점은 보이스오버가 놓칠 때가 있다("말로 웹 콘텐츠"까지만 말한다). 첫 글은 창이 앞에 온 조금 뒤에 옮긴다 */
+const ripe = async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.hasFocus(); i++) await w(100); await w(1500); };
+let count = 0, moves = 0;
 let last = null; // 마지막 답의 첫 글
 let kept = 0; // 119처럼 전화 화면이 덮어 버린 안내. 통화를 하고 한참 뒤에 돌아오신 분께는 되풀이하지 않는다
-window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop') { waiting = false; return; } if (kept && Date.now() - kept > 60000) waiting = false; kept = 0; if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
+window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop' && platform.os !== 'darwin') { waiting = false; return; } if (kept && Date.now() - kept > 60000) waiting = false; kept = 0; if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
 /** 컴퓨터의 단축키. 다른 일을 하시느라 못 들으신 답이 있으면 그것부터 읽어 드린다 */
 window.__malloCall = () => { if (waiting === 'missed' && speaker.reader && last) focusOn(last, true, { call: true }); else app.press(); };
 

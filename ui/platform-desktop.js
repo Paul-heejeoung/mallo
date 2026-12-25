@@ -31,7 +31,7 @@ export function desktop() {
   };
 
   const p = {
-    kind: 'desktop', version: n.version, os: n.os, arch: n.arch, openUrl: (u) => n.openUrl(u),
+    kind: 'desktop', version: n.version, os: n.os, macos: n.macos, arch: n.arch, openUrl: (u) => n.openUrl(u),
     // 맥 보이스오버, 윈도우 엔브이디에이와 내레이터, 센스리더. 화면 낭독기는 옮긴 초점을 스스로 읽는다
     reader: { on: () => n.readerOn?.() ?? false, onChange: (f) => n.onReader?.(f), hush() {}, hold: (kind, short, all) => n.comeUp(kind, short, all), tell: (t) => n.tell(t), quiet: (ms) => n.quiet(ms) },
     signal: (name) => { n.trace?.('signal', name); tone(name); },
