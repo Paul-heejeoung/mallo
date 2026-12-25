@@ -72,7 +72,7 @@ const GO_ON = /^(하던|아까\s?하던|멈춘|방금)?\s?(일|거|것)?\s?(을|
 export class Mallo {
   constructor(platform, { now = Date.now } = {}) {
     this.platform = platform; this.now = now;
-    this.listeners = new Set(); this.tickMs = 4000; this.quietMs = 15000;
+    this.listeners = new Set(); this.tickMs = 4000; this.quietMs = 15000; this.firstMs = 2000;
     this.gate = new PrivacyGate({ store: platform.store, now });
     this.speaker = new Speaker({ platform, gate: this.gate, emit: (e) => this.emit(e), askPrivacy: (why, route) => this.#askPrivacy(why, route) });
     this.services = new Services(platform);
@@ -1133,7 +1133,8 @@ export class Mallo {
     this.#state('working', '일하고 있어요');
     await this.speaker.say('네, 해 볼게요.', { remember: false, show: false });
     if (this.stops !== n) throw new Cancelled(); // 시작하기도 전에 멈추셨다
-    this.agent = this.worker;
+    this.agent = this.worker; this.lastSpoke = Date.now(); this.early = true; // 무엇을 하는지는 2초 뒤에 바로 말씀드리고, 그다음부터 9초마다 말씀드린다
+    const first = setTimeout(() => { if (this.agent && this.early && this.lastProgress) this.#progress(this.lastProgress); }, this.firstMs);
     const tick = setInterval(() => {
       if (this.pending) return;
       this.platform.signal('work');
@@ -1150,7 +1151,7 @@ export class Mallo {
         return this.speaker.say(e.code === 'limit' ? `${e.spoken} ${this.worker.soFar} 내일 처음부터 다시 말씀해 주세요.` : `${e.spoken} ${this.worker.soFar} 15분 안에 이어서 해 줘라고 하시면 거기서부터 할게요.`);
       }
       if (e.code === 'nofree') {
-        clearInterval(tick); this.agent = null;
+        clearInterval(tick); clearTimeout(first); this.agent = null;
         if (this.ai.allowLearning) return this.#freeBlocked();
         if (await this.confirm('지금 쓸 수 있는 무료 AI는 대화 내용을 AI 학습에 쓸 수 있어요. 그래도 괜찮으세요?')) {
           this.ai.allowLearning = true;
@@ -1160,7 +1161,7 @@ export class Mallo {
         return this.speaker.say('네, 하지 않을게요. 유료로 바꿔 줘라고 하시면 대화를 학습에 쓰지 않는 AI를 쓰실 수 있어요.');
       }
       throw e;
-    } finally { clearInterval(tick); this.agent = null; if (this.stops === n) this.#notice('done'); this.tell = false; }
+    } finally { clearInterval(tick); clearTimeout(first); this.agent = null; if (this.stops === n) this.#notice('done'); this.tell = false; }
     await this.platform.phone?.finish?.();
     await this.platform.web?.hide?.();
     this.#state('idle');
@@ -1190,7 +1191,7 @@ export class Mallo {
   #progress(t) {
     this.lastProgress = t;
     this.#state('working', t);
-    if (Date.now() - this.lastSpoke > 9000 && !this.pending) { this.lastSpoke = Date.now(); this.speaker.say(t, { remember: false, show: false }); }
+    if (Date.now() - this.lastSpoke > (this.early ? this.firstMs - 50 : 9000) && !this.pending) { this.early = false; this.lastSpoke = Date.now(); this.speaker.say(t, { remember: false, show: false }); }
   }
   async #handoff(what, where) {
     if (where !== 'phone' && this.platform.web?.show && this.speaker.reader) { // 인터넷 창이 말로를 덮으므로, 할 일을 먼저 듣고 여신다

@@ -125,3 +125,10 @@ test('받는 분 앞에 다른 부탁이 붙은 말, 때맞춰 보내 달라는 
   const { m, set } = await mk(); await say(m, '저녁 6시에 딸한테 밥 먹자고 카톡 보내 줘'); assert.match(asks(m), /^시간에 맞춰 보내는 것은 제가 하지 못해요\. 대신 오늘 오후 6시에 딸한테 밥 먹자고 카톡 보내라고 알려 드릴까요/); await say(m, '네'); assert.match(set[0].say, /딸한테 밥 먹자고 카톡 보내라고/);
   { const { m: n, p } = await mk({ ai: () => done('했어요.') }); await say(n, '딸한테 여섯 시에 간다고 카톡 보내 줘'); assert.match(asks(n), /^여섯 시에 간다, 이 글을/, '글 속의 시각은 보낼 때가 아니다'); void p; await n.stop(); }
 });
+test('오래 걸리는 일은 2초 뒤에 무엇을 하는지 먼저 말하고, 그다음부터는 뜸하게 말한다', async () => {
+  const step = (note) => call('web_search', { query: '기차', note }), web = { open: async () => ({ title: '찾은 글', items: [] }) };
+  const run = async (slow, reader) => { const { m, p } = await mk({ over: { web }, ai: async (_, i) => { if (i > 1) await wait(slow); return i === 1 ? step('기차 시간을 찾고 있어요') : i === 2 ? step('표를 하나씩 보고 있어요') : done('첫 기차는 5시 13분이에요.'); } }); assert.equal(m.firstMs, 2000); m.firstMs = 100; m.speaker.reader = !!reader; await say(m, '부산 가는 기차 찾아 줘'); await until(() => /5시 13분/.test(p.all() + JSON.stringify(p.events))); return p; };
+  assert.deepEqual((await run(160)).spoken, ['네, 해 볼게요.', '기차 시간을 찾고 있어요', '첫 기차는 5시 13분이에요.'], '두 번째 진행은 9초가 지나야 말한다');
+  assert.deepEqual((await run(5)).spoken, ['네, 해 볼게요.', '첫 기차는 5시 13분이에요.'], '금방 끝나는 일에는 말을 보태지 않는다');
+  assert.deepEqual((await run(160, true)).events.filter((e) => e.type === 'announce').map((e) => e.text), ['네, 해 볼게요.', '기차 시간을 찾고 있어요'], '화면 낭독기로 들으시면 초점을 옮기지 않고 알린다');
+});
