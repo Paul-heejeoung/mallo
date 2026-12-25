@@ -123,14 +123,15 @@ async function byLogin(c) {
     q.set('limit', '1'); // 무료로 시작해도 붙인다. 나중에 유료로 바꾸시면 이 한도가 지켜 준다
     platform.leave(`https://openrouter.ai/auth?${q}`, { verifier, state, tier }); return null;
   }
-  let back;
+  let back; // 로그인하시다가 말로로 돌아오시면, 아무 말이 없어서 끝난 줄 아신다
+  if (platform.kind === 'desktop') platform.back = () => say('로그인이 끝나기를 기다리고 있어요. 인터넷 창에서 로그인을 마쳐 주세요. 그만두시려면 그만이라고 하세요.');
   try {
     back = await platform.oauth(async (redirect) => {
       const q = new URLSearchParams({ callback_url: redirect, code_challenge: await challenge(verifier), code_challenge_method: 'S256', key_label: 'Mallo', state });
       q.set('limit', '5');
       return `https://openrouter.ai/auth?${q}`;
     }, 'openrouter');
-  } catch { back = null; }
+  } catch { back = null; } finally { platform.back = null; }
   if (!back?.code || (back.state && back.state !== state)) {
     await say('로그인이 끝나지 않았어요. 괜찮아요, 언제든 AI 연결해 줘라고 말씀하시면 다시 해 드릴게요.');
     return null;

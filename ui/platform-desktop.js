@@ -33,7 +33,7 @@ export function desktop() {
   const p = {
     kind: 'desktop', version: n.version, os: n.os, arch: n.arch, openUrl: (u) => n.openUrl(u),
     // 맥 보이스오버, 윈도우 엔브이디에이와 내레이터, 센스리더. 화면 낭독기는 옮긴 초점을 스스로 읽는다
-    reader: { on: () => n.readerOn?.() ?? false, onChange: (f) => n.onReader?.(f), hush() {}, hold: (kind) => n.comeUp(kind), tell: (t) => n.tell(t) },
+    reader: { on: () => n.readerOn?.() ?? false, onChange: (f) => n.onReader?.(f), hush() {}, hold: (kind, short, all) => n.comeUp(kind, short, all), tell: (t) => n.tell(t), quiet: (ms) => n.quiet(ms) },
     signal: (name) => { n.trace?.('signal', name); tone(name); },
     tts: {
       voices: speech.list,
@@ -57,8 +57,9 @@ export function desktop() {
         rec?.finish({ error: 'cancelled' });
         if (n.testing) return n.testListen();
         let stream;
-        try { if (!(await n.micPermission())) return { error: 'permission' }; stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-        catch { return { error: 'permission' }; }
+        try { if (!(await n.micPermission())) return { error: 'permission' }; // 윈도우에서는 화면 낭독기 목소리처럼 컴퓨터에서 나는 소리를 모두 마이크에서 뺀다. 맥에서는 그러려면 따로 권한을 여쭈어야 해서 쓰지 않는다
+          stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: n.os === 'win32' ? { ideal: 'all' } : true, noiseSuppression: true, autoGainControl: true } }); }
+        catch (e) { return { error: /^(NotFound|DevicesNotFound|NotReadable|Overconstrained)/.test(e?.name ?? '') ? 'nomic' : 'permission' }; }
         const ctx = new AudioContext({ sampleRate: 16000 });
         const src = URL.createObjectURL(new Blob(['registerProcessor("t",class extends AudioWorkletProcessor{b=[];process(i){const c=i[0][0];if(c){this.b.push(...c);if(this.b.length>=1600)this.port.postMessage(new Float32Array(this.b.splice(0)))}return true}})'], { type: 'text/javascript' }));
         await ctx.audioWorklet.addModule(src); URL.revokeObjectURL(src);

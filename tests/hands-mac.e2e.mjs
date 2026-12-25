@@ -84,6 +84,7 @@ try {
     let run = null;
     await step(`인터넷 화면: ${name}`, async () => {
       const own = fs.mkdtempSync(path.join(os.tmpdir(), 'web-'));
+      if (name === 'Firefox') fs.writeFileSync(path.join(own, 'user.js'), ['browser.aboutwelcome.enabled', 'browser.preonboarding.enabled', 'browser.translations.automaticallyPopup', 'browser.shell.checkDefaultBrowser'].map((k) => `user_pref("${k}", false);\n`).join('') + 'user_pref("termsofuse.bypassNotification", true);\nuser_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);\nuser_pref("trailhead.firstrun.didSeeAboutWelcome", true);\n'); // 처음 켤 때 앞을 가리는 환영 창을 끈다
       if (name === 'Safari') sh('open', ['-a', name, url]);
       else { run = spawn(`/Applications/${name}.app/Contents/MacOS/${bin}`, name === 'Firefox' ? ['-no-remote', '-profile', own, url] : [`--user-data-dir=${own}`, '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', '--use-mock-keychain', url], { stdio: 'ignore' }); kids.push(run); await wait(5000); console.log('앞으로', await h.ask({ do: 'raise', pid: run.pid }).catch((e) => e.message)); }
       try { await opened(/기차 시간표/, 120000); } catch (e) { dump(name === 'Safari' ? 'Safari' : bin); throw e; }

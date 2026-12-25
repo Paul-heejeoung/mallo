@@ -147,6 +147,8 @@ let IGNORE: Set<String> = ["AXScrollBar", "AXSplitter", "AXGrowArea", "AXRuler",
 final class Screen {
     let pid: pid_t, win: AXUIElement, wid: CGWindowID, box: CGRect, window: String
     private(set) var items: [Obj] = [], nodes: [AXUIElement?] = [nil], spots: [Int: CGPoint] = [:]
+    /// 화면이 넘어갔는지 견줄 자리들
+    var places: [String] { items.enumerated().filter { $0.element["bar"] == nil }.prefix(40).map { "\($0.element["label"] ?? "") \($0.element["y"] ?? "")" } }
     private(set) var more = false, secret = false, empty = false // empty: 인터넷 화면이 있는데 속이 비어 있다
     private var chars = 0, line = "", lineHead = false, lineAt: AXUIElement?
     private let stop = Date().addingTimeInterval(5)
@@ -525,11 +527,15 @@ func scroll(_ dir: String, _ on: Int?) throws -> Screen {
     }
     let r = (area?.box ?? s.box).intersection(s.box); if locked() { throw Oops(LOCKED) }
     guard bring(s.pid, s.win) else { throw Oops("그 창을 앞으로 가져오지 못했습니다.") }
-    let was = CGEvent(source: nil)?.location, step = Int32((side ? r.width : r.height) * 0.8) * (up ? 1 : -1)
-    CGWarpMouseCursorPosition(CGPoint(x: r.midX, y: r.midY)); pause(0.05)
-    CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: side ? 0 : step, wheel2: side ? step : 0, wheel3: 0)?.post(tap: .cghidEventTap)
-    pause(0.3); if let was { CGWarpMouseCursorPosition(was) }
-    return try after()
+    // 바퀴는 마우스가 놓인 곳의 화면을 넘긴다. 마우스를 옮긴 것을 프로그램이 알게 하고, 바퀴 신호에도 그 자리를 적는다
+    let was = CGEvent(source: nil)?.location, p = CGPoint(x: r.midX, y: r.midY), step = Int32((side ? r.width : r.height) * 0.8 / 4) * (up ? 1 : -1)
+    CGWarpMouseCursorPosition(p); CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); pause(0.08)
+    for _ in 0..<4 { let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: side ? 0 : step, wheel2: side ? step : 0, wheel3: 0); e?.location = p; e?.post(tap: .cghidEventTap); pause(0.03) }
+    pause(0.35); if let was { CGWarpMouseCursorPosition(was) }
+    let now = try after(); if side || now.places != s.places { return now }
+    // 바퀴가 안 듣는 화면. 글을 쓰는 칸에 계시지 않으면 키로 넘긴다
+    if let e = child(AXUIElementCreateApplication(s.pid), "AXFocusedUIElement"), ["AXTextField", "AXTextArea", "AXComboBox"].contains(get(e, "AXRole") as? String ?? "") { return now }
+    guard frontPid() == s.pid else { return now }; try press(up ? "pageup" : "pagedown"); pause(0.3); return try after()
 }
 func see() throws -> Screen { let s = try look(); try s.see(shot(s)); return s }
 
@@ -603,7 +609,8 @@ let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--skip"), i + 1 < args.count { skip = Set(args[i + 1].split(separator: ",").compactMap { pid_t($0) }) }
 if let i = args.firstIndex(of: "--only"), i + 1 < args.count { only = pid_t(args[i + 1]) ?? 0 }
 let out = NSLock()
-func reply(_ o: Obj) { guard var d = try? JSONSerialization.data(withJSONObject: o) else { return }; d.append(10); out.lock(); FileHandle.standardOutput.write(d); out.unlock() }
+/// 답을 글로 옮기지 못하면 그렇다고라도 말한다. 아무 답도 없으면 말로가 끝까지 기다린다
+func reply(_ o: Obj) { let o = JSONSerialization.isValidJSONObject(o) ? o : ["id": o["id"] ?? NSNull(), "ok": false, "why": "화면을 글로 옮기지 못했습니다."]; guard var d = try? JSONSerialization.data(withJSONObject: o) else { return }; d.append(10); out.lock(); FileHandle.standardOutput.write(d); out.unlock() }
 Thread.detachNewThread {
     while let l = readLine() {
         guard var q = (try? JSONSerialization.jsonObject(with: Data(l.utf8))) as? Obj else { continue }
