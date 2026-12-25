@@ -214,5 +214,10 @@ test('엄마에게 뭐라고 보낼까요에 방금 쓴 글이라고 하시면 �
   const y = await phone(); y.task = () => done('혈압약은 아침에 드세요.', { private: true }); await say(y.m, '혈압약 언제 먹는지 정리해 줘'); await until(() => y.m.pending); await say(y.m, '아니 옆에 사람 있어'); await until(() => !y.m.busy); await say(y.m, '이거 복사해 줘'); assert.deepEqual(cards(y.p), []); assert.match(last(y.p), /^가려 둔 내용이 있어요\./);
 });
 test('보내 달라는 말 전체가 덮일 때만 받는다', () => {
-  for (const t of ['문자 보내 줘', '엄마한테 카톡 보내 줘', '사진 보내 줘', '이 사진 엄마한테 보내 줘', '파일 보내 줘', '택배 보내 줘', '엄마한테 전화번호 보내 줘', '화면 복사해 줘', '열쇠 복사해 줘', '이거 번역해서 보내 줘', '엄마한테 늦는다고 보내 줘', '안부 전해 줘', '이거 버려 줘', '보내는 방법 알려 줘', '이 글 요약해 줘']) { assert.equal(lite.pass(t), null, t); assert.equal(lite.pass(t, true), null, t); }
+  for (const t of ['문자 보내 줘', '엄마한테 카톡 보내 줘', '사진 보내 줘', '이 사진 엄마한테 보내 줘', '파일 보내 줘', '택배 보내 줘', '엄마한테 전화번호 보내 줘', '화면 복사해 줘', '열쇠 복사해 줘', '이거 번역해서 보내 줘', '엄마한테 늦는다고 보내 줘', '안부 전해 줘', '이거 버려 줘', '보내는 방법 알려 줘', '이 글 요약해 줘', '인증번호 영희한테 보내 줘', '날씨 영희한테 보내 줘', '말로 알려 줘', '말로 소개해 줘']) { assert.equal(lite.pass(t), null, t); assert.equal(lite.pass(t, true), null, t); }
+  for (const [t, who] of [['우리 딸한테 보내 줘', '우리 딸'], ['민서 엄마한테 이거 보내 줘', '민서 엄마'], ['큰 아들에게 이 글 보내 줘', '큰 아들']]) assert.equal(lite.pass(t)?.who, who, t);
+});
+test('말로를 남에게 알려 주시려는 말은 방금 드린 답이 아니라 말로 주소를 담는다. 받는 분 앞의 말은 이름이 아니다', async () => {
+  for (const [t, re] of [['말로 앱 친구한테 보내 줘', /친구를 찾아 보내세요\.$/], ['친구한테 말로 앱 보내 줘', /친구를 찾아 보내세요\.$/], ['말로 공유해 줘', /받는 분을 찾아 보내세요\.$/], ['이 앱 공유해 줘', /받는 분을 찾아 보내세요\.$/], ['말로 주소 보내 줘', /받는 분을 찾아 보내세요\.$/]]) { const { p, m } = await phone(); await say(m, t); assert.match(cards(p)[0], /^화면을 안 봐도 쓰는 무료 AI 비서 말로예요\..*\/mallo\/try\/$/, t); assert.match(last(p), re, t); }
+  const { p, m } = await phone(); await say(m, '도착했다고 딸한테 보내 줘'); assert.deepEqual(cards(p), ['도착했다']); assert.match(last(p), /딸을 찾아 보내세요\.$/);
 });

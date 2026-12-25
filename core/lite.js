@@ -2,7 +2,7 @@
 // 못 하는 일에 AI를 권하면 어려운 로그인까지 하시고 헛걸음하신다. 까닭을 한마디로 말하고, 바로 누르실 수 있는 찾기 버튼을 드린다.
 import { josa, CARE } from './text.js';
 import { what } from './basic.js';
-import { told } from './messages.js';
+import { told, INVITE } from './messages.js';
 
 export const naver = (q) => ({ label: `네이버에서 ${q} 찾기`, url: `https://search.naver.com/search.naver?query=${encodeURIComponent(q)}` });
 const tube = (q) => ({ label: `유튜브에서 ${q} 찾기`, url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}` });
@@ -135,11 +135,16 @@ export function instead(text) { const t = clean(text), m = t.length <= 40 && !TA
 // 웹은 앱을 정해 열 수도, 받는 분을 넣어 드릴 수도 없다. 보내기 창과 복사는 누르신 그 순간에만 되므로, 글을 담은 버튼을 드리고 나머지는 직접 하시게 한다
 const MADE = '(?:(?:쓴|써\\s?준|지은|지어\\s?준|한|말한|말해\\s?준|알려\\s?준|읽어\\s?준|답한|대답한|만든|만들어\\s?준|보여\\s?준)\\s?)', THING = '(?:거|것|걸|글|답|대답|답변|내용|문자|편지|말|문장|인사말|메시지|카톡)(?:을|를|은|는|도|이|좀)?(?=\\s|$)';
 const IT = new RegExp(`(^|\\s)(?:(?:(?:방금|아까|지금|네가|말로가|이|그|저)\\s?)+${MADE}?|${MADE})${THING}`), BARE = new RegExp(`^\\s*${THING}\\s*$`), GIVE = is(`(.*?)\\s?(?:(?:좀|다시|한\\s?번|빨리)\\s?)*(복사|공유|보내|전송|전해)(?:하|해)?${P}`);
+/** 받는 분. "날씨 영희"나 "도착했다고 딸"은 이름이 아니다 */
+const WHOM = /^\s*((?:(?:우리|내|제|저희|큰|작은|첫째|둘째|셋째|막내|친구|옆집|앞집|윗집|아랫집)\s)?[^\s]{1,8}|[가-힣]{2,4}\s(?:엄마|아빠|씨|님|선생님|이모|고모|삼촌|언니|누나|오빠|형|할머니|할아버지|아줌마|아저씨|사장님|과장님|부장님|팀장님|대리님))\s?(?:한테|에게|께)(?=\s)/;
+/** 남에게 말로를 알려 주시려는 말. "말로 알려 줘"는 소리로 알려 달라는 말이다 */
+const TELLS = is(`(?:말로\\s?앱|이\\s?앱|말로를|말로\\s?(?:주소|링크))(?:\\s?(?:주소|링크))?(?:을|를)?\\s(?:좀\\s?)?(\\S{1,8}(?:\\s\\S{1,6})?)\\s?(?:한테|에게|께)\\s?(?:좀\\s?)?(?:보내|알려|공유해|소개해|추천해)${P}|(?:말로|말로를|말로\\s?앱|이\\s?앱)(?:을|를|좀)?\\s?공유(?:해)?${P}|(?:말로|이\\s?앱|말로\\s?앱)\\s?(?:주소|링크)(?:을|를|좀)?\\s?(?:보내|공유해|복사해)${P}`);
 /** 방금 드린 글을 보내거나 복사해 달라는 말. fresh: 조금 전에 담아 드린 글이 있어 "엄마한테 보내 줘"만으로도 그 글을 가리킨다 */
 export function pass(text, fresh = false) {
+  const inv = text.trim().replace(/[.!?~…]+$/, '').match(TELLS); if (inv) return { do: 'send', who: inv[1] ?? null, text: INVITE, app: null };
   const m = clean(text).replace(/^(네|예|응|그래|좋아)[,\s]+/, '').match(GIVE); if (!m) return null;
   const copy = m[2] === '복사'; let rest = ` ${m[1]} `, it = m[2] === '공유', who = null, app = null;
-  rest = rest.replace(IT, () => { it = true; return ' '; }).replace(/(^|\s)(카카오톡|카톡|톡|문자|메시지|이?메일)(으로|로|에)(?=\s)/, (_, a, n) => { app = /문자|메시지/.test(n) ? 'sms' : /메일/.test(n) ? 'mail' : 'kakao'; return ' '; }).replace(/^\s*(\S{1,8}(?:\s\S{1,6})?)\s?(?:한테|에게|께)(?=\s)/, (_, n) => { who = n; return ' '; });
+  rest = rest.replace(IT, () => { it = true; return ' '; }).replace(/(^|\s)(카카오톡|카톡|톡|문자|메시지|이?메일)(으로|로|에)(?=\s)/, (_, a, n) => { app = /문자|메시지/.test(n) ? 'sms' : /메일/.test(n) ? 'mail' : 'kakao'; return ' '; }).replace(WHOM, (_, n) => { who = n; return ' '; });
   if (copy ? who || app || rest.trim() && !BARE.test(rest) : rest.trim()) return null;
   return copy || it || fresh ? { do: 'pass', copy, it, who, app } : { do: 'send', who, text: null, app };
 }

@@ -292,7 +292,7 @@ export class Mallo {
     if (!this.platform.messages && this.platform.full === undefined && !forced && !this.pending && !this.agent && !this.busy) {
       const r = parse(text), paper = !this.platform.eyes && (eyes.wants(text) || eyes.wantsDate(text) || eyes.wantsMoney(text));
       if (this.platform.lite) { // 웹: 방금 드린 글을 보내 달라고 하시거나, 보낼 글을 고치신다
-        const d = this.draft && this.now() - this.draft.at < 600000 ? this.draft : null, fix = d?.mine && FIX(text) && change(text, d.who ?? '', d.text), g = fix ? { do: 'send', app: d.app, who: fix.who ?? d.who, text: fix.text ?? null } : lite.pass(text, !!d) ?? (r && !r.soft ? r : null);
+        const d = this.draft && this.now() - this.draft.at < 600000 ? this.draft : null, fix = d?.mine && FIX(text) && change(text, d.who ?? '', d.text), s = lite.pass(text, !!d), g = fix ? { do: 'send', app: d.app, who: fix.who ?? d.who, text: fix.text ?? null } : s && (s.it || s.copy || s.text) || !r || r.soft ? s : r;
         if (g) { this.platform.signal('heard'); return this.#guard(() => this.#give(g)); }
       }
       if (r && !r.soft || paper) { this.platform.signal('heard'); return this.#guard(() => (!paper && this.platform.pc && r.app !== 'sms' && !/문자/.test(text) ? this.#deskTalk(r, text) : this.speaker.say(paper ? '컴퓨터에서는 카메라로 종이를 읽지 못해요. 휴대폰 말로에서는 할 수 있어요. 그림 파일이면 열어 두시고, 그림에 있는 글자 읽어 줘라고 하세요.' : `컴퓨터에서는 ${this.platform.pc ? '문자를' : '카카오톡과 문자를'} 읽거나 보내지 못해요. 휴대폰 말로에서는 할 수 있어요.`))); }
