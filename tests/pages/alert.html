@@ -1,0 +1,8 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>한빛치과 진료 예약</title>
+<h1>진료 예약</h1><p>12월 26일 토요일</p>
+<ul><li>오전 10시 <button onclick="book('오전 10시')">예약하기</button></li>
+<li>오전 11시 <button onclick="alert('선택하신 시간은 방금 마감되었습니다. 다른 시간을 골라 주세요.')">오전 11시 선택</button></li></ul>
+<p id=state>예약 내역이 없습니다.</p>
+<script>
+function book(t){ if(!confirm('12월 26일 '+t+'로 예약하시겠습니까?')) return; fetch('/book?t='+encodeURIComponent(t)+'&who='+location.search.slice(1)); document.getElementById('state').textContent='12월 26일 '+t+' 예약이 완료되었습니다. 예약번호 A1024'; }
+</script></html>

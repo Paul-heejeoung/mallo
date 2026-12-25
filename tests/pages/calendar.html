@@ -1,0 +1,11 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>숙소 예약</title>
+<style>td{border:1px solid #ccc;padding:6px;cursor:pointer}td.off{color:#bbb}</style>
+<h1>숙소 예약</h1>
+<form action="/search"><label>들어가는 날 <input id=d readonly value="2026-12-25"></label><input type=hidden name=checkin id=h value="20261225">
+<label>인원 <input name=n type=number value=1 min=1></label><label>나가는 날 <input type=date name=out></label><label>도착 시각 <input type=time name=t></label>
+<div id=cal hidden><p>2026년 12월</p><table role=grid><tr><td role=gridcell aria-disabled=true class=off>25</td><td role=gridcell>26</td><td role=gridcell aria-selected=false>27</td><td role=gridcell aria-disabled=true class=off>28</td></tr></table></div>
+<button>숙소 검색</button></form><p id=o></p>
+<script>
+d.onclick=()=>{cal.hidden=false};
+cal.querySelectorAll('td').forEach(t=>t.addEventListener('click',()=>{if(t.getAttribute('aria-disabled')==='true')return;h.value='202612'+t.textContent;d.value='2026-12-'+t.textContent;cal.querySelectorAll('td').forEach(x=>x.setAttribute('aria-selected',x===t))}));
+</script></html>

@@ -5,7 +5,7 @@ const RULES = [
   { kind: '주민등록번호', level: 2, re: /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\s?-?\s?[1-8]\d{6}(?!\d)/g },
   { kind: '카드번호', level: 2, re: /(?<!\d)(?:\d{4}[ -]){3}\d{4}(?!\d)|(?<!\d)[3-6]\d{15}(?!\d)/g },
   { kind: '인증번호', level: 2, re: /(?:인증\s?(?:번호|코드)|확인\s?코드|보안\s?코드|OTP|verification code)[^\d\n]{0,12}(\d{4,8})(?!\d)/gi, group: 1 },
-  { kind: '인증번호', level: 2, re: /(?<!\d)(\d{4,8})(?!\d)[^\d\n]{0,8}(?:인증\s?번호|인증\s?코드|verification code)/gi, group: 1 },
+  { kind: '인증번호', level: 2, re: /(?<!\d|\d[ .-])(\d{4,8})(?!\d)[^\d\n]{0,8}(?:인증\s?번호|인증\s?코드|verification code)/gi, group: 1 },
   { kind: '비밀번호', level: 2, re: /(?<!\[가림:)(?:비밀\s?번호|비번|패스워드|password|PIN)\s*(?:는|은|:|：|=|is)?\s*([A-Za-z0-9!@#$%^&*_-]*\d[A-Za-z0-9!@#$%^&*_-]*)/gi, group: 1 },
   { kind: 'API 키', level: 2, re: /\b(?:sk-[A-Za-z0-9_-]{16,}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,})/g },
   { kind: '여권번호', level: 2, re: /(?:여권[^\n]{0,10}?)([MSRODG]\d{3}[A-Z0-9]\d{4})(?![A-Z0-9])/g, group: 1 },

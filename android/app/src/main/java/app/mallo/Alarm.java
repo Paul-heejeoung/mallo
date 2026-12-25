@@ -49,6 +49,11 @@ public class Alarm extends BroadcastReceiver {
     static void loud(Context c, boolean on) { store(c).edit().putBoolean("loud", on).commit(); }
     /** 제시간에 울릴 수 있는지. 아니면 휴대폰이 쉬는 동안 한 시간까지 늦을 수 있다 */
     static boolean exact(Context c) { return Build.VERSION.SDK_INT < 31 || manager(c).canScheduleExactAlarms(); }
+    /** 말로 알림은 알림 소리라서 휴대폰의 소리 모드를 따른다. 무음이면 소리도 진동도 없고, 진동이면 진동만 온다 */
+    static String ringer(Context c) {
+        if (c.getSystemService(NotificationManager.class).getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL) return "dnd";
+        return switch (c.getSystemService(android.media.AudioManager.class).getRingerMode()) { case android.media.AudioManager.RINGER_MODE_SILENT -> "silent"; case android.media.AudioManager.RINGER_MODE_VIBRATE -> "vibrate"; default -> "normal"; };
+    }
     private static void plan(Context c, JSONObject o) throws Exception {
         PendingIntent p = ring(c, o.getInt("id")); long at = Math.max(o.getLong("at"), System.currentTimeMillis() + 500);
         try { if (exact(c)) { manager(c).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p); return; } } catch (SecurityException e) { Core.log("alarm exact " + e); }

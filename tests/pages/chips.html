@@ -1,0 +1,9 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>미용실 예약</title>
+<style>.chip{display:inline-block;padding:8px 14px;border:1px solid #888;border-radius:20px;margin:4px;cursor:pointer}.chip.on{background:#222;color:#fff}.flex{display:flex;gap:8px}.inl{cursor:pointer}</style>
+<h1>시간 선택</h1>
+<p>오전</p><div id=am><span class=chip>10:00</span><span class=chip>10:30</span><span class=chip>11:00</span></div>
+<p>오후</p><div id=pm class=flex><span class=chip>14:00</span><span class=chip>14:30</span><span class=chip>15:00</span></div>
+<p id=o>고른 시간 없음</p>
+<div><span class=inl id=buy>신청하기</span> <span class=inl id=info>안내</span></div><p id=q></p>
+<script>for(const c of document.querySelectorAll('.chip'))c.addEventListener('click',()=>{document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===c));o.textContent='고른 시간 '+c.textContent});
+buy.addEventListener('click',()=>{q.textContent='신청이 접수되었습니다'});info.addEventListener('click',()=>{q.textContent='이용 안내입니다'})</script></html>

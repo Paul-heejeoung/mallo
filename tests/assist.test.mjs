@@ -163,6 +163,10 @@ test('결제 버튼을 찾으시는데 고르는 항목이나 이름의 일부�
   const y = await mk({ st: OVER, screen: { ...part, more: false, items: [{ id: 1, role: '라디오', label: '간편결제', tap: true, checked: false, x: 50, y: 50 }] } }), u = await say(y, '결제 버튼 눌러 줘'); assert.match(await say(y, '결제하기 눌러 줘'), /이 화면에서 결제하기를 찾지 못했어요/); assert.match(u, /대신 누르지는 못해요\. 결제라는 버튼은 보이지 않고, 간편결제 라디오 버튼이 화면 한가운데에 있어요/); assert.doesNotMatch(u, /나올 수도/);
   const z = await mk({ st: OVER, screen: { ...part, items: [...part.items, B(4, '결제하기', { x: 50, y: 95 })] } }); assert.match(await say(z, '결제 버튼 어디 있어'), /^결제하기 버튼은 화면 맨 아래.*에 있어요\. 총 결제금액 13,900원이라고 적혀 있어요/);
 });
+test('기본판의 사진 설명: 어시스턴트를 안 켜셨으면 설정을 바꾸게 하지 않고 공유 버튼으로 보내시는 법을, 켜셨으면 부르시는 법을 말한다', async () => {
+  { const x = await mk(); assert.match(await say(x, '사진 설명해 줘'), /그 사진을 크게 연 뒤 공유 버튼을 누르고, 목록에서 말로를 고르세요/); assert.doesNotMatch(x.told(), /헤이 구글|어시스턴트/); }
+  { const x = await mk({ st: ON }); assert.match(await say(x, '사진 설명해 줘'), /그 사진이 있는 앱을 여신 뒤 전원 버튼을 길게 누르시면 제가 들어요\. 그때 사진 설명해 줘라고 하시면 설명해 드려요/); }
+});
 test('판을 닫는 말과, 다른 앱에서 AI 없이 물으신 것', async () => {
   { const x = await mk({ st: OVER }); await say(x, '닫아 줘'); assert.deepEqual(x.log, ['hide']); }
   { const x = await mk({ st: OVER }); const t = await say(x, '이 화면 설명해 줘'); assert.match(t, /쿠팡이에요/); assert.match(t, /사진과 그림까지 설명 들으시려면 AI를 연결해야 해요/); assert.match(await say(x, '사진 설명해 줘'), /AI를 연결해야 쓰실 수 있어요/); }

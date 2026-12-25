@@ -1,0 +1,6 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>접종 예약</title><h1>접종 예약</h1>
+<label>태어난 해 <select id=y></select></label>
+<label>시간 <select id=t><option value="">시간을 고르세요</option><option value=09 disabled>09:00 마감</option><option value=10 disabled>10:00 마감</option><option value=11>11:00</option></select></label>
+<label>시도 <select id=s><option>서울특별시<option>경기도<option>인천광역시</select></label>
+<button onclick="o.textContent='고른 값 '+y.value+' / '+(t.value||'없음')+' / '+s.value">확인하기</button><p id=o></p>
+<script>for(let i=2026;i>=1920;i--)y.add(new Option(i+'년',i))</script></html>

@@ -1,0 +1,17 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>회원 정보</title>
+<style>
+.a input{position:absolute;opacity:0}.a span:before{content:'☐ '}.a input:checked+span:before{content:'☑ '}
+.b input{display:none}.b label:before{content:'☐ '}.b input:checked+label:before{content:'☑ '}
+.blind{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.d{cursor:pointer}.d.on:before{content:'☑ '}
+</style>
+<h1>예약 동의</h1>
+<div class=a><label><input type=checkbox id=c1><span>개인정보 수집 동의 (투명한 진짜 칸)</span></label></div>
+<div class=b><input type=checkbox id=c2 checked><label for=c2>마케팅 문자 받기 (감춘 진짜 칸)</label></div>
+<div><input type=checkbox id=c3 class=blind><label for=c3>제3자 제공 동의 (1픽셀 칸)</label></div>
+<div class=d id=c4>만 14세 이상입니다 (그냥 div)</div>
+<div role=checkbox aria-checked=false tabindex=0 id=c5>전체 알림 받기 (이름표 있는 div)</div>
+<div><input type=checkbox id=c6><label for=c6>보통 체크박스</label></div>
+<fieldset class=b><legend>받는 방법</legend><input type=radio name=w id=w1 checked><label for=w1>방문 수령</label> <input type=radio name=w id=w2><label for=w2>택배</label></fieldset>
+<button onclick="o.textContent='선택: '+[...document.querySelectorAll('input')].map(x=>x.id+(x.checked?'켜짐':'꺼짐')).join(' ')">다음</button><p id=o></p>
+<script>c4.addEventListener('click',()=>c4.classList.toggle('on'));c5.onclick=()=>c5.setAttribute('aria-checked',c5.getAttribute('aria-checked')!=='true')</script></html>

@@ -45,17 +45,19 @@ export function android() {
     clipboard: { read: () => call('clip.read'), clear: () => call('clip.clear') },
     async oauth(build) { const port = await call('oauth.prepare'); const url = await build(`http://localhost:${port}/callback`); opening = true; try { return await call('oauth.wait', url); } finally { opening = false; } },
     oauthOpen: () => opening, oauthCancel: () => call('oauth.cancel'),
-    openApp: async (name) => call('phone.open', name),
+    openApp: async (name) => call('phone.open', name), apps: () => call('phone.apps'),
     notice: { allowed: () => call('notice.allowed'), allow: () => call('notice.allow'), show: (kind) => call('notice', kind) },
     alarms: { list: () => call('alarm.list'), add: (a) => call('alarm.add', a), drop: (ids) => call('alarm.drop', ids), grant: () => call('alarm.grant'), loud: (on) => call('alarm.loud', on), rang: () => call('alarm.rang') },
     battery: () => call('battery'), setVolume: (d) => call('volume', d),
-    openUrl: (u) => call('openUrl', u),
+    openUrl: (u) => call('openUrl', u), front: () => call('reader.hold'), // 말로가 지금 앞에 있는지
+    // 휴대폰이 이미 가진 화면: 전화, 문자, 연락처 고르기, 시계 앱의 알람, 방의 밝기. 걸고 보내는 것은 본인이 누르신다
+    outside: { dial: (num) => call('out.dial', num), sos: (num, say) => call('out.sos', num, say ?? null), sms: (num, text) => call('out.sms', num, text ?? null), pick: () => call('out.pick'), light: () => call('out.light'), clock: (o) => call('out.clock', o), nextAlarm: () => call('out.next'), showAlarms: () => call('out.alarms') },
     eyes: { open: () => call('see.open'), frame: (t) => call('see.frame', t), snap: () => call('see.snap'), light: (on) => call('see.light', on), close: () => call('see.close'), test: (f) => call('see.test', f) },
     share: (pkg, text) => call('share', pkg, text),
     peek,
     ...(full ? { phone, messages: { ready: () => call('msg.ready'), openSettings: () => call('msg.openSettings'), list: () => call('msg.list'), reply: (id, t) => call('msg.reply', id, t) } } : {}),
     calendar: { list: (a, b) => call('calendar.list', a, b), add: (e) => call('calendar.add', e) },
-    web: makeWeb({ load: (u) => call('web.load', u), run: (js) => call('web.run', js), loading: () => call('web.loading'), back: () => call('web.back'), show: () => call('web.show'), hide: () => call('web.hide') }),
+    web: makeWeb({ load: (u) => call('web.load', u), run: (js, act) => call('web.run', js, !!act), said: () => call('web.said'), answer: (l) => call('web.answer', l), loading: () => call('web.loading'), back: () => call('web.back'), show: () => call('web.show'), hide: () => call('web.hide') }),
     log: (t) => call('log', t), ready: () => { window.mallo.on((e) => { if (e.type === 'state') call('state', e.state); }); return call('ready'); },
   };
 }

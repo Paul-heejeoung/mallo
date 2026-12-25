@@ -1,0 +1,6 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>배송지 적기</title><h1>배송지 적기</h1>
+<label>받는 분 <input id=who></label><label>우편번호 <input id=zip readonly></label><label>주소 <input id=addr readonly></label>
+<button onclick="window.open('/post.html','post','width=500,height=600')||alert('팝업 차단을 해제해 주세요.')">우편번호 찾기</button>
+<button onclick="const w=window.open('about:blank','pass','width=400,height=600');setTimeout(()=>{w.location='%OTHER%/pass.html'},500)">본인 인증 창 열기</button>
+<button onclick="window.open('/got?notice=1')">배송 안내</button><p id=o>인증 전입니다</p>
+<script>window.setAddr=(z,a)=>{zip.value=z;addr.value=a};addEventListener('message',(e)=>{if(e.data.ok)o.textContent='본인 인증을 마쳤습니다'})</script></html>

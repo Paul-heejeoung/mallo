@@ -276,6 +276,7 @@ async function status(io) {
 async function away(w, io) {
   const s = await io.platform.peek.ready(), act = w.do === 'press' ? '제가 대신 누르지는 못해요. ' : w.do === 'where' ? '지금은 말로 화면이에요. ' : '', btn = `${w.name === '검색' && w.noun === '칸' ? '검색창' : `${w.name || '확인'}${/버튼$/.test(w.name ?? '') ? '' : ` ${w.noun || '버튼'}`}`} 어디 있어`;
   const [say, get] = { find: [btn, '어디 있는지 알려 드려요'], press: [btn, '어디 있는지 알려 드려요'], taps: ['누를 수 있는 것 알려 줘', '버튼 이름을 읽어 드려요'], this: ['이 버튼 뭐야', '무슨 버튼인지 알려 드려요'], nameless: ['이름 없는 버튼 알려 줘', '아는 대로 알려 드려요'], boxes: [w.empty ? '빈칸 어디 있어' : '입력칸 뭐 있어', '입력칸을 읽어 드려요'], photo: ['사진 설명해 줘', '설명해 드려요'] }[w.do] ?? ['화면 읽어 줘', '그 화면을 읽어 드려요'], full = w.do === 'letters' ? '온 메시지를 바로 읽고 답장하는 것은 말로 전체판에서 돼요. ' : '';
+  if (w.do === 'photo' && (!isOn(s) || !s.can || s.read < 1)) return false; // 공유 버튼에서 말로를 고르시는 길이 설정을 바꾸는 것보다 쉽다
   const it = `그 ${/칸|란|창/.test(w.noun ?? '') ? '칸' : '버튼'}이 있는 앱`, at = { letters: '카카오톡이나 문자의 대화방', this: '그 버튼', find: it, press: it, nameless: it, photo: '그 사진이 있는 앱' }[w.do] ?? '쓰시던 앱';
   if (!s.can) return { summary: `${act}말로 기본판으로는 이 휴대폰에서 다른 앱의 화면을 읽지 못해요. ${full.trim() || '말로 전체판에서는 할 수 있어요.'}` };
   if (!isOn(s) || s.read < 1) { await turnOn(io, `${act}${full}${at}에서 말로를 부르시면 ${get}. 그러려면`); return undefined; }

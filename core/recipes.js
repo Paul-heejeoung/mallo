@@ -13,7 +13,7 @@ const flips = (e) => e.checked != null || /스위치|체크/.test(e.role ?? '') 
 const RISKY = /예매|예약|구매|주문|결제|송금|이체|삭제|지우|탈퇴|해지|반환|환불|취소|보내|전송|발송|신청|제출|동의|인증|승인|허용|나가기|차단|전화|통화/;
 const TODAY = /\d|오늘|내일|모레|어제|이번|다음\s?주|[월화수목금토일]요일/;
 /** 이 누르기를 외워도 되는지 */
-export const safe = (e, title) => !!e.label && !/^이름 없는/.test(e.label) && !flips(e) && !RISKY.test(e.label) && !TODAY.test(e.label) && new Vault().redact(e.label) === e.label && checkTap(e, title) === 'ok';
+export const safe = (e, title, near) => !!e.label && !/^이름 없는/.test(e.label) && !flips(e) && !RISKY.test(e.label) && !TODAY.test(e.label) && new Vault().redact(e.label) === e.label && checkTap(e, title, near) === 'ok';
 
 export class Recipes {
   constructor(store) { this.store = store; this.list = []; }

@@ -1,0 +1,6 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>주문 확인</title><h1>주문 확인</h1><p>두부 2모</p><p>수요일 배송</p>
+<button onclick="if(confirm('배송지를 집으로 하시겠습니까?')&&confirm('수요일 오전에 받으시겠습니까?'))o.textContent='수요일 오전, 집으로 정했습니다'">받는 곳 정하기</button>
+<button onclick="if(confirm('등록된 카드로 5,960원이 결제됩니다. 진행하시겠습니까?'))o.textContent='5,960원이 결제되었습니다'">담은 것 보기</button>
+<button onclick="const t=prompt('배송 메모를 적어 주세요');o.textContent=t?'메모: '+t:'메모 없음'">배송 메모</button>
+<button onclick="n=(window.n||0)+1;if(confirm('남은 시간 '+(180-n)+'초 안에 받으시겠습니까?'))o.textContent='받았습니다'">시간이 바뀌는 창</button><p id=o>아직</p>
+<script>if(location.search.includes('hi'))alert('밤 11시부터 새벽 1시까지는 점검이라 주문하실 수 없습니다.')</script></html>
