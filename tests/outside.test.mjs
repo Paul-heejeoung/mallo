@@ -35,7 +35,7 @@ test('문자, 택시, 버스와 길, 방의 불을 알아듣는다', () => {
   for (const t of ['복지콜 번호 알려 줘', '복지콜 전화번호 뭐야', '장애인 콜택시 전화번호 알려 줘']) assert.equal(wants(t)?.tell, true, t);
   for (const t of ['버스 언제 와', '버스 언제 와요', '62-1번 버스 언제 와', '지하철 언제 와', '버스 몇 분 남았어', '버스 도착 시간 알려 줘', '여기 버스 언제 와', '119번 버스 언제 와', '버스 정류장 어디야', '근처 지하철역 어디야', '길 안내해 줘', '버스 어디쯤 왔어', '버스 언제 오는지 알려 줘']) assert.equal(wants(t)?.do, 'near', t);
   for (const [t, w] of [['강남역 가는 길 알려 줘', '강남역'], ['강남역 어떻게 가', '강남역'], ['강남역은 어떻게 가', '강남역'], ['강남역까지 길 안내해 줘', '강남역'], ['서울대병원 가는 길 알려 줘', '서울대병원'], ['강남역 가는 버스 알려 줘', '강남역'], ['시청역까지 걸어서 가는 길 알려 줘', '시청역'], ['종로3가 어떻게 가', '종로3가'], ['집에 가는 길 알려 줘', null]]) { const r = wants(t); assert.equal(r?.do, 'way', t); assert.equal(r.to, w, t); }
-  for (const t of ['불 켜져 있어?', '방에 불 켜져 있어?', '불 꺼져 있어?', '불 켜졌어?', '불 껐는지 봐 줘', '거실 불 켜져 있어?', '방이 어두워?', '방이 밝아?', '여기 어두워?', '불 껐어?', '집에 불 켜져 있어?']) assert.equal(wants(t)?.do, 'light', t);
+  for (const t of ['불 켜져 있어?', '방에 불 켜져 있어?', '불 꺼져 있어?', '불 켜졌어?', '불 껐는지 봐 줘', '거실 불 켜져 있어?', '방이 어두워?', '방이 밝아?', '여기 어두워?', '불 껐어?', '집에 불 켜져 있어?', '지금 밝아?', '지금 어두워', '어두워?']) assert.equal(wants(t)?.do, 'light', t); for (const t of ['어두워', '밝아', '화면이 어두워', '지금 화면 어두워?', '지금 마음이 어두워']) assert.notEqual(wants(t)?.do, 'light', t);
   assert.equal(gil(null), 'https://gildongmu.dodoplanet.space/ko?panel=nearby'); assert.equal(gil('강남역'), `https://gildongmu.dodoplanet.space/ko?q=${encodeURIComponent('강남역')}`);
   assert.equal(taxi('서울').num, '16004477'); assert.equal(taxi('수원').num, '16660420'); assert.equal(taxi('부산'), null, '확인하지 못한 번호는 말하지 않는다');
 });
@@ -162,6 +162,7 @@ test('시계 앱으로 안 되는 것과 할 일이 있는 것은 말로 알림�
 test('시계 앱의 알람: 다음 것이 언제인지 말하고, 지우거나 바꾸는 것은 시계 앱을 열어 드린다', async () => {
   const k = clockApp({ set: [new Date(2026, 11, 26, 6, 30).getTime()] }), { p, m, list } = await mk({ out: k.out });
   await all(m, '내 알람 몇 시야'); assert.equal(p.all(), '말로에 맞춰 둔 알림은 없어요. 시계 앱의 다음 알람은 내일 오전 6시 30분이에요.');
+  { const x = await mk({ kind: 'android', alarms: { list: async () => ({ list: [] }) }, outside: { nextAlarm: async () => null, clock: async () => true, showAlarms: async () => true } }); await all(x.m, '내 알람 몇 시야'); assert.equal(x.p.all(), '말로에 맞춰 둔 알림은 없어요. 시계 앱에도 울릴 알람이 없어요.'); }
   p.clear(); await all(m, '알람 지워 줘'); assert.match(m.pending.question, /시계 앱의 다음 알람은 내일 오전 6시 30분이에요\. 시계 앱의 알람은 제가 지울 수 없어요\. 시계 앱을 열어 드릴까요/); await all(m, '네'); assert.deepEqual(k.got, ['show']); assert.match(p.spoken.at(-1), /목록에서 알람을 골라 끄거나 지우시면 돼요/);
   k.got.length = 0; await all(m, '알람 8시로 바꿔 줘'); assert.match(m.pending.question, /제가 바꿀 수 없어요/); await all(m, '아니요'); assert.deepEqual(k.got, []);
   list.push({ id: 1, at: AT + 6 * 3600000, every: null, say: '약 드실 시간이에요.' }); p.clear(); await all(m, '약 알람 지워 줘'); assert.match(m.pending.question, /약 드시라고 알려 드리는 알림을 지울까요/, '말로에 있는 것은 말로가 지운다'); await all(m, '아니요'); await all(m, '6시 반 알람 지워 줘'); assert.match(m.pending.question, /시계 앱을 열어 드릴까요/); await all(m, '아니요'); await all(m, '알림 지워 줘'); assert.match(m.pending.question, /약 드시라고/); await all(m, '아니요');

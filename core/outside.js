@@ -66,7 +66,7 @@ const can = (w, pf) => { const o = pf.outside; return !o ? false : w.do === 'sms
  */
 export function wants(text, pf = null) {
   const t = clean(text); if (!t || t.length > 60 || /\n/.test(t)) return null;
-  const w = taxiOf(t) ?? smsOf(t) ?? callOf(t) ?? lightOf(t) ?? wayOf(t);
+  const w = taxiOf(t) ?? smsOf(t) ?? callOf(t) ?? lightOf(t, text) ?? wayOf(t);
   return w && (!pf || can(w, pf)) ? w : null;
 }
 function callOf(t) {
@@ -114,9 +114,9 @@ function cabOf(t) {
 const ROOM = '(?:(?:지금|여기|이|우리|내|제|아직|혹시)\\s?)*(?:(?:방|거실|부엌|주방|안방|화장실|욕실|현관|사무실|집|작은방|큰방)(?:\\s?안)?(?:에|은|는|이|가|의)?\\s?)?(?:(?:지금|아직|혹시)\\s?)?';
 const LIGHT = new RegExp(`^${ROOM}(?:불|전등|형광등|조명|전깃불)(?:이|은|는|가|을|를)?\\s?(?:(?:지금|아직|다|혹시|잘)\\s?)*(?:(?:켜져|꺼져|켜|꺼|들어와)\\s?(?:있어|있나|있니|있는지|있을까|있냐)|(?:켜졌|꺼졌|켰|껐|들어왔)(?:어|나|니|는지|을까|지))(?:요)?(?:\\s?(?:좀\\s?)?(?:봐|알려|확인해|말해|궁금해|모르겠어)\\s?${GO})?$`);
 const DARK = new RegExp(`^${ROOM}(?:많이\\s?|좀\\s?)?(?:어두워|어둡나|어둡니|어두운가|어두운지|밝아|밝나|밝니|밝은가|밝은지|환해|환한가|환한지|캄캄해|깜깜해)(?:요)?(?:\\s?(?:좀\\s?)?(?:봐|알려|확인해|말해)\\s?${GO})?$`);
-function lightOf(t) {
+function lightOf(t, raw) {
   if (LIGHT.test(t)) return { do: 'light' };
-  return DARK.test(t) && /방|거실|부엌|주방|화장실|욕실|현관|사무실|집|여기/.test(t) ? { do: 'light' } : null;
+  return DARK.test(t) && (/방|거실|부엌|주방|화장실|욕실|현관|사무실|집|여기/.test(t) || /(^|\s)지금\s|\?\s*$/.test(raw)) ? { do: 'light' } : null; // "어두워"라고만 하시면 화면 이야기일 수도 있다
 }
 /** 도시와 도시 사이는 길동무가 아니라 기차와 고속버스의 일이다 */
 const CITY = /^(서울|부산|대구|인천|광주|대전|울산|세종|수원|춘천|원주|강릉|속초|청주|충주|천안|전주|익산|군산|목포|여수|순천|포항|경주|구미|안동|창원|김해|진주|거제|제주|서귀포|강원도?|경기도?|충청도?|전라도?|경상도?|제주도|독도|울릉도|미국|일본|중국|유럽|베트남|태국|필리핀|대만|홍콩|호주|캐나다|영국|독일|프랑스|파리|뉴욕|도쿄|오사카|하와이)(시)?$/;

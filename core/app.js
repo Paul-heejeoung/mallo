@@ -974,7 +974,7 @@ export class Mallo {
       if (one.length === 1) r = { ...r, say: one[0].run ? '' : one[0].say, run: one[0].run ?? null, more: true };
       else r = { ...r, ...alarms.phrase((await this.ask('무엇을 알려 드릴까요? 약 먹으라고처럼 말씀해 주세요.')).replace(/\s?(알려|해)\s?(줘|줘요|주세요)[.!]?$/, '').trim()) };
     }
-    const up = /^(list|move|drop)$/.test(r.do ?? '') ? await outside.upcoming(pf, now) : ''; if (r.do === 'list' && up && !l.length) return say(`말로에 맞춰 둔 알림은 없어요. ${up}`);
+    const up = /^(list|move|drop)$/.test(r.do ?? '') ? await outside.upcoming(pf, now) : ''; if (r.do === 'list' && (up || clock) && !l.length) return say(`말로에 맞춰 둔 알림은 없어요. ${up || '시계 앱에도 울릴 알람이 없어요.'}`);
     if (r.do === 'list') return l.length ? this.speaker.present({ first: true, summary: `맞춰 둔 알림이 ${l.length}개 있어요. 첫 번째, ${alarms.label(l[0], now)} 알려 드려요.`, details: l.slice(1).map((a) => `${alarms.label(a, now)} 알려 드려요.`).concat(up || []) }) : say('맞춰 둔 알림이 없어요. 매일 아침 8시에 날씨 알려 줘처럼 말씀해 보세요.');
     if (clock && (r.do === 'move' || r.do === 'drop') && (up || !l.length) && !alarms.hits(l, r, now).length) return outside.clocks(this.#lend(), r.do === 'move' ? '바꿀' : '지울', !l.length, up);
     if (r.do === 'move') {
