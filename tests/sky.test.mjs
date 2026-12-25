@@ -37,6 +37,7 @@ test('미세먼지를 물으시면 날씨가 아니라 미세먼지로 답하고
   assert.match((await one('양평 미세먼지 어때')).all, /^지금 양평 미세먼지는/); assert.match((await one('날씨랑 미세먼지 알려 줘')).all, /기온은 3도.*미세먼지는, 예상으로는 좋음/);
 });
 test('미세먼지를 알아보지 못했으면 날씨로 답하지 않고 못 했다고 말한다', async () => { const { all } = await one('미세먼지 어때', { dead: true }); assert.match(all, /^미세먼지는 알아보지 못했어요/); assert.doesNotMatch(all, /맑음|기온|좋음/); });
+test('“낼”은 내일이다', async () => { const { p, m } = await mk({ rain: [0, 80], codes: [0, 63] }); await say(m, '낼 비 와?'); assert.match(p.spoken[0], /^내일 서울에는 비가 올 것 같아요/); p.clear(); await say(m, '낼 날씨 어때'); assert.match(p.spoken[0], /^내일 서울 날씨는/); });
 test('이어서 “내일은?”이라고 하시면 물으시던 것으로 답한다', async () => {
   const { p, m } = await mk({ later: [90, 40], rain: [0, 80], codes: [0, 63] }); await say(m, '미세먼지 어때'); p.clear(); await say(m, '내일은?'); assert.match(p.spoken[0], /^내일 서울 미세먼지는, 예상으로는 나쁨/);
   await say(m, '비 와?'); p.clear(); await say(m, '내일은?'); assert.match(p.spoken[0], /^내일 서울에는 비가 올 것 같아요/); await say(m, '날씨 알려 줘'); p.clear(); await say(m, '내일은?'); assert.match(p.spoken[0], /^내일 서울 날씨는 비예요/);

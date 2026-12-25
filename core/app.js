@@ -289,8 +289,8 @@ export class Mallo {
       if (r && !r.soft || paper) { this.platform.signal('heard'); return this.#guard(() => (!paper && this.platform.pc && r.app !== 'sms' && !/문자/.test(text) ? this.#deskTalk(r, text) : this.speaker.say(paper ? '컴퓨터에서는 카메라로 종이를 읽지 못해요. 휴대폰 말로에서는 할 수 있어요. 그림 파일이면 열어 두시고, 그림에 있는 글자 읽어 줘라고 하세요.' : `컴퓨터에서는 ${this.platform.pc ? '문자를' : '카카오톡과 문자를'} 읽거나 보내지 못해요. 휴대폰 말로에서는 할 수 있어요.`))); }
     }
     if (!forced && !this.agent) {
-      const call = calls(text);
-      if (call && (call !== 'call' || !this.pending && !this.busy)) { if (this.pending) await this.stop(); this.platform.signal('heard'); return this.#guard(() => this.#call(call)); }
+      const call = calls(text), mixed = call === 'call' && this.ai && this.platform.outside; // "번호 찾아서 전화해 줘"처럼 다른 말이 섞인 전화 부탁은 AI가 번호를 찾아 전화 화면을 연다
+      if (call && (call !== 'call' || !this.pending && !this.busy)) { if (this.pending) await this.stop(); this.platform.signal('heard'); return this.#guard(() => (mixed ? this.#task(text) : this.#call(call))); }
       const again = this.sized && this.big && this.now() - this.sized < 60000 && text.replace(/[\s.!?]/g, '').match(/^(조금|좀|한번|한단계)?더(크게|작게|키워|줄여)(줘|해|해줘|해주세요)?$/); // "더 크게"는 방금 바꾼 것이 글자일 때만 글자
       const voice = !this.pending && !this.busy && sound.wants(text);
       if (voice) { this.platform.signal('heard'); return this.#guard(() => this.#sound(voice)); }

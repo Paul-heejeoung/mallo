@@ -48,11 +48,13 @@ const WET = new RegExp(`^(${WHEN})*(비|눈)(가|는|이|도)?(많이|아직|계
 const DUST = '(초)?미세먼지|황사|공기(?!청정)|공기질|대기질', HOW = '(가|는|은|이|도|를|을|좀|많이|지금|오늘|내일|얼마나|농도|수치|상태|상황|예보)*(어때|어떤가|어떤지|심해|심한가|심하나|많아|많은가|많나|나빠|나쁜가|나쁘나|좋아|좋은가|괜찮아|괜찮나|있어|있나|어떻게돼|와|오나|온대|알려|말해|확인해|봐)?(요)?(알려|말해)?(줘|줘요|주세요|줄래)?';
 const AIRY = new RegExp(`^(${WHEN})*((${DUST})${HOW}|마스크(를|는|도)?(꼭)?(써야|쓰고나가야|쓰고가야|챙겨야|껴야|끼고나가야|필요)(해|하나|할까|한가|돼|되나|될까)(요)?)$`);
 /** 도시 이름과 띄어쓰기를 뺀 말. 말 전체가 그 이야기일 때만 받는다. "공기 청정기 켜 줘"나 "눈이 아파"는 아니다 */
-const bare = (t) => { const s = t.replace(/[\s.,!?~]/g, ''), c = cityIn(t); return c ? s.replace(new RegExp(`${c}(시|군)?(은|는|에|에는|에도|도|의|쪽)?`), '') : s; };
+const soon = (t) => t.replace(/(^|\s)낼(?=\s|$|은|도)/g, '$1내일'); // "낼 비 와?"에 오늘 이야기를 하지 않는다
+const bare = (x) => { const t = soon(x), s = t.replace(/[\s.,!?~]/g, ''), c = cityIn(t); return c ? s.replace(new RegExp(`${c}(시|군)?(은|는|에|에는|에도|도|의|쪽)?`), '') : s; };
 export const airy = (t) => AIRY.test(bare(t));
 export const asks = (t) => { const s = bare(t); return WET.test(s) || AIRY.test(s); };
 /** 하늘에 대해 물으신 것: 날씨, 미세먼지, 또는 둘 다. of는 이어서 "내일은?"이라고만 하실 때 쓴다 */
 export async function sky(platform, city, text) {
+  text = soon(text);
   const dust = airy(text) || /미세\s?먼지|황사|대기질/.test(text), both = dust && /날씨|기온|(^|\s)(비|눈)(가|는|도)?\s?(와|오)/.test(text), of = dust && !both ? '미세먼지' : /(^|\s)눈(이|은|도)?\s?(와|오|온|올)/.test(text) ? '눈 와' : /(^|\s)비(가|는|도)?\s?(와|오|온|올)|우산/.test(text) ? '비 와' : '날씨';
   if (!both) return { ...(await (dust ? air : weather)(platform, city, text)), of };
   const [w, a] = await Promise.all([weather(platform, city, text), air(platform, city, text)]); return { summary: `${w.summary} ${a.summary}`, details: [...(w.details ?? []), ...(a.details ?? [])], of };
