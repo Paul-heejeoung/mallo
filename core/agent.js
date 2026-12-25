@@ -257,9 +257,9 @@ export class Agent {
   #screen(where, snap) {
     if (!snap) throw new Error('화면을 읽지 못했습니다.');
     this.screens[where] = snap; if (where === 'web') this.own.saw(snap);
-    const flat = this.vault.redactAll(snap.items.flatMap((e) => [e.label ?? '', e.password ? '' : e.value ?? ''])); // 이름은 앞 글에, 번호는 입력란에 있기도 하다
+    const pub = where === 'web' && !this.own.mine, flat = this.vault.redactAll(snap.items.flatMap((e) => [e.label ?? '', e.password ? '' : e.value ?? '']), pub); // 이름은 앞 글에, 번호는 입력란에 있기도 하다
     const lines = snap.items.map((e, i) => `[${e.id}] ${e.role}${e.label ? ` "${flat[i * 2]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : flat[i * 2 + 1]}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.open != null ? (e.open ? ' 펼쳐짐' : ' 접힘') : ''}${e.focus ? ' 지금 자리' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}`);
-    const body = this.vault.redact(lines.join('\n')).slice(0, 14000);
+    const body = this.vault.redact(lines.join('\n'), pub).slice(0, 14000);
     return `<화면 어디="${where}" 제목="${this.vault.redact(snap.title ?? '')}"${snap.url ? ` 주소="${this.vault.redact(cleanUrl(snap.url))}"` : ''}>\n${body}${snap.more ? '\n(더 있음: 화면을 넘기면 보임)' : ''}${snap.locked ? '\n(관리자 권한으로 켜진 창이라 읽을 수 없음)' : ''}${snap.none ? '\n(열려 있는 창이 없음)' : ''}${snap.busy ? '\n(프로그램이 아직 바빠서 읽지 못함. 방금 한 일은 이미 했으니 또 누르지 말고, 화면을 다시 읽어 됐는지 확인)' : ''}${snap.noshot ? '\n(이 앱은 화면 찍기를 막아 두어 그림 속 글자는 읽을 수 없음)' : ''}\n</화면>`;
   }
   #el(where, id) {

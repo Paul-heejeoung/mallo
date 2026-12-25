@@ -162,7 +162,7 @@ export class Speaker {
 
   #level(item) {
     const spans = detect(item.text, item.open);
-    return Math.max(0, ...spans.map((s) => s.level), item.private || !item.open && isHealth(item.text) ? 1 : 0);
+    return Math.max(0, ...spans.map((s) => s.level), item.private || isHealth(item.text, item.open) ? 1 : 0);
   }
 
   /** 읽어도 되는지. 모르면 묻는다. 'full' 그대로, 'mask' 가리고, null 대답을 못 들음 */
