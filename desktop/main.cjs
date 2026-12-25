@@ -179,13 +179,13 @@ const kids = []; // 홈페이지가 연 새 창(우편번호 찾기, 본인 인�
 let turn = null; // 직접 하시라고 넘긴 창
 const webTop = () => kids.findLast((w) => !w.isDestroyed()) ?? webWin(), webAll = () => [web, ...kids].filter((w) => w && !w.isDestroyed()), webClean = () => { turn = null; for (const k of [...kids]) k.destroy(); };
 const ups = new WeakSet(), upWeb = (w) => { ups.add(w); if (testing) trace.push(['web', w.webContents.getURL()]); else { w.show(); w.focus(); } }; // 직접 하시라고 보여 드린 창
-const hideWeb = () => { turn = null; const l = webAll().filter((w) => ups.delete(w) | w.isVisible()); for (const w of l) w.hide(); if (l.length && !testing) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
+const hideWeb = () => { turn = null; const l = webAll().filter((w) => ups.delete(w) | w.isVisible()); if (l.length && !testing) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } for (const w of l) w.hide(); }; // 말로를 먼저 앞에 둔다. 보던 창부터 숨기면 초점이 다른 프로그램으로 간다
 /** 넘긴 창을 닫으셨거나, 주소를 고르셔서 스스로 닫혔다. 다 하신 것이니 말로로 돌아와 이어서 한다 */
 const webDone = () => { hideWeb(); win.webContents.send('web-done'); };
 function webWin() {
   if (web && !web.isDestroyed()) return web;
   web = new BrowserWindow(WEB); dress(web);
-  web.on('close', (e) => { if (!quitting) { e.preventDefault(); web.hide(); if (turn === web) webDone(); } });
+  web.on('close', (e) => { if (!quitting) { e.preventDefault(); if (turn === web) webDone(); else web.hide(); } });
   web.webContents.session.setPermissionRequestHandler((_, __, cb) => cb(false));
   web.webContents.session.on('will-download', (e) => e.preventDefault());
   return web;
