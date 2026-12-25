@@ -65,6 +65,24 @@ struct Node {
         return ""
     }
 }
+/// 네모만 가볍게 묻는다
+func rect(_ e: AXUIElement) -> CGRect? {
+    var out: CFArray?; guard AXUIElementCopyMultipleAttributeValues(e, ["AXPosition", "AXSize"] as CFArray, AXCopyMultipleAttributeOptions(), &out) == .success, let l = out as? [AnyObject], l.count == 2, l.allSatisfy({ CFGetTypeID($0) == AXValueGetTypeID() && AXValueGetType($0 as! AXValue) != .axError }) else { return nil }
+    var o = CGPoint.zero, z = CGSize.zero; AXValueGetValue(l[0] as! AXValue, .cgPoint, &o); AXValueGetValue(l[1] as! AXValue, .cgSize, &z); return CGRect(origin: o, size: z)
+}
+/// 크롬과 엣지는 화면 밖에 있는 것을 가장자리에 붙은 실금으로 알려 준다. -1 이미 지나간 것, 1 아직 안 나온 것, 0 보이거나 모르는 것
+func off(_ r: CGRect, _ v: CGRect) -> Int {
+    if r.width <= 0, r.height <= 0 { return 0 }
+    if r.height <= 1 { if r.minY >= v.maxY - 3 { return 1 }; if r.maxY <= v.minY + 3 { return -1 } }
+    if r.width <= 1 { if r.minX >= v.maxX - 3 { return 1 }; if r.maxX <= v.minX + 3 { return -1 } }
+    return 0
+}
+/// 속까지 화면 밖인지. 높이가 없는 상자에 보이는 것이 들어 있을 때가 있다
+func gone(_ n: Node, _ v: CGRect, _ depth: Int = 0) -> Bool {
+    if off(n.box, v) == 0 { return false }; let k = n.kids; if k.isEmpty || depth > 2 { return true }
+    for e in k.count == 1 ? [k[0]] : [k[0], k[k.count - 1]] { if let c = try? Node(e), !gone(c, v, depth + 1) { return false } }
+    return true
+}
 func get(_ e: AXUIElement, _ k: String) -> AnyObject? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
 func child(_ e: AXUIElement, _ k: String) -> AXUIElement? { guard let v = get(e, k), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }; return (v as! AXUIElement) }
 @discardableResult func set(_ e: AXUIElement, _ k: String, _ v: AnyObject) -> Bool { AXUIElementSetAttributeValue(e, k as CFString, v) == .success }
@@ -150,6 +168,7 @@ final class Screen {
     /// 화면이 넘어갔는지 견줄 자리들
     var places: [String] { items.enumerated().filter { $0.element["bar"] == nil }.prefix(40).map { "\($0.element["label"] ?? "") \($0.element["y"] ?? "")" } }
     private(set) var more = false, secret = false, empty = false // empty: 인터넷 화면이 있는데 속이 비어 있다
+    private var past = false // 방금 본 것이 실금으로만 남은, 화면 밖의 것이었다
     private var chars = 0, line = "", lineHead = false, lineAt: AXUIElement?
     private let stop = Date().addingTimeInterval(5)
     private struct At { var clip: CGRect, bar = false, web = false, head = false, scrolls = false }
@@ -206,12 +225,12 @@ final class Screen {
             let v = r.intersection(at.clip)
             if v.isNull || v.width < 2 || v.height < 2 { if at.scrolls && (r.minY >= at.clip.maxY - 2 || r.minX >= at.clip.maxX - 2) { more = true }; return }
             if ["AXScrollArea", "AXWebArea", "AXTable", "AXOutline", "AXList", "AXBrowser"].contains(n.role) { at.clip = v; at.scrolls = true }
-        }
+        } else if at.web, gone(n, at.clip) { if off(r, at.clip) > 0 { more = true }; past = true; return }
         if n.sub == "AXSecureTextField" { secret = true }
         if let k = CONTROL[n.role] { flush(at); try control(n, k, at); return }
         switch n.role {
         case "AXStaticText": say(n.str("AXValue").isEmpty ? n.name : n.str("AXValue"), e, at); if !at.web { flush(at) }; return
-        case "AXHeading": flush(at); at.head = true; if n.kids.isEmpty { say(n.name, e, at) } else { for k in n.kids { try walk(k, at, depth + 1) } }; flush(at); return
+        case "AXHeading": flush(at); at.head = true; if n.kids.isEmpty { say(n.name, e, at) } else { for k in n.kids { try walk(k, at, depth + 1) }; past = false }; flush(at); return
         case "AXMenuItem": try menuItem(n, at); return
         case "AXRow" where !at.web: flush(at); try row(n, at); return
         case "AXImage":
@@ -234,8 +253,13 @@ final class Screen {
         if !rows.isEmpty, let l = n.all("AXRows").last, let s = rows.last, !CFEqual(l, s) { more = true }
         let block = !INLINE.contains(n.sub)
         if block { flush(at) }
-        for k in kids { try walk(k, at, depth + 1) }
-        if block { flush(at) }
+        // 긴 글에는 화면 밖의 것이 수백 개 있다. 잇달아 몇 개를 지나면 네모만 보고 건너뛴다
+        var far = 0
+        for k in kids {
+            if far > 3, let b = rect(k), off(b, at.clip) != 0 { if off(b, at.clip) > 0 { more = true }; continue }
+            past = false; try walk(k, at, depth + 1); far = past ? far + 1 : 0
+        }
+        past = false; if block { flush(at) }
     }
     private func inner(_ n: Node, _ depth: Int) throws -> Bool {
         if depth > 5 { return false }
@@ -519,18 +543,20 @@ func keys(_ text: String) throws {
 /// 그래서 화면 바로 밖에 있는 글을 보이게 해 달라고 부탁하고, 끝에 보이던 글이 아직 보이는지 확인한다. 마우스도 건드리지 않는다
 func page(_ s: Screen, _ up: Bool) throws -> Bool {
     guard let (web, view) = s.web, view.height > 80, view.width > 80, let w = try Node(s.win), w.box == s.box else { return false }
-    struct Leaf { let e: AXUIElement, box: CGRect }
+    struct Leaf { let e: AXUIElement, box: CGRect, cut: Bool }
     let H = view.height, sign: CGFloat = up ? -1 : 1, reach = up ? CGRect(x: view.minX, y: view.minY - H * 1.6, width: view.width, height: H * 2.6) : CGRect(x: view.minX, y: view.minY, width: view.width, height: H * 2.6)
-    var l: [Leaf] = []; let stop = Date().addingTimeInterval(1.6)
+    var l: [Leaf] = [], cuts = 0; let stop = Date().addingTimeInterval(1.6), back = up ? 1 : -1 // back: 이미 지나온 쪽
     func dig(_ e: AXUIElement, _ depth: Int) throws {
-        guard depth < 90, l.count < 500, Date() < stop, let n = try Node(e), !IGNORE.contains(n.role) else { return }
-        let r = n.box, big = r.width > 1 && r.height > 1
+        guard depth < 90, l.count < 500, cuts < 40, Date() < stop, let n = try Node(e), !IGNORE.contains(n.role) else { return }
+        let r = n.box, big = r.width > 1 && r.height > 1, leaf = n.role == "AXStaticText" || CONTROL[n.role] != nil || n.kids.isEmpty && !n.name.isEmpty, o = big ? 0 : off(r, view)
+        if o == back, gone(n, view) { return }
+        if o == -back, leaf { l.append(Leaf(e: e, box: r, cut: true)); cuts += 1; return } // 크롬과 엣지: 얼마나 떨어져 있는지는 모르고 차례만 안다
         if big, r.intersection(reach).isNull { return }
-        if big, n.role == "AXStaticText" || CONTROL[n.role] != nil || n.kids.isEmpty && !n.name.isEmpty { if r.height < H * 0.9 { l.append(Leaf(e: e, box: r)) }; return }
-        for k in n.kids { try dig(k, depth + 1) }
+        if big, leaf { if r.height < H * 0.9 { l.append(Leaf(e: e, box: r, cut: false)) }; return }
+        let k = n.kids; for x in up ? k.reversed() : k { if k.count > 12, let b = rect(x), off(b, view) == back { continue }; try dig(x, depth + 1) }
     }
     try dig(web, 0)
-    let shown = l.filter { $0.box.minY >= view.minY - 1 && $0.box.maxY <= view.maxY + 1 }, out = l.filter { up ? $0.box.maxY <= view.minY + 1 : $0.box.minY >= view.maxY - 1 }
+    let shown = l.filter { !$0.cut && $0.box.minY >= view.minY - 1 && $0.box.maxY <= view.maxY + 1 }, out = l.filter { up ? $0.box.maxY <= view.minY + 1 : $0.box.minY >= view.maxY - 1 }
     guard !out.isEmpty, let last = up ? shown.min(by: { $0.box.minY < $1.box.minY }) : shown.max(by: { $0.box.maxY < $1.box.maxY }) else { return false }
     // 끝에 보이던 글이 남을 만큼만 넘긴다
     let limit = min(H * 0.8, (up ? view.maxY - last.box.maxY : last.box.minY - view.minY) - 8); if limit < 20 { return false }
@@ -544,9 +570,16 @@ func page(_ s: Screen, _ up: Bool) throws -> Bool {
         while Date() < end { pause(0.12); guard let n = try? Node(last.e) else { return false }; let m = sign * (last.box.minY - n.box.minY); if abs(m - moved) > 2, abs(m - was) < 1 { moved = m; return true }; was = m }
         return false
     }
+    let cut = out.filter { $0.cut }, room = up ? view.maxY - last.box.maxY : last.box.minY - view.minY
+    if !cut.isEmpty {
+        // 보이는 글의 촘촘함으로 어림해, 가운데로 데려와도 끝에 보이던 글이 남을 만한 것을 고른다
+        let k = max(0, Int((min(H * 0.75, limit) / H - 0.5) * CGFloat(shown.count))); guard ask(cut[min(k, cut.count - 1)]) else { return false }
+        if let n = try Node(last.e), off(n.box, view) != 0 || moved > room + 2 { _ = act(last.e, "AXScrollToVisible"); pause(0.4) }
+        return true
+    }
     guard ask(out.filter { mid($0) <= limit }.max(by: { mid($0) < mid($1) }) ?? out.min(by: { mid($0) < mid($1) })!) else { return false }
     if moved < limit * 0.6, let x = out.filter({ rim($0) > moved + 4 && rim($0) <= limit }).max(by: { rim($0) < rim($1) }) { _ = ask(x) }
-    if moved > (up ? view.maxY - last.box.maxY : last.box.minY - view.minY) + 2 { _ = act(last.e, "AXScrollToVisible"); pause(0.4) } // 너무 많이 넘어갔으면 끝에 보이던 글로 되돌아온다
+    if moved > room + 2 { _ = act(last.e, "AXScrollToVisible"); pause(0.4) } // 너무 많이 넘어갔으면 끝에 보이던 글로 되돌아온다
     return true
 }
 func scroll(_ dir: String, _ on: Int?) throws -> Screen {
