@@ -660,6 +660,7 @@ export class Mallo {
   /** 전화는 걸지 못한다. 급할 때 AI를 연결하라는 말로 시간을 쓰게 하지 않는다 */
   async #call(kind) {
     const pf = this.platform, say = (t) => this.speaker.say(t), num = kind.split('').join(' ');
+    if (pf.outside?.tel && kind !== 'call') { this.emit({ type: 'link', label: `${kind}에 전화 걸기`, url: `tel:${kind}` }); return say(`화면의 ${num}에 전화 걸기 버튼을 누르세요.`); }
     if (!pf.phone && !pf.eyes) return say(kind !== 'call' ? `저는 전화를 걸지 못해요. 휴대폰으로 ${num}에 전화하시거나, 옆에 계신 분께 도와 달라고 하세요.` : '저는 전화를 걸지 못해요. 휴대폰의 전화 앱을 써 주세요.');
     if (kind !== 'call') { const r = await pf.openApp?.('전화').catch(() => null); return say(`저는 전화를 걸지 못해요. ${r ? '전화 앱을 열었어요. 거기서 ' : '휴대폰의 전화 앱에서 '}${num}를 누르시거나, 옆에 계신 분께 도와 달라고 하세요.`); }
     if (!(await this.confirm('저는 전화를 걸지 못해요. 대신 전화 앱을 열어 드릴까요?'))) return say('네, 열지 않을게요.');

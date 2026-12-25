@@ -12,6 +12,8 @@ const root = document.documentElement, speaker = app.speaker;
 const has = (x, l) => (x ? l : []), trial = platform.trial, lite = platform.lite;
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const press = (text, fn) => { const b = el('button', text); b.type = 'button'; b.onclick = fn; return b; };
+/** 전화 걸기는 보통 링크로 둔다. 누르시면 휴대폰이 걸지 묻거나 번호를 채운 전화 화면을 연다. 새 창을 열면 빈 화면만 남는다 */
+const dial = (text, url) => { const a = el('a', text); a.href = `tel:${url.replace(/[^\d+]/g, '')}`; a.setAttribute('role', 'button'); return a; };
 
 // ── 세 화면: 대화, 할 수 있는 일, 설정
 let view = 'chat', opener = null;
@@ -110,7 +112,7 @@ app.on((e) => {
   if (e.type === 'announce') Promise.resolve(platform.reader?.tell?.(e.text)).catch(() => false).then((said) => said || announce(e.text)); // 다른 프로그램이 앞에 있으면 화면 낭독기에게 바로 말하게 한다
   if (e.type === 'ask') choose(e.choices);
   if (e.type === 'camera') { choose([]); if (e.on) { const c = $('choices'); c.hidden = false; c.replaceChildren(press('사진 찍기', () => platform.camera.open(true)), press('저장된 사진 고르기', () => platform.camera.open(false)), press('그만두기', () => app.stop())); $('acts').hidden = true; bottom(); } }
-  if (e.type === 'link') { linked = true; const c = $('choices'); c.hidden = false; c.replaceChildren(press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
+  if (e.type === 'link') { linked = true; const c = $('choices'); c.hidden = false; c.replaceChildren(/^tel:/.test(e.url) ? dial(e.label, e.url) : press(e.label, () => window.open(e.url, '_blank', 'noopener'))); $('acts').hidden = true; bottom(); }
   if (e.type === 'ready') status();
   if (e.type === 'settings') fill();
   if (e.type === 'open-settings') { for (const d of document.querySelectorAll('details.group')) d.open = true; go('settings'); if (e.at) $(e.at === 'theme' ? 's-theme' : 's-size').focus(); }

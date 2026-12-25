@@ -66,7 +66,8 @@ button:active{transform:translateY(2px)}
 #picks{display:flex;flex-wrap:wrap;gap:.6rem;padding:.8rem 0 .9rem}
 #hints,#acts{display:contents}
 #choices{display:flex;flex:1 1 100%;flex-wrap:wrap;gap:.6rem}
-#choices button{flex:1 1 8rem;min-height:4rem;font-size:1.25rem;border:3px solid var(--ink)}
+#choices button,#choices a{flex:1 1 8rem;min-height:4rem;font-size:1.25rem;border:3px solid var(--ink)}
+#choices a{display:flex;align-items:center;justify-content:center;max-width:100%;padding:.55rem min(1rem,18px);border-radius:.8rem;background:var(--panel);color:inherit;font-weight:700;line-height:1.35;text-align:center;text-decoration:none;touch-action:manipulation}
 #hints button,#acts button{border-radius:999px;font-weight:600}
 #again::before{content:"";display:inline-block;width:.95em;height:.95em;margin-right:.4em;vertical-align:-.1em;background:currentColor;-webkit-mask:var(--again) center/contain no-repeat;mask:var(--again) center/contain no-repeat}
 #site-links a{display:flex;align-items:center;min-height:3.4rem;color:inherit;font-weight:700;text-underline-offset:.2em}#site-links a+a,#site-links a+button{border-top:1px solid var(--line)}#site-links h2{padding-top:.9rem;margin:0}#site-links button{margin:.6rem 0}
@@ -105,7 +106,7 @@ button:active{transform:translateY(2px)}
 :root[data-big] #write{padding:.6rem 0 max(.75rem,env(safe-area-inset-bottom))}
 :root[data-big] .turn p{scroll-margin-bottom:min(14rem,34vh)}
 :root[data-big] .turn p.ask{font-size:min(1.1rem,11vw);line-height:1.4;padding:0}:root[data-big] #log{padding-top:.4rem}:root[data-big] .turn{margin:0}:root[data-big] #picks{padding:min(.5rem,10px) 0;gap:min(.6rem,10px)}
-:root[data-big] #choices{gap:min(.6rem,10px)}:root[data-big] #choices button{flex:1 1 auto;min-height:min(2.6rem,12vh);padding:.2rem min(.6rem,12px);font-size:min(1.15rem,8.5vw)}
+:root[data-big] #choices{gap:min(.6rem,10px)}:root[data-big] #choices button,:root[data-big] #choices a{flex:1 1 auto;min-height:min(2.6rem,12vh);padding:.2rem min(.6rem,12px);font-size:min(1.15rem,8.5vw)}
 @media (max-height:26em){#ask-bar,:root[data-big] #pads{position:static}}
 
 .page{padding:.8rem 0 4rem}.page h1{margin:1.1rem 0 .4rem;font-size:1.6rem}.page h1::before{content:none}.page>p{margin:0 0 1rem;color:var(--ink2)}

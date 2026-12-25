@@ -1,5 +1,5 @@
 // 설치 없이 쓰는 웹 버전: 아이폰 받아쓰기 먹통, 사진 이어 묻기, 못 하는 부탁, 로그인하러 다녀오기
-import test from 'node:test'; import assert from 'node:assert/strict'; import { ear } from '../ui/ear.js'; import { flip } from '../core/photo.js'; import * as lite from '../core/lite.js'; import { twice } from '../core/sound.js'; import { systemPrompt, toolsFor } from '../core/agent.js'; import { fake, boot, until } from './fake.mjs';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { ear } from '../ui/ear.js'; import { flip } from '../core/photo.js'; import * as lite from '../core/lite.js'; import { twice } from '../core/sound.js'; import { speakable } from '../core/text.js'; import { systemPrompt, toolsFor } from '../core/agent.js'; import { fake, boot, until } from './fake.mjs';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── 받아쓰기(말하기 버튼)
@@ -171,4 +171,13 @@ test('맡긴 부탁은 10분까지만 쓰고, 로그인을 마치지 않으셨�
 test('인터넷이 끊겨 있으면 로그인하러 떠나지 않는다', async () => {
   let on = false; const x = await trip({ online: async () => on }); await say(x.m, 'AI 연결해 줘'); assert.equal(x.m.pending, null, '끝까지 안내한 뒤에 막지 않는다'); assert.match(heard(x.p), /인터넷이 끊겨 있어서 AI에 로그인할 수 없어요/); assert.equal(x.left.length, 0);
   on = true; await all(x.m, 'AI 연결해 줘', '무료'); on = false; await say(x.m, '네'); assert.equal(x.left.length, 0, '떠나기 바로 전에도 본다'); assert.match(heard(x.p), /인터넷이 연결되면, AI 연결해 줘라고 다시 말씀해 주세요\.$/);
+});
+// ── 급할 때 누르실 전화 버튼, 번호 읽기
+test('휴대폰의 웹에서는 119를 부르시면 누르실 전화 걸기 버튼을 드린다. 급한 말에도 여쭙지 않고 바로 드린다. 컴퓨터에서는 걸 수 있다고 하지 않는다', async () => {
+  const tel = (p) => p.events.filter((e) => e.type === 'link').map((e) => [e.label, e.url]);
+  for (const [t, n] of [['119 불러 줘', '119'], ['112에 신고해 줘', '112'], ['가슴이 너무 아파', '119'], ['가스 냄새가 나', '119']]) { const { p, m } = await web({ lite: L, outside: { tel: true } }); m.ai = null; await say(m, t); assert.equal(m.pending, null, t); assert.deepEqual(tel(p), [[`${n}에 전화 걸기`, `tel:${n}`]], t); assert.match(heard(p), new RegExp(`화면의 ${n.split('').join(' ')}에 전화 걸기 버튼을 누르세요\\.$`), t); }
+  const { p, m } = await web({ lite: L }); await say(m, '119 불러 줘'); assert.deepEqual(tel(p), []); assert.match(heard(p), /휴대폰으로 1 1 9에 전화하시거나/);
+});
+test('1577로 시작하는 대표 번호도 한 자리씩 읽는다. 해를 적은 것은 그대로 읽는다', () => {
+  for (const [a, b] of [['코레일은 1544-7788이에요.', '코레일은 1 5 4 4, 7 7 8 8이에요.'], ['1577-1577로 전화하세요.', '1 5 7 7, 1 5 7 7로 전화하세요.'], ['고객센터 1588-1234', '고객센터 1 5 8 8, 1 2 3 4'], ['02-123-4567', '0 2, 1 2 3, 4 5 6 7'], ['임진왜란은 1592-1598년이에요.', '임진왜란은 1592-1598년이에요.'], ['1811-1822', '1811-1822'], ['1588-1599 년', '1588-1599 년'], ['11588-1234', '11588-1234'], ['1577-12345', '1577-12345']]) assert.equal(speakable(a), b);
 });
