@@ -32,6 +32,8 @@ jobs:
         with: { ref: '${{ env.SOURCE || github.ref }}' }
       - if: env.SOURCE # 시험 도구는 언제나 vo-lab의 것을 쓴다
         run: git fetch --depth 1 origin vo-lab && git checkout FETCH_HEAD -- tests/voiceover
+      - if: contains(matrix.run, '--fixed') # 고칠 제안을 이 맥에 받은 사본에만 덧댄다
+        run: git apply --verbose tests/voiceover/proposal.patch
       - run: bash tests/voiceover/ready.sh "${{ inputs.tag || 'v0.6.1' }}"
       - run: node tests/voiceover/${{ matrix.run }} --models models/listen --out vo-out
         timeout-minutes: 10

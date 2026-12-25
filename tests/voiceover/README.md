@@ -26,6 +26,8 @@ gh workflow run voiceover-app.yml -R Paul-heejeoung/mallo --ref vo-lab -f run="c
 |---|---|
 | new | 처음 쓰는 맥. 손쉬운 사용 권한이 없는 말로를 처음 켜고, 텍스트 편집기에서 단축키로 부르고, 권한을 묻는 말 듣기, 두 번째로 켜기 |
 | own1, own2 | 권한을 켠 맥. 짧은 답과 여러 줄 답, Esc와 커맨드 탭, 여쭙는 말, 놓친 답, 치는 동안 온 답, "지금 창 읽어 줘" |
+| fix1, fix2, fix3 | 고칠 제안(`proposal.patch`)을 덧댄 0.7로 own1, own2, new와 같은 일. 제안은 깃허브 맥이 받은 사본에만 덧대고, 저장소의 앱 파일은 바꾸지 않는다 |
+| cut | 답을 읽는 도중에 Esc나 커맨드 탭으로 쓰던 창에 돌아가기 |
 | ways | 다른 프로그램이 앞에 있을 때 답을 들려주는 방법 견주기 |
 | walk1~4 | 말로를 앞에 두고 화면마다 돌아다니기 |
 
@@ -39,6 +41,7 @@ gh workflow run voiceover-app.yml -R Paul-heejeoung/mallo --ref vo-lab -f run="c
 | weather, ask | 글로 "오늘 날씨", "수원" / "지금 몇 시야"를 두 번 |
 | call, long | 텍스트 편집기에서 불러 짧은 답, 여러 줄 답 듣기. Esc로 돌아가기, 커맨드와 탭 |
 | question | 텍스트 편집기에서 부른 뒤 여쭙는 말을 듣고 고르기 |
+| cut | 답을 2.5초쯤 듣다가 Esc, 커맨드와 탭 |
 | missed, typing | 답이 나오기 전에 다른 창으로 옮긴 때, 글자를 계속 치는 동안 답이 온 때 |
 | window, denied | "지금 창 읽어 줘". 손쉬운 사용 권한이 있는 때와 없는 때 |
 | confirm, job | 되묻는 말과 고르는 버튼, 오래 걸리는 일과 Esc |
@@ -48,6 +51,7 @@ gh workflow run voiceover-app.yml -R Paul-heejeoung/mallo --ref vo-lab -f run="c
 
 - `--own`: 파인더에서 연 것처럼 켜지 않고 시험 프로그램이 직접 켭니다. 깃허브 맥이 시험 프로그램에 준 손쉬운 사용 권한을 말로가 물려받아, 권한을 켠 맥처럼 됩니다. 빼면 권한이 없는 맥처럼 됩니다.
 - `--used`: 처음 인사를 벌써 들은 사람으로 시작합니다.
+- `--fixed`: 고칠 제안을 덧댄 소스라는 표시입니다. 방법을 바꿔 보지 않고 말로가 하는 대로 듣습니다. 0.7의 `ui/main.js`나 `desktop/main.cjs`가 바뀌어 `proposal.patch`가 안 맞으면 그 묶음은 덧대는 자리에서 멈춥니다. 제안이 0.7에 들어가면 fix 묶음 대신 own1, own2, new를 쓰면 됩니다.
 - 부르기 갈래에서는 마이크 자리에 받아 적은 글을 바로 넣습니다. 단축키는 진짜로 누릅니다.
 - `[지금 그대로]`는 말로를 손대지 않은 것, 나머지는 켜져 있는 말로 안에서만 잠깐 바꿔 본 고칠 방법입니다(`app.mjs`의 `HOW`).
 
