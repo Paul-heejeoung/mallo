@@ -34,7 +34,8 @@ static class App {
             case "wpf": var w = Wpf(); Lines(q => w.Dispatcher.Invoke(Take), true); new W.Application().Run(w); break;
             default:
                 Application.EnableVisualStyles(); var f = a[0] == "form" ? Usual() : a[0] == "drawn" ? Drawn() : a[0] == "hang" ? Hang(a.Length > 1) : a[0] == "slow" ? Slow() : new Form { Text = a[1], Size = new Size(420, 260), StartPosition = FormStartPosition.Manual, Location = new Point(300, 200) };
-                if (a[0] == "plain") f.Controls.Add(new TextBox { AccessibleName = "말씀", Bounds = new Rectangle(20, 20, 300, 24) });
+                if (a[0] == "plain" || a[0] == "old") f.Controls.Add(new TextBox { AccessibleName = "말씀", Bounds = new Rectangle(20, 20, 300, 24) });
+                if (a[0] == "old") { var o = new Form { Text = a[1], FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Location = new Point(600, 400), Size = Size.Empty }; o.Show(); o.Size = Size.Empty; f.Owner = o; } // 델파이로 만든 옛 프로그램처럼, 이름이 같고 크기가 없는 주인 창이 보이는 채로 뒤에 있다
                 f.Shown += (s, e) => Print(new { hwnd = f.Handle.ToInt64(), pid = Process.GetCurrentProcess().Id });
                 if (a.Length < 3) Lines(q => f.Invoke((Func<object>)(() => Tell(q, f))), true); Application.Run(f); break;
         }

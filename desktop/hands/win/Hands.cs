@@ -145,8 +145,15 @@ static class Hands {
         long ex = GetWindowLongPtrW(h, -20).ToInt64(); if ((ex & 0x80) != 0 && (ex & 0x40000) == 0 || (ex & 0x08000000) != 0) return false;
         var r = Box(h); return IsIconic(h) ? Title(h) != "" : r.Width > 40 && r.Height > 24 && (Title(h) != "" || r.Width > 200 && r.Height > 100);
     }
-    /** 이름 없이 본 창에 딸려 떠 있는 조각(인터넷 창의 찾는 칸)이면 그 본 창. 따로 된 창이 아니라 본 창의 일부로 읽는다. 본 창이 막혀 있으면 대화 상자이니 그대로 둔다 */
-    static IntPtr Whole(IntPtr h) { for (int i = 0; i < 8; i++) { var o = GetWindow(h, 4); if (o == IntPtr.Zero || !Shown(o) || !IsWindowEnabled(o) || Mine(o) || Back(o) || SHELL.Contains(Class(o)) || Title(h) != "" && Title(h) != Title(o)) break; h = o; } return h; }
+    /** 이름 없이 본 창에 딸려 떠 있는 조각(인터넷 창의 찾는 칸)이면 그 본 창. 따로 된 창이 아니라 본 창의 일부로 읽는다. 본 창이 막혀 있으면 대화 상자이니 그대로 둔다.
+        옛 프로그램(델파이)은 진짜 창 뒤에 이름이 같고 크기가 없는 주인 창을 둔다. 조각을 품을 만큼 큰 창만 본 창으로 친다 */
+    static IntPtr Whole(IntPtr h) {
+        for (int i = 0; i < 8; i++) {
+            var o = GetWindow(h, 4); if (o == IntPtr.Zero || !Shown(o) || !IsWindowEnabled(o) || Mine(o) || Back(o) || SHELL.Contains(Class(o)) || Title(h) != "" && Title(h) != Title(o)) break;
+            Rectangle a = Box(o), b = Box(h); if ((long)b.Width * b.Height >= (long)a.Width * a.Height || !a.Contains(b.X + b.Width / 2, b.Y + b.Height / 2)) break; h = o;
+        }
+        return h;
+    }
     static IntPtr Target() {
         var all = Tops(); var f = GetForegroundWindow(); if (Class(f) == "Ghost") f = HungWindowFromGhostWindow(f); // 멈춘 창 앞에는 윈도우가 희뿌연 가짜 창을 세운다
         var h = Back(f) ? all.FirstOrDefault(Desk) : IntPtr.Zero; if (h != IntPtr.Zero) return h; if (f != IntPtr.Zero && Shown(f) && !Mine(f) && !Back(f) && !SHELL.Contains(Class(f))) h = Whole(f);
@@ -165,6 +172,10 @@ static class Hands {
             var r = Box(h); if (r.Width > 16 && r.Height > 12) l.Add(h);
         }
         return l;
+    }
+    /** 인터넷 창에서 화면을 그리는 속의 창. 크롬은 찾는 칸에 커서가 있는 동안 본 창의 나머지를 모두 숨기므로, 그때는 여기에 바로 묻는다 */
+    static IntPtr Page(IntPtr h) {
+        var page = IntPtr.Zero; long most = 0; EnumChildWindows(h, (x, _) => { if (Class(x) == "Chrome_RenderWidgetHostHWND" && IsWindowVisible(x)) { var b = Box(x); long s = (long)b.Width * b.Height; if (s > most) { most = s; page = x; } } return true; }, IntPtr.Zero); return page;
     }
     /** 대답하는 창인지. 잠깐 바쁜 것은 기다려 준다 */
     static bool Alive(IntPtr h, uint ms = 2500) => !IsHungAppWindow(h) && SendMessageTimeoutW(h, 0, IntPtr.Zero, IntPtr.Zero, 2, ms, out _) != IntPtr.Zero;
@@ -287,10 +298,11 @@ static class Hands {
         public void Go() {
             top = true; foreach (var p in Popups(v.h)) Root(p, true); top = false; // 떠 있는 것이 먼저다
             if (IsWindowEnabled(v.h) || v.items.Count == 0) Root(v.h, false);
+            if (Web && docs == 0) Root(Page(v.h), true);
             if (Web && docs > 0) for (int i = 0; i < v.items.Count; i++) if (!v.nodes[i].web && !v.nodes[i].pop) v.items[i]["bar"] = true; // 인터넷 창에서 문서 바깥은 모두 도구다
         }
         void Root(IntPtr h, bool pop) {
-            El r; try { r = new El(uia.ElementFromHandleBuildCache(h, one)); } catch (Exception) when (pop) { return; }
+            if (h == IntPtr.Zero) return; El r; try { r = new El(uia.ElementFromHandleBuildCache(h, one)); } catch (Exception) when (pop) { return; }
             var c = new Way { pop = pop, pick = pop }; if (r.type == WINDOW || r.type == PANE || pop && (r.type == MENU || r.type == MENUBAR || r.type == TOOLBAR)) foreach (var n in Kids(r)) One(n, c); else One(r, c); Flush();
         }
         List<El> Kids(El n) {
@@ -309,7 +321,7 @@ static class Hands {
         void One(El n, Way c) {
             if (Full || c.deep++ > 60 || c.bar && bars > 90) { v.more = true; return; }
             if (top && n.Row && n.fw == "WPF" && Role(n, c) == null) return; // WPF가 펼친 상자의 줄은 고를 수 없는 껍데기다. 고를 수 있는 진짜는 본 창의 상자 아래에 나온다
-            if (n.name != "" && (n.Row || n.type == MENUITEM || n.type == TREEITEM || n.type == BUTTON || n.type == CHECK || n.type == RADIO || n.type == TEXT)) { string same = $"{n.type}|{n.name}|{n.r}"; if (top ? !once.Add(same) : once.Contains(same)) return; } // 띄운 메뉴와 목록이 본 창 안에서 또 나오는 프로그램이 있다
+            if (n.name != "" && (n.Row || n.type == MENUITEM || n.type == TREEITEM || n.type == BUTTON || n.type == CHECK || n.type == RADIO || n.type == TEXT || n.type == EDIT)) { string same = $"{n.type}|{n.name}|{n.r}"; if (top ? !once.Add(same) : once.Contains(same)) return; } // 띄운 메뉴와 목록, 찾는 칸이 본 창 안에서 또 나오는 프로그램이 있다
             switch (n.type) {
                 case SCROLLBAR: case TIP: case THUMB: case SEPARATOR: return;
                 case TITLEBAR: c.bar = c.only = true; break; // 제목은 window로 따로 준다
@@ -466,10 +478,10 @@ static class Hands {
     static object Rest(int item) {
         var n = Get(item); var v = view; var e = n.e; bool mild = n.fw == "Chrome" || n.fw == "Gecko" || n.fw == "XAML", typed = n.role == "입력칸" || n.multi; var no = new Say("그 자리로 옮기지 못했습니다.");
         // 글 쓰는 칸에는 누르는 키가 없다. 거기서 스페이스를 치면 빈칸이 들어간다. 옛 선택 상자도 스페이스로 펼쳐지지 않는다
-        job.key = typed || n.role == "선택 상자" && !mild ? null : n.role == "링크" || n.role == "메뉴" || n.role == "항목" || n.role == "선택지" ? "enter" : "space";
-        if (n.spot || e.CurrentIsEnabled == 0 || e.CurrentIsKeyboardFocusable == 0) throw no;
-        // 초점만 가도 골라져 값이 바뀌는 것이 있다. 옛 윈도우의 라디오에는 그러지 말라고 미리 일러두고, 말릴 길이 없는 것(윈폼의 라디오, 옛 목록의 선택지)은 옮기지 않는다
-        bool hush = n.type == RADIO && n.fw == "Win32" && Is(n.hwnd, "button"); if (!hush && !mild && n.fw != "WPF" && (n.type == RADIO || n.role == "선택지") && Pat<IUIAutomationSelectionItemPattern>(e, 10010) is IUIAutomationSelectionItemPattern p && p.CurrentIsSelected == 0) throw no;
+        job.key = !n.tap || typed || n.role == "선택 상자" && !mild ? null : n.role == "링크" || n.role == "메뉴" || n.role == "항목" || n.role == "선택지" ? "enter" : "space";
+        if (n.spot || n.type == GROUP || e.CurrentIsEnabled == 0 || e.CurrentIsKeyboardFocusable == 0) throw no; // 묶음은 초점을 받는다고 해 놓고 속의 라디오에 넘긴다
+        // 초점만 가도 골라져 버리는 것이 있다. 옛 윈도우의 라디오에는 그러지 말라고 미리 일러두고, 말릴 길이 없는 것(탭, 윈폼의 라디오, 옛 목록의 선택지)은 옮기지 않는다
+        bool hush = n.type == RADIO && n.fw == "Win32" && Is(n.hwnd, "button"); if (!hush && !mild && (n.role == "탭" || n.fw != "WPF" && (n.type == RADIO || n.role == "선택지")) && Pat<IUIAutomationSelectionItemPattern>(e, 10010) is IUIAutomationSelectionItemPattern p && p.CurrentIsSelected == 0) throw no;
         if (!Front(v.h)) throw new Say("그 프로그램을 앞으로 가져오지 못했습니다."); Check(false);
         try { if (e.CurrentIsOffscreen != 0) { Pat<IUIAutomationScrollItemPattern>(e, 10017)?.ScrollIntoView(); Thread.Sleep(200); } } catch (COMException x) when (x.HResult != SLOW) { Log($"scroll 0x{x.HResult:X8}"); }
         if (hush) Msg(n.hwnd, 0xF8, 1);
@@ -549,11 +561,12 @@ static class Hands {
 
     static object Type(int item, string text, bool enter) {
         var n = Get(item); var v = view; if (n.pass || !n.spot && n.e.CurrentIsPassword != 0) throw new Say("비밀번호 칸에는 쓰지 않습니다."); if (n.role != "입력칸" && n.role != "선택 상자") throw new Say("쓸 수 있는 칸이 아닙니다. 먼저 눌러 보세요.");
-        if (n.e.CurrentIsEnabled == 0) throw new Say("지금은 쓸 수 없는 칸입니다."); text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        if (n.e.CurrentIsEnabled == 0) throw new Say("지금은 쓸 수 없는 칸입니다.");
+        text = Regex.Replace(text.Replace("\r\n", "\n").Replace('\r', '\n'), n.multi ? @"[\x00-\x09\x0B-\x1F\x7F]" : @"[\x00-\x1F\x7F]", " "); // 탭을 치면 다음 칸으로 넘어가 나머지를 딴 데에 쓰게 된다
         if (n.range) { if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)) throw new Say("이 칸에는 숫자만 쓸 수 있습니다."); Check(); Pat<IUIAutomationRangeValuePattern>(n.e, 10003).SetValue(d); }
         else if (n.role == "선택 상자") Choose(n, v, text);
         else if (n.multi) Insert(n, v, text);
-        else Replace(n.e, n, v, text.Replace('\n', ' '));
+        else Replace(n.e, n, v, text);
         if (enter) { Aim(n, v); Send(K(13, false), K(13, true)); }
         return After(false);
     }
@@ -615,10 +628,10 @@ static class Hands {
     static readonly Dictionary<string, int> MODS = new Dictionary<string, int> { ["ctrl"] = 17, ["cmd"] = 17, ["alt"] = 18, ["shift"] = 16, ["win"] = 91 }; // 맥의 cmd+s는 윈도우의 ctrl+s다
     static INPUT K(int vk, bool up) => new INPUT { type = 1, vk = (ushort)vk, scan = (ushort)MapVirtualKeyW((uint)vk, 0), kflags = (up ? 2u : 0) | (vk >= 33 && vk <= 40 || vk == 46 || vk == 91 ? 1u : 0) };
     static void Send(params INPUT[] a) { Check(); if (SendInput((uint)a.Length, a, Marshal.SizeOf(typeof(INPUT))) != a.Length) throw new Say("누르지 못했습니다."); }
-    /** 글쇠가 아니라 글자를 바로 보낸다. 한/영 상태와 상관없이 한글이 그대로 들어간다 */
+    /** 글쇠가 아니라 글자를 바로 보낸다. 한/영 상태와 상관없이 한글이 그대로 들어간다. 줄은 Shift+Enter로 바꾼다. 채팅 칸에서 Enter는 보내기라, 여쭙지도 않은 말이 첫 줄에서 나가 버린다 */
     static void Write(string s) {
-        var l = new List<INPUT>(); void Go() { if (l.Count > 0) { Send(l.ToArray()); l.Clear(); Thread.Sleep(15); } }
-        foreach (char c in s) { if (c == '\n') { l.Add(K(13, false)); l.Add(K(13, true)); } else if (c == '\t') { l.Add(K(9, false)); l.Add(K(9, true)); } else { l.Add(new INPUT { type = 1, scan = c, kflags = 4 }); l.Add(new INPUT { type = 1, scan = c, kflags = 6 }); } if (l.Count >= 100) Go(); }
+        var l = new List<INPUT>(); var at = GetForegroundWindow(); void Go() { if (l.Count == 0) return; if (GetForegroundWindow() != at) throw new Say("쓰는 사이에 다른 창이 떠서 멈췄습니다. 화면을 다시 읽으세요."); Send(l.ToArray()); l.Clear(); Thread.Sleep(15); }
+        foreach (char c in s) { if (c == '\n') l.AddRange(new[] { K(16, false), K(13, false), K(13, true), K(16, true) }); else { l.Add(new INPUT { type = 1, scan = c, kflags = 4 }); l.Add(new INPUT { type = 1, scan = c, kflags = 6 }); } if (l.Count >= 100) Go(); }
         Go();
     }
     static object Key(string keys) {
@@ -651,7 +664,8 @@ static class Hands {
         }
         return After(false);
     }
-    /** 앞으로 가져오기. 윈도우는 뒤에 있는 프로그램이 앞으로 나서는 것을 막으므로, 길을 하나씩 써 보고 정말 앞에 왔는지 확인한다 */
+    /** 앞으로 가져오기. 윈도우는 뒤에 있는 프로그램이 앞으로 나서는 것을 막으므로, 길을 하나씩 써 보고 정말 앞에 왔는지 확인한다.
+        관리자 권한 창이 앞에 있으면 여기서는 어느 길도 통하지 않는다. 그때는 부르는 단축키를 받은 앱만 스스로 나설 수 있다(세 윈도우에서 재 보았다) */
     static bool Front(IntPtr h) {
         if (!IsWindow(h)) return false; if (IsIconic(h)) { ShowWindowAsync(h, 9); for (int i = 0; i < 20 && IsIconic(h); i++) Thread.Sleep(25); }
         if (!IsWindowEnabled(h)) { var p = GetWindow(h, 6); if (p != IntPtr.Zero && IsWindowVisible(p)) h = p; }
@@ -761,7 +775,7 @@ static class Hands {
         v.seen = true; return Keep(v);
     }
     /** 비밀번호 칸이 하나라도 있는 창인지. 화면 밖에 있어도, 알아낼 수 없어도 그림을 주지 않는다 */
-    static bool Secret(View v) => v.nodes.Any(n => n.pass) || Popups(v.h).Concat(new[] { v.h }).Any(h => uia.ElementFromHandle(h).FindFirst(TreeScope.TreeScope_Subtree, uia.CreatePropertyCondition(SECRET, true)) != null);
+    static bool Secret(View v) => v.nodes.Any(n => n.pass) || Popups(v.h).Concat(new[] { v.h, Page(v.h) }).Any(h => h != IntPtr.Zero && uia.ElementFromHandle(h).FindFirst(TreeScope.TreeScope_Subtree, uia.CreatePropertyCondition(SECRET, true)) != null);
     static View Snap(out D o) {
         var v = Scan(); if (v.h == IntPtr.Zero) throw new Say("열려 있는 창이 없습니다."); if (v.locked) throw new Say(HIGH); lock (gate) if (job == turn) shown = v.h; // 번호표는 그대로 둔다. 그림을 주는 사이에 번호가 달라지면 딴 것을 누르게 된다
         o = new D { ["title"] = v.title, ["app"] = v.app }; if (Secret(v)) o["password"] = true; return v;
