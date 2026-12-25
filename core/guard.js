@@ -52,3 +52,14 @@ export function checkService(tool) {
   void hint;
   return 'confirm';
 }
+
+/** 글쇠: 보내기, 지우기, 닫기가 되는 것만 여쭌다. enter는 지금 자리가 무엇이냐에 달렸다 */
+export function checkKey(keys, focus, title = '') {
+  const k = String(keys ?? '').toLowerCase().replace(/\s/g, '').replace(/return/, 'enter');
+  if (/^(alt\+f4|(ctrl|cmd)\+[wq]|(shift\+)?delete|(ctrl|cmd|shift|alt)\+(delete|backspace|d|enter)|alt\+s|win\+.*|ctrl\+alt\+.*)$/.test(k)) return 'confirm';
+  if (k !== 'enter' && k !== 'space') return 'ok';
+  if (!focus) return k === 'enter' ? 'confirm' : 'ok';
+  if (focus.password) return 'handoff';
+  if (focus.role === '입력칸') return k === 'space' ? 'ok' : checkSubmit(focus);
+  return checkTap(focus, title);
+}

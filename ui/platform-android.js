@@ -1,6 +1,7 @@
 import { tone, VIBES } from './signals.js';
 import { makeWeb } from '../core/web-page.js';
 import { named } from '../core/names.js';
+import { cover } from './cover.js';
 
 // 안드로이드 껍데기(Java)와 이야기한다. call(이름, 인자들) → 약속
 export function android() {
@@ -22,14 +23,6 @@ export function android() {
   phone.photo = (whole) => call('phone.photo', !!whole);
   // 화면이 바뀔 때까지 잠깐 기다렸다가 읽는다
   phone.share = async (pkg, text) => { if (!(await call('phone.share', pkg, text))) return null; let s; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 400)); s = await phone.look(); if (s.app === pkg && s.items.some((e) => e.tap)) return s; } return { ...s, self: true }; };
-  // 화면 그림에서 개인정보가 있는 줄을 까맣게 칠한다
-  const cover = async (b64, boxes) => {
-    if (!boxes.length) return b64;
-    const i = new Image(); i.src = `data:image/jpeg;base64,${b64}`; await i.decode();
-    const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); g.fillStyle = '#000';
-    for (const b of boxes) g.fillRect(b.x * i.width - 4, b.y * i.height - 4, b.w * i.width + 8, b.h * i.height + 8);
-    return c.toDataURL('image/jpeg', 0.82).split(',')[1];
-  };
   let readerFn = null; window.__malloReader = (on) => readerFn?.(on);
   const reader = A.reader ? { on: async () => A.reader(), onChange: (f) => { readerFn = f; }, hush: () => call('reader.hush'), quiet: (ms) => call('reader.quiet', ms), hold: () => call('reader.hold'), land: (id) => call('reader.land', id) } : null;
   return {

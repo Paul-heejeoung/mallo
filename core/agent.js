@@ -1,6 +1,6 @@
 // 큰일을 맡아 여러 단계를 거쳐 끝내는 일꾼.
 import { Vault } from './privacy.js';
-import { checkTap, checkType, checkSubmit, checkService } from './guard.js';
+import { checkTap, checkType, checkKey, checkSubmit, checkService } from './guard.js';
 import { josa } from './text.js';
 import { SECRET_APP } from './photo.js';
 import { safe, same } from './recipes.js';
@@ -33,7 +33,21 @@ export function toolsFor(platform, services) {
     fn('web_scroll', '웹 화면을 넘긴다.', { direction: { type: 'string', enum: ['down', 'up'] } }, ['direction']),
     fn('web_back', '웹에서 뒤로 간다.'),
   );
-  if (platform.phone) t.push(
+  if (platform.phone && platform.pc) t.push(
+    fn('pc_windows', '컴퓨터에 열려 있는 창의 번호와 제목을 본다.'),
+    fn('pc_window', '열려 있는 다른 창으로 옮긴다.', { id: N('창 번호') }, ['id']),
+    fn('pc_apps', '컴퓨터에 깔린 프로그램 이름을 본다.'),
+    fn('pc_open', '프로그램을 연다.', { name: S('프로그램 이름') }, ['name']),
+    fn('pc_look', '사용자가 쓰고 있는 창을 읽는다. 떠 있는 대화 상자가 있으면 그것을 읽는다.'),
+    fn('pc_tap', '창의 항목을 누른다. 파일이나 폴더를 누르면 열린다.', { id: N('항목 번호'), about: S(ABOUT) }, ['id']),
+    fn('pc_type', '창의 칸에 쓴다. 한 줄 칸은 통째로 바뀌고, 여러 줄 칸은 커서 자리에 들어간다. 선택 상자에 쓰면 그 이름을 고른다.', { id: N('칸 번호'), text: S('쓸 내용'), submit: { type: 'boolean', description: '쓰고 나서 엔터' } }, ['id', 'text']),
+    fn('pc_key', '키를 누른다. 버튼을 찾기 어려울 때 단축키로 쓴다.', { keys: S(platform.os === 'darwin' ? '예: cmd+s, esc, enter, tab, shift+tab, down, pagedown' : '예: ctrl+s, esc, enter, tab, alt+left, down, pagedown'), about: S('보내기, 지우기, 닫기처럼 되돌리기 어려운 키일 때만: 누르면 무엇이 되는지 한 문장') }, ['keys']),
+    fn('pc_scroll', '창을 넘긴다. id를 주면 그 목록만 넘긴다.', { direction: { type: 'string', enum: ['down', 'up', 'left', 'right'] }, id: N('목록 번호') }, ['direction']),
+    fn('pc_see', '이름표가 없는 창(카카오톡, 그림으로 만든 프로그램, 그림 파일, 스캔한 문서)의 글자를 찍어서 읽는다. 컴퓨터 안에서만 읽는다. 읽은 글자는 번호로 누를 수 있다.'),
+    fn('pc_picture', '글자로도 알 수 없을 때 창 그림을 직접 본다. 사용자에게 자동으로 묻는다.'),
+    fn('pc_point', '그림에서 본 자리를 누른다. 번호로 누를 수 없을 때만 쓴다.', { x: N('왼쪽 0, 오른쪽 100'), y: N('위 0, 아래 100'), what: S('그 자리에 있는 것의 이름') }, ['x', 'y', 'what']),
+  );
+  else if (platform.phone) t.push(
     fn('phone_apps', '휴대폰에 깔린 앱 이름을 본다.'),
     fn('phone_open', '앱을 연다.', { name: S('앱 이름') }, ['name']),
     fn('phone_look', '지금 휴대폰 화면을 다시 읽는다.'),
@@ -68,11 +82,17 @@ export function systemPrompt(platform, now, about) {
 일하는 법
 - 도구를 써서 직접 끝까지 한다. 방법을 설명하지 않는다. 모든 도구에 note를 넣는다.
 - 물어보기 전에 먼저 찾아본다. 빠진 것이 결과를 크게 바꿀 때만 ask_user로 한 번에 하나를 묻는다.
-- ${platform.phone ? '앱에서 할 일(코레일톡, ThinQ, 카카오톡, 배달)은 phone 도구로, 단순히 찾는 일은 web 도구로 한다. 앱이 없으면 웹으로 한다.' : platform.lite ? '여기서는 인터넷 검색도, 기기 조작도 못 한다. 아는 것으로 답하고 글을 써 준다. 오늘의 시세, 시간표, 영업시간처럼 바뀌는 것은 확인하지 못했다고 말하고, 전화번호나 물어볼 곳을 아는 만큼만 알려 준다.' : '웹에서 한다. 휴대폰 앱에서만 되는 일이면 그렇다고 말한다.'}
-${platform.phone ? `- 화면에 이름이 없거나 글이 거의 없으면 phone_see로 찍어서 읽는다. 켜짐이나 꺼짐이 글자로 보이면 그림을 보지 말고, 그 기기 이름의 글자를 눌러 본 뒤 바뀐 글자로 확인한다. 색이나 그림으로만 보이는 것은 phone_picture로 본다. 자리 숫자는 왼쪽 위가 0,0이고 오른쪽 아래가 100,100이다. 가까이 있는 글자끼리 한 묶음이다.
+- ${platform.phone && platform.pc ? '컴퓨터의 프로그램(한글, 엑셀, 카카오톡, 탐색기)이나 사용자가 보고 있는 창에서 할 일은 pc 도구로, 단순히 찾는 일은 web 도구로 한다. web 도구의 인터넷 창은 사용자의 크롬이나 엣지와 다른 창이라 로그인되어 있지 않다. 로그인이 있어야 하는 일은 사용자의 인터넷 창을 pc 도구로 쓴다.' : platform.phone ? '앱에서 할 일(코레일톡, ThinQ, 카카오톡, 배달)은 phone 도구로, 단순히 찾는 일은 web 도구로 한다. 앱이 없으면 웹으로 한다.' : platform.lite ? '여기서는 인터넷 검색도, 기기 조작도 못 한다. 아는 것으로 답하고 글을 써 준다. 오늘의 시세, 시간표, 영업시간처럼 바뀌는 것은 확인하지 못했다고 말하고, 전화번호나 물어볼 곳을 아는 만큼만 알려 준다.' : '웹에서 한다. 휴대폰 앱에서만 되는 일이면 그렇다고 말한다.'}
+${platform.phone && platform.pc ? `- 먼저 pc_look으로 사용자가 쓰던 창을 읽는다. 다른 창에 있으면 pc_windows로 찾아 pc_window로 옮긴다.
+- 이름이 없거나 글이 거의 없는 창은 pc_see로 찍어서 읽는다. 색이나 그림으로만 보이는 것은 pc_picture로 본다. 자리 숫자는 창의 왼쪽 위가 0,0이고 오른쪽 아래가 100,100이다.
+- 버튼이 안 보이면 단축키를 쓴다. 대화 상자가 뜨면 그 내용부터 읽고, 지우기나 덮어쓰기를 묻는 창은 사용자에게 무엇을 묻는지 그대로 전하고 답을 듣는다.
+- 바꾼 뒤에는 화면을 다시 보고 정말 바뀌었는지 확인해서 말한다. 저장하지 않은 문서를 닫지 않는다.
+- 본인 인증(공동인증서, 은행, 비밀번호, 인증번호)과 보안 프로그램 설치는 그 화면까지 데려가고, 무엇을 해야 하는지 버튼 이름과 순서로 알려 준 뒤 handoff로 넘긴다. 끝났다고 하면 화면을 다시 읽고 이어서 한다.
+- 끝난 뒤 사용자가 이어서 쓸 창이 앞에 있으면, 결과 끝에 ESC 키를 누르면 그 창으로 간다고 말한다.
+` : platform.phone ? `- 화면에 이름이 없거나 글이 거의 없으면 phone_see로 찍어서 읽는다. 켜짐이나 꺼짐이 글자로 보이면 그림을 보지 말고, 그 기기 이름의 글자를 눌러 본 뒤 바뀐 글자로 확인한다. 색이나 그림으로만 보이는 것은 phone_picture로 본다. 자리 숫자는 왼쪽 위가 0,0이고 오른쪽 아래가 100,100이다. 가까이 있는 글자끼리 한 묶음이다.
 - 켜고 끄거나 온도를 바꾼 뒤에는 화면을 다시 보고, 정말 바뀐 상태를 확인해서 말한다. 확인하지 못했으면 못 했다고 말한다.
 - 본인 인증(PASS, 은행, 지문, 비밀번호, 인증번호)은 그 화면까지 데려가고, 무엇을 해야 하는지 버튼 이름과 순서로 알려 준 뒤 handoff로 넘긴다. 그 화면의 비밀번호와 번호를 대신 넣지 않는다. 끝났다고 하면 화면을 다시 읽고 이어서 한다.
-` : ''}- 빨리 끝낸다. 화면을 다시 읽지 않아도 되는 일은 한 번에 여러 도구를 차례로 부른다. 예: 칸 두 개에 쓰고 조회 누르기. finish는 앞 행동의 결과를 본 다음에 따로 부른다. 누르거나 쓰면 새 화면이 돌아오니 phone_look을 또 부르지 않는다.
+` : ''}- 빨리 끝낸다. 화면을 다시 읽지 않아도 되는 일은 한 번에 여러 도구를 차례로 부른다. 예: 칸 두 개에 쓰고 조회 누르기. finish는 앞 행동의 결과를 본 다음에 따로 부른다. 누르거나 쓰면 새 화면이 돌아오니 ${platform.pc ? 'pc_look' : 'phone_look'}을 또 부르지 않는다.
 - 조건에 맞는 것이 둘 이상이고 값이나 시간이 다르면 마음대로 고르지 말고, 무엇이 다른지 붙여 ask_user의 choices로 묻는다. 알아서 하라고 하면 골라서 한다.
 - 화면이 덜 떴으면 한 번 더 읽는다. 같은 행동이 두 번 실패하면 다른 길을 찾는다.
 - 시간표, 가격, 전화번호, 여는 시간처럼 찾기만 하는 일은 검색 결과부터 읽는다. 한 사이트가 막거나 비어 있으면 그 막음을 뚫으려 하지 말고, 같은 내용이 공개된 다른 곳을 적어도 두 군데 더 본다. 그래도 없을 때만 못 찾았다고 말한다.
@@ -100,6 +120,8 @@ export class Agent {
   cancel() { this.cancelled = true; this.drop?.(new Cancelled()); }
   #or(p) { p.catch(() => { /* 놓은 뒤에 온 실패 */ }); return Promise.race([p, this.dropped]); }
   addInstruction(t) { this.extra.push(this.vault.redact(t)); }
+  /** 화면을 다루는 도구의 이름. 컴퓨터와 휴대폰은 하는 일이 같고 이름만 다르다 */
+  get dev() { return this.platform.pc ? 'pc' : 'phone'; }
 
   /** 멈추거나 막힌 일이 있고, 아직 이어 할 수 있는지 */
   get held() { return this.paused && this.now() - this.paused.at < KEEP ? this.paused : null; }
@@ -127,8 +149,8 @@ export class Agent {
   /** 보고 계신 화면에 대한 부탁이면 미리 읽어 둔다. AI가 화면을 달라고 되묻는 한 번을 줄인다 */
   async #here(msgs) {
     let s = null; try { s = await this.#or(this.platform.phone.look()); } catch (e) { if (e instanceof Cancelled) throw e; }
-    if (!s || s.self || !s.items?.length) return; this.lastWhere = 'phone';
-    msgs.push({ role: 'user', content: `[기기] 지금 보고 계신 화면이다. 부탁과 관계없으면 쓰지 않는다.\n${this.#screen('phone', s)}` });
+    if (!s || s.self || !s.items?.length) return; this.lastWhere = this.dev;
+    msgs.push({ role: 'user', content: `[기기] 지금 보고 계신 화면이다. 부탁과 관계없으면 쓰지 않는다.\n${this.#screen(this.dev, s)}` });
   }
   /** 지난번에 해낸 길로 먼저 간다. 하나라도 다르면 거기서 멈추고 AI에게 넘긴다 */
   async #walk(path, msgs) {
@@ -143,8 +165,8 @@ export class Agent {
       }
     } catch (e) { if (e instanceof Cancelled) throw e; if (n) try { snap = await phone.look(); } catch { snap = null; } }
     this.#check(); if (!n || !snap) return;
-    this.lastWhere = 'phone'; this.walked = n;
-    msgs.push({ role: 'user', content: `[기기] 지난번 같은 부탁 때 간 길로 먼저 가 두었다: ${this.vault.redact(this.done.join(' '))} 지금 화면을 보고 이어서 하거나, 답이 보이면 바로 finish로 끝낸다.\n${this.#screen('phone', snap)}` });
+    this.lastWhere = this.dev; this.walked = n;
+    msgs.push({ role: 'user', content: `[기기] 지난번 같은 부탁 때 간 길로 먼저 가 두었다: ${this.vault.redact(this.done.join(' '))} 지금 화면을 보고 이어서 하거나, 답이 보이면 바로 finish로 끝낸다.\n${this.#screen(this.dev, snap)}` });
   }
   #note(t) { this.done.push(t); if (this.done.length > 12) this.done.shift(); }
 
@@ -157,7 +179,7 @@ export class Agent {
       try { m = await this.#or(this.ai.chat(msgs, tools, { deny: msgs.some(hasPic) })); }
       catch (e) { // 그림을 보지 못하는 AI도 있다. 그림을 빼고 이어서 한다
         if (e.code !== 'other' || !msgs.some(hasPic)) throw e;
-        this.blind = true; for (const x of msgs) if (hasPic(x)) x.content = '(이 AI는 그림을 보지 못합니다. phone_see와 phone_tap으로 하세요.)';
+        this.blind = true; for (const x of msgs) if (hasPic(x)) x.content = `(이 AI는 그림을 보지 못합니다. ${this.dev}_see와 ${this.dev}_tap으로 하세요.)`;
         continue;
       }
       this.#check();
@@ -188,7 +210,7 @@ export class Agent {
         if (args.note) this.ui.progress(this.vault.restore(args.note));
         // 한 번에 여럿을 시켰을 때: 앞 행동으로 화면이 바뀌면 번호도 바뀐다. 같은 이름을 새 화면에서 다시 찾고, 없으면 누르지 않는다
         const where = c.function.name.split('_')[0], stale = this.screens[where] !== saw[where];
-        if (stale && (args.id != null || c.function.name === 'phone_point')) {
+        if (stale && c.function.name !== 'pc_window' && (args.id != null || /_(point|key)$/.test(c.function.name))) {
           const was = saw[where]?.items.find((e) => e.id === Number(args.id)), now = was?.label && checkTap(was, saw[where].title) === 'ok' && same(saw[where].items, was) === was && same(this.screens[where]?.items ?? [], was);
           if (!now) { msgs.push({ role: 'tool', tool_call_id: c.id, content: '하지 않음: 앞 행동으로 화면이 바뀌었습니다. 새 화면을 보고 다시 고르세요.' }); continue; }
           args.id = now.id;
@@ -224,9 +246,9 @@ export class Agent {
     if (!snap) throw new Error('화면을 읽지 못했습니다.');
     this.screens[where] = snap;
     const flat = this.vault.redactAll(snap.items.flatMap((e) => [e.label ?? '', e.password ? '' : e.value ?? ''])); // 이름은 앞 글에, 번호는 입력란에 있기도 하다
-    const lines = snap.items.map((e, i) => `[${e.id}] ${e.role}${e.label ? ` "${flat[i * 2]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : flat[i * 2 + 1]}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}`);
+    const lines = snap.items.map((e, i) => `[${e.id}] ${e.role}${e.label ? ` "${flat[i * 2]}"` : ''}${e.value ? ` 값="${e.password ? '비밀' : flat[i * 2 + 1]}"` : ''}${e.password ? ' (비밀번호 칸)' : ''}${e.checked != null ? (e.checked ? ' 켜짐' : ' 꺼짐') : ''}${e.disabled ? ' 못 누름' : ''}${e.open != null ? (e.open ? ' 펼쳐짐' : ' 접힘') : ''}${e.focus ? ' 지금 자리' : ''}${e.x != null ? ` 자리=${e.x},${e.y}` : ''}`);
     const body = this.vault.redact(lines.join('\n')).slice(0, 14000);
-    return `<화면 어디="${where}" 제목="${this.vault.redact(snap.title ?? '')}"${snap.url ? ` 주소="${this.vault.redact(cleanUrl(snap.url))}"` : ''}>\n${body}${snap.more ? '\n(더 있음: 화면을 넘기면 보임)' : ''}${snap.noshot ? '\n(이 앱은 화면 찍기를 막아 두어 그림 속 글자는 읽을 수 없음)' : ''}\n</화면>`;
+    return `<화면 어디="${where}" 제목="${this.vault.redact(snap.title ?? '')}"${snap.url ? ` 주소="${this.vault.redact(cleanUrl(snap.url))}"` : ''}>\n${body}${snap.more ? '\n(더 있음: 화면을 넘기면 보임)' : ''}${snap.locked ? '\n(관리자 권한으로 켜진 창이라 읽을 수 없음)' : ''}${snap.none ? '\n(열려 있는 창이 없음)' : ''}${snap.busy ? '\n(프로그램이 아직 바빠서 읽지 못함. 방금 한 일은 이미 했으니 또 누르지 말고, 화면을 다시 읽어 됐는지 확인)' : ''}${snap.noshot ? '\n(이 앱은 화면 찍기를 막아 두어 그림 속 글자는 읽을 수 없음)' : ''}\n</화면>`;
   }
   #el(where, id) {
     const e = this.screens[where]?.items.find((x) => x.id === Number(id));
@@ -258,7 +280,7 @@ export class Agent {
     const s = this.screens[where], v = checkTap(e, s.title);
     const no = await this.#permit(v, v === 'handoff' ? `${short(e.label)} 버튼은 돈이 나갈 수 있어서 직접 누르셔야 해요.${amounts(s)}` : `${about ? `${this.vault.restore(about).replace(/[.\s]+$/, '')}.` : ''}${BUY.test(e.label ?? '') ? amounts(s) || ' 금액은 화면에서 찾지 못했어요.' : ''} ${name} 누를까요?`.trim(), e);
     if (no) return no;
-    if (where === 'phone' && this.path && !this.sealed) { if (safe(e, s.title) && same(s.items, e)) this.path.push({ do: 'tap', label: e.label, role: e.role, app: s.app }); else this.#seal(); }
+    if (where === this.dev && this.path && !this.sealed) { if (safe(e, s.title) && same(s.items, e)) this.path.push({ do: 'tap', label: e.label, role: e.role, app: s.app }); else this.#seal(); }
     this.mid = pressed(e.label, this.callId);
     const out = await dev.tap(Number(id)); this.mid = null; this.#note(`${short(e.label) || '이름 없는'} 버튼을 눌렀어요.`);
     return this.#screen(where, out);
@@ -276,12 +298,21 @@ export class Agent {
     return this.#screen(where, out);
   }
 
+  /** 키 누르기 (컴퓨터) */
+  async #key(a) {
+    const s = this.screens[this.dev], f = s?.items.find((e) => e.focus), name = spokenKeys(a.keys), v = checkKey(a.keys, f, s?.title); this.lastWhere = this.dev;
+    const no = await this.#permit(v, v === 'handoff' ? `${short(f?.label) || '지금 있는 자리'}, 여기는 직접 하셔야 해요.` : `${a.about ? `${this.vault.restore(a.about).replace(/[.\s]+$/, '')}. ` : ''}${name} 키를 누를까요?`); if (no) return no;
+    this.#seal(); this.mid = pressed(name, this.callId, '키는 이미 눌렀어요.');
+    const out = await this.platform[this.dev].key(a.keys); this.mid = null; this.#note(`${name} 키를 눌렀어요.`);
+    return this.#screen(this.dev, out);
+  }
+
   /** 화면 그림 보기: 비밀 화면은 보내지 않고, 앱마다 한 번 여쭙고, 개인정보 글자는 까맣게 칠한다 */
   async #picture() {
-    if (this.blind) return '이 AI는 그림을 보지 못합니다. phone_see로 하세요.';
+    if (this.blind) return `이 AI는 그림을 보지 못합니다. ${this.dev}_see로 하세요.`;
     const r = await this.platform.phone.picture();
     if (r.self) return '지금은 말로 화면입니다. 먼저 앱을 여세요.';
-    if (r.password || SECRET_APP.test(r.title ?? '')) return '비밀번호나 인증, 돈과 관계있는 화면이라 그림을 밖으로 보내지 않습니다. phone_see로 글자만 읽고, 그래도 모르면 handoff로 넘기세요.';
+    if (r.password || SECRET_APP.test(r.title ?? '')) return `비밀번호나 인증, 돈과 관계있는 화면이라 그림을 밖으로 보내지 않습니다. ${this.dev}_see로 글자만 읽고, 그래도 모르면 handoff로 넘기세요.`;
     if (!this.okPics.has(r.app)) {
       const no = await this.#permit('confirm', `${r.title} 화면에 이름 없는 그림이 있어서, 화면을 찍어 AI에게 보여 줘야 해요. 전화번호 같은 번호는 가려요. 이 일을 하는 동안 보여 줘도 될까요?`); if (no) return no;
       this.okPics.add(r.app);
@@ -292,15 +323,15 @@ export class Agent {
   }
 
   async #do(name, a) {
-    const { web, phone, calendar } = this.platform;
-    switch (name) {
+    const { web, phone, calendar } = this.platform, D = this.dev;
+    switch (name.replace(/^pc_/, 'phone_')) {
       case 'ask_user': { this.#seal(); return `사용자의 대답: ${this.vault.redact(await this.ui.ask(this.vault.restore(a.question), (Array.isArray(a.choices) ? a.choices : []).slice(0, 4).map((x) => this.vault.restore(String(x)))))}`; }
       case 'alarm_set': return this.ui.alarm ? this.ui.alarm(a) : '알림을 맞출 수 없습니다.';
       case 'remember': return this.ui.remember ? this.ui.remember(a.text ?? '') : '기억할 수 없습니다.';
       case 'handoff': {
         this.#seal();
         await this.ui.handoff(this.vault.restore(a.what), this.lastWhere);
-        const w = this.lastWhere ?? (phone ? 'phone' : 'web');
+        const w = this.lastWhere ?? (phone ? D : 'web');
         return `사용자가 끝났다고 했습니다.\n${this.#screen(w, await this.platform[w].look())}`;
       }
       case 'web_search': {
@@ -316,23 +347,26 @@ export class Agent {
       case 'web_scroll': return this.#screen('web', await web.scroll(a.direction));
       case 'web_back': return this.#screen('web', await web.back());
       case 'phone_apps': return (await phone.apps()).map((x) => x.name).join(', ');
-      case 'phone_open': { this.lastWhere = 'phone'; const s = await phone.open(a.name); if (this.path && !this.sealed && !this.path.length) this.path.push({ do: 'open', name: a.name }); else this.#seal(); this.#note(`${josa(a.name, '을/를')} 열었어요.`); return this.#screen('phone', s); }
-      case 'phone_look': return this.#screen('phone', await phone.look());
-      case 'phone_tap': this.lastWhere = 'phone'; return this.#tap('phone', a.id, a.about);
-      case 'phone_see': this.lastWhere = 'phone'; return this.#screen('phone', await phone.see());
-      case 'phone_picture': this.lastWhere = 'phone'; return this.#picture();
+      case 'phone_windows': return this.vault.redact((await phone.windows()).map((w) => `[${w.wid}] ${w.title}${w.window && w.window !== w.title ? `: ${w.window}` : ''}${w.front ? ' (지금 앞)' : ''}`).join('\n')) || '열려 있는 창이 없습니다.';
+      case 'phone_window': this.lastWhere = D; this.path = null; return this.#screen(D, await phone.go(Number(a.id)));
+      case 'phone_key': return this.#key(a);
+      case 'phone_open': { this.lastWhere = D; const s = await phone.open(a.name); if (this.path && !this.sealed && !this.path.length) this.path.push({ do: 'open', name: a.name }); else this.#seal(); this.#note(`${josa(a.name, '을/를')} 열었어요.`); return this.#screen(D, s); }
+      case 'phone_look': if (D === 'pc') this.lastWhere = D; return this.#screen(D, await phone.look());
+      case 'phone_tap': this.lastWhere = D; return this.#tap(D, a.id, a.about);
+      case 'phone_see': this.lastWhere = D; return this.#screen(D, await phone.see());
+      case 'phone_picture': this.lastWhere = D; return this.#picture();
       case 'phone_point': {
         if (![a.x, a.y].every((n) => Number.isFinite(Number(n)) && n >= 0 && n <= 100)) throw new Error('자리는 0에서 100까지입니다.');
         // AI가 붙인 이름만 믿지 않고, 그 자리 가까이에 있는 글자도 함께 본다
-        const near = (this.screens.phone?.items ?? []).filter((e) => e.x != null && Math.abs(e.x - a.x) < 14 && Math.abs(e.y - a.y) < 4).map((e) => e.label);
-        const all = [a.what, ...near].map((label) => checkTap({ label, role: '버튼' }, this.screens.phone?.title)), v = all.includes('handoff') ? 'handoff' : all.includes('confirm') ? 'confirm' : 'ok';
+        const near = (this.screens[D]?.items ?? []).filter((e) => e.x != null && Math.abs(e.x - a.x) < 14 && Math.abs(e.y - a.y) < 4).map((e) => e.label);
+        const all = [a.what, ...near].map((label) => checkTap({ label, role: '버튼' }, this.screens[D]?.title)), v = all.includes('handoff') ? 'handoff' : all.includes('confirm') ? 'confirm' : 'ok';
         const no = await this.#permit(v, v === 'handoff' ? `${short(a.what)}, 여기는 돈이 나갈 수 있어서 직접 누르셔야 해요.` : `'${short(a.what)}' 자리를 누를까요?`); if (no) return no;
         this.#seal(); this.mid = pressed(a.what, this.callId, '자리를 이미 눌렀어요.'); const out = await phone.point(Number(a.x), Number(a.y)); this.mid = null; this.#note(`${short(a.what)}, 그 자리를 눌렀어요.`);
-        this.lastWhere = 'phone'; return this.#screen('phone', out);
+        this.lastWhere = D; return this.#screen(D, out);
       }
-      case 'phone_type': return this.#type('phone', a);
-      case 'phone_scroll': this.#seal(); return this.#screen('phone', await phone.scroll(a.direction, a.id == null ? null : Number(a.id)));
-      case 'phone_back': this.path = null; return this.#screen('phone', await phone.back());
+      case 'phone_type': return this.#type(D, a);
+      case 'phone_scroll': this.#seal(); return this.#screen(D, await phone.scroll(a.direction, a.id == null ? null : Number(a.id)));
+      case 'phone_back': this.path = null; return this.#screen(D, await phone.back());
       case 'messages_read': {
         const L = this.platform.messages; if (!(await L.ready())) throw new Error('알림을 볼 수 있는 권한이 없습니다. 사용자에게 카카오톡 읽어 줘라고 말해 켜라고 알려 주세요.');
         return `<메시지>\n${this.vault.redact(JSON.stringify((await L.list()).slice(0, 10).map((t) => ({ app: t.app, who: t.who, group: t.group, items: ((l) => { const safe = this.vault.redactAll(l.map((x) => x.text ?? '')); return l.map((x, i) => ({ from: x.from, text: safe[i] })); })(t.items.slice(-6)) }))))}\n</메시지>`;
@@ -388,6 +422,8 @@ function mend(msgs, mid) {
   for (const m of msgs) { if (m.role !== 'tool') fill(); out.push(m); if (m.tool_calls) lost = m.tool_calls.filter((c) => !got.has(c.id)); }
   fill(); return out;
 }
+const KEYNAME = { ctrl: '컨트롤', cmd: '커맨드', alt: '알트', option: '옵션', shift: '시프트', win: '윈도우', enter: '엔터', return: '엔터', esc: '이에스씨', tab: '탭', space: '스페이스', backspace: '백스페이스', delete: '딜리트', up: '위', down: '아래', left: '왼쪽', right: '오른쪽', home: '홈', end: '엔드', pageup: '페이지 업', pagedown: '페이지 다운' };
+const spokenKeys = (k) => String(k ?? '').split('+').map((x) => KEYNAME[x.trim().toLowerCase()] ?? x.trim().toUpperCase()).join(' ');
 const hasPic = (m) => Array.isArray(m.content) && m.content.some((x) => x.type === 'image_url');
 export class Cancelled extends Error { constructor() { super('cancelled'); } }
 const short = (s) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);

@@ -69,12 +69,13 @@ func get(_ e: AXUIElement, _ k: String) -> AnyObject? { var v: CFTypeRef?; retur
 func child(_ e: AXUIElement, _ k: String) -> AXUIElement? { guard let v = get(e, k), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }; return (v as! AXUIElement) }
 @discardableResult func set(_ e: AXUIElement, _ k: String, _ v: AnyObject) -> Bool { AXUIElementSetAttributeValue(e, k as CFString, v) == .success }
 func actions(_ e: AXUIElement) -> [String] { var a: CFArray?; return AXUIElementCopyActionNames(e, &a) == .success ? (a as? [String]) ?? [] : [] }
-/// 누르면 대화 상자가 떠서 돌아오지 않는 버튼이 있다. 기다리다 말고 화면을 보면 된다
+/// 누르면 대화 상자가 떠서 돌아오지 않는 버튼이 있다. 기다리다 말고 화면을 보면 된다. stuck은 그렇게 두고 온 것이 있다는 뜻이다
+var stuck = false
 func act(_ e: AXUIElement, _ a: String) -> Bool {
     if (try? mine()) == nil { return false }
     let done = DispatchSemaphore(value: 0); var r = AXError.success
     Thread.detachNewThread { let x = AXUIElementPerformAction(e, a as CFString); r = x; done.signal() }
-    return done.wait(timeout: .now() + 1.5) == .timedOut || r == .success || r == .cannotComplete
+    stuck = done.wait(timeout: .now() + 1.5) == .timedOut; return stuck || r == .success || r == .cannotComplete
 }
 
 // ── 어느 창을 보나 ──
@@ -112,7 +113,7 @@ func window(_ pid: pid_t, _ wid: CGWindowID = 0) -> AXUIElement? {
 /// 멈춘 프로그램은 물을 때마다 한참 기다리게 한다. 먼저 한 가지만 물어보고, 두 번 대답이 없으면 그렇다고 말한다
 func awake(_ pid: pid_t) throws {
     var v: CFTypeRef?
-    for _ in 0..<2 { let t = Date(); if AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), "AXRole" as CFString, &v) != .cannotComplete || Date().timeIntervalSince(t) < 1.2 { return } }
+    for _ in 0..<(stuck ? 1 : 2) { let t = Date(); if AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), "AXRole" as CFString, &v) != .cannotComplete || Date().timeIntervalSince(t) < 1.2 { return } }
     throw Oops(SILENT)
 }
 func target() throws -> (pid: pid_t, win: AXUIElement)? {
@@ -389,8 +390,9 @@ func none() -> Obj { ["title": "바탕 화면", "app": "", "window": "", "items"
 
 /// 행동한 뒤의 화면. 두 번 읽어 같을 때까지, 길어도 2.5초
 func after(_ pid: pid_t = 0) throws -> Screen {
-    pause(0.3); let end = Date().addingTimeInterval(2.2); var a = try? look()
+    pause(0.3); let end = Date().addingTimeInterval(2.2); var a: Screen?
     do {
+        do { a = try look() } catch let e as Oops where e.why == SILENT { throw e } catch {} // 창이 막 바뀌는 중이면 한 번 더 본다
         while Date() < end { pause(0.35); let b = try look(); if let a, same(a, b) { return b }; a = b }
         return try a ?? look()
     } catch let e as Oops where e.why == SILENT { throw Busy(pid: pid > 0 ? pid : frontPid()) } // 누르기는 했다. 못 했다고 말하면 두 번 누르시게 된다
@@ -483,7 +485,7 @@ func choose(_ n: Node, _ text: String) throws {
 let KEYS: [String: Int] = ["enter": kVK_Return, "esc": kVK_Escape, "tab": kVK_Tab, "space": kVK_Space, "backspace": kVK_Delete, "delete": kVK_ForwardDelete, "up": kVK_UpArrow, "down": kVK_DownArrow, "left": kVK_LeftArrow, "right": kVK_RightArrow, "home": kVK_Home, "end": kVK_End, "pageup": kVK_PageUp, "pagedown": kVK_PageDown,
     "f1": kVK_F1, "f2": kVK_F2, "f3": kVK_F3, "f4": kVK_F4, "f5": kVK_F5, "f6": kVK_F6, "f7": kVK_F7, "f8": kVK_F8, "f9": kVK_F9, "f10": kVK_F10, "f11": kVK_F11, "f12": kVK_F12,
     "a": kVK_ANSI_A, "b": kVK_ANSI_B, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E, "f": kVK_ANSI_F, "g": kVK_ANSI_G, "h": kVK_ANSI_H, "i": kVK_ANSI_I, "j": kVK_ANSI_J, "k": kVK_ANSI_K, "l": kVK_ANSI_L, "m": kVK_ANSI_M, "n": kVK_ANSI_N, "o": kVK_ANSI_O, "p": kVK_ANSI_P, "q": kVK_ANSI_Q, "r": kVK_ANSI_R, "s": kVK_ANSI_S, "t": kVK_ANSI_T, "u": kVK_ANSI_U, "v": kVK_ANSI_V, "w": kVK_ANSI_W, "x": kVK_ANSI_X, "y": kVK_ANSI_Y, "z": kVK_ANSI_Z,
-    "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4, "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9, "+": kVK_ANSI_Equal, "=": kVK_ANSI_Equal, "-": kVK_ANSI_Minus, ",": kVK_ANSI_Comma, ".": kVK_ANSI_Period, "/": kVK_ANSI_Slash]
+    "0": kVK_ANSI_0, "1": kVK_ANSI_1, "2": kVK_ANSI_2, "3": kVK_ANSI_3, "4": kVK_ANSI_4, "5": kVK_ANSI_5, "6": kVK_ANSI_6, "7": kVK_ANSI_7, "8": kVK_ANSI_8, "9": kVK_ANSI_9, "+": kVK_ANSI_Equal, "=": kVK_ANSI_Equal, "-": kVK_ANSI_Minus, ",": kVK_ANSI_Comma, ".": kVK_ANSI_Period, "/": kVK_ANSI_Slash, "[": kVK_ANSI_LeftBracket, "]": kVK_ANSI_RightBracket]
 /// 앞에 온 창에만 쓴다. 부르기 전에 bring으로 확인한다
 func press(_ combo: String) throws {
     if locked() { throw Oops(LOCKED) }; try mine()
@@ -491,7 +493,7 @@ func press(_ combo: String) throws {
     for k in combo.lowercased().split(separator: "+").map({ $0.trimmingCharacters(in: .whitespaces) }) {
         switch k { case "cmd", "win", "command": flags.insert(.maskCommand); case "ctrl", "control": flags.insert(.maskControl); case "alt", "option": flags.insert(.maskAlternate); case "shift": flags.insert(.maskShift); default: code = KEYS[k == "return" ? "enter" : k == "escape" ? "esc" : k] }
     }
-    guard let code else { throw Oops("모르는 글쇠입니다: \(combo)") }
+    guard let code else { throw Oops("모르는 키입니다: \(combo)") }
     for d in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: d); e?.flags = flags; e?.post(tap: .cghidEventTap); pause(0.03) }
 }
 /// 글쇠로 쓰기. 한글 입력기가 끼어들지 않게 잠깐 영문으로 바꾼다
@@ -608,7 +610,7 @@ Thread.detachNewThread {
         let n = q["id"] ?? NSNull(); q["id_"] = q["item"] // 부탁 번호와 항목 번호는 다르다
         let done = DispatchSemaphore(value: 0); var a: Obj = ["id": n, "ok": false, "why": SILENT]; turn += 1; let t = turn
         Thread.detachNewThread {
-            Thread.current.threadDictionary["turn"] = t; var r: Obj
+            Thread.current.threadDictionary["turn"] = t; stuck = false; var r: Obj
             do { r = ["id": n, "ok": true, "v": try run(q)] } catch let e as Busy { let b = app(e.pid); r = ["id": n, "ok": true, "v": ["title": b?.localizedName ?? "", "app": b?.bundleIdentifier ?? "", "window": "", "items": [Obj](), "more": false, "busy": true] as Obj] } catch let e as Oops { r = ["id": n, "ok": false, "why": e.why] } catch is None { r = ["id": n, "ok": true, "v": none()] } catch { r = ["id": n, "ok": false, "why": "화면을 읽지 못했습니다."] }
             a = r; done.signal()
         }

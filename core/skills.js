@@ -1,6 +1,7 @@
 // AI 없이도 되는 일. 평생 무료.
 import { josa, clock } from './text.js';
 import { checkTap } from './guard.js';
+import { describe, find, told } from './screen.js';
 
 const CITY = { 서울: [37.57, 126.98], 부산: [35.18, 129.08], 대구: [35.87, 128.6], 인천: [37.46, 126.71], 광주: [35.16, 126.85], 대전: [36.35, 127.38], 울산: [35.54, 129.31], 세종: [36.48, 127.29], 수원: [37.26, 127.03], 성남: [37.42, 127.13], 고양: [37.66, 126.83], 용인: [37.24, 127.18], 부천: [37.5, 126.77], 안산: [37.32, 126.83], 안양: [37.39, 126.95], 평택: [36.99, 127.11], 의정부: [37.74, 127.03], 파주: [37.76, 126.78], 김포: [37.62, 126.72], 화성: [37.2, 126.83], 남양주: [37.64, 127.22], 춘천: [37.88, 127.73], 원주: [37.34, 127.92], 강릉: [37.75, 128.88], 속초: [38.21, 128.59], 청주: [36.64, 127.49], 충주: [36.99, 127.93], 천안: [36.82, 127.11], 아산: [36.79, 127.0], 전주: [35.82, 127.15], 익산: [35.95, 126.96], 군산: [35.97, 126.74], 목포: [34.81, 126.39], 여수: [34.76, 127.66], 순천: [34.95, 127.49], 포항: [36.02, 129.34], 경주: [35.86, 129.22], 구미: [36.12, 128.34], 안동: [36.57, 128.73], 창원: [35.23, 128.68], 김해: [35.23, 128.89], 진주: [35.18, 128.11], 거제: [34.88, 128.62], 양산: [35.34, 129.04], 제주: [33.5, 126.53], 서귀포: [33.25, 126.56] };
 const SKY = (c) => (c === 0 ? '맑음' : c <= 2 ? '대체로 맑음' : c === 3 ? '흐림' : c <= 48 ? '안개' : c <= 57 ? '이슬비' : c <= 67 ? '비' : c <= 77 ? '눈' : c <= 82 ? '소나기' : c <= 86 ? '눈' : '천둥 번개');
@@ -94,35 +95,18 @@ export async function calendar(platform, text, now) {
   return { summary: `${when} 일정은 ${list.length}개예요. 첫 번째, ${line(list[0])}.`, details: list.slice(1).map(line), private: true, first: true };
 }
 
-const PRIVATE_APPS = /카카오톡|메시지|문자|메일|gmail|은행|뱅크|토스|페이|병원|건강|messag|bank/i;
-export async function readScreen(platform) {
-  const s = await platform.phone.look();
-  const lines = [];
-  for (const e of s.items) { if (!e.label || e.password) continue; const t = e.role === '버튼' ? `${e.label} 버튼` : e.role === '입력칸' ? `${e.label} 입력칸${e.value ? `, ${e.value}` : ''}` : e.label; if (lines.at(-1) !== t) lines.push(t); }
-  if (!lines.length) return { summary: s.noshot ? `${josa(s.title || '이 앱', '은/는')} 화면을 읽거나 찍지 못하게 막아 두었어요. 그래서 제가 읽어 드릴 수 없어요.` : '화면에서 읽을 글을 찾지 못했어요.' };
-  if (s.seen) lines.push('이 화면은 이름표가 없는 곳이 있어서, 휴대폰 안에서 화면을 찍어 글자를 읽었어요. 몇 글자는 틀릴 수 있어요. 읽은 글자 이름으로 눌러 줘라고 하시면 그 자리를 눌러 드려요');
-  const no = s.items.filter((e) => e.tap && !e.label && !e.password && e.role !== '입력칸').length; if (no) lines.push(`이름을 알 수 없는 버튼이 ${no}개 더 있어요`);
-  const groups = []; for (const l of lines) { if (groups.length && groups.at(-1).length + l.length < 90) groups[groups.length - 1] += `. ${l}`; else groups.push(l); }
-  return { summary: `${s.title ? `${josa(s.title, '이에요/예요')}. ` : ''}${groups[0]}`, details: groups.slice(1), private: PRIVATE_APPS.test(s.title ?? '') };
-}
-
 export async function press(platform, text, ui) {
-  const s = await platform.phone.look();
-  const want = text.replace(/(단추|버튼)?\s*(을|를)?\s*(눌러|누르).*$/, '').replace(/^(음|저기|말로야)\s/, '').trim();
-  const norm = (x) => (x ?? '').replace(/\s/g, '').toLowerCase();
-  const nth = want.match(/^(첫|두|세|네|다섯)\s?번째/);
-  const taps = s.items.filter((e) => e.tap && !e.password);
-  const e = nth ? taps[['첫', '두', '세', '네', '다섯'].indexOf(nth[1])] : taps.find((x) => norm(x.label) === norm(want)) ?? taps.filter((x) => norm(x.label).includes(norm(want)) && want).sort((a, b) => a.label.length - b.label.length)[0];
-  if (!e) return { summary: `지금 화면에는 ${josa(want || '그런', '이라는/라는')} 버튼이 없어요.` };
+  const dev = platform.phone, pc = !!platform.pc, s = await dev.look();
+  if (pc && (s.none || s.locked)) return describe(s, { pc });
+  const want = text.replace(/\s*(단추|버튼|링크)?\s*(을|를)?\s*((좀|한번|한 번|빨리|대신|찾아서|찾아)\s*)*(눌러|누르|클릭).*$/, '').replace(/^(음|저기|말로야)\s/, '').trim();
+  const here = /^(이|이거|이것|그|그거|그것|여기|지금|현재)(\s?(자리|거|것))?$/.test(want), e = here ? s.items.find((x) => x.focus && x.tap) : find(s.items, want); // "이 버튼 눌러 줘"를 "이"가 들어간 아무 버튼으로 듣지 않는다
+  if (here && !e) return { summary: '지금 어느 버튼에 계신지 알 수 없어요. 버튼 이름을 말씀해 주세요. 버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요.' };
+  if (!e) return { summary: `지금 화면에는 ${josa(want || '그런', '이라는/라는')} 버튼이 없어요.${pc ? ' 버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요.' : ''}` };
+  if (e.disabled) return { summary: `${josa(e.label, '은/는')} 지금은 누를 수 없는 버튼이에요.` };
   const v = checkTap(e, s.title);
   if (v === 'handoff') return { summary: `${josa(e.label, '은/는')} 돈이 나갈 수 있는 버튼이라 직접 눌러 주세요.` };
   if (v === 'confirm' && !(await ui.confirm(`'${e.label || '이름 없는'}' 버튼을 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
-  const r = await platform.phone.tap(e.id), did = `${josa(e.label || '버튼', '을/를')} 눌렀어요.`;
   // 눌러서 무엇이 바뀌었는지 말한다. 켜짐, 꺼짐처럼 눈으로만 알 수 있던 것이다
-  if (!r?.items || r.self) return { summary: did };
-  if (r.app !== s.app) return { summary: `${did} ${josa(r.title || '다른 앱', '이/가')} 열렸어요.`, private: true };
-  const old = s.items.map((x) => x.value ?? x.label), fresh = r.items.map((x) => (x.password ? '' : x.value ?? x.label)).filter((t) => { const i = old.indexOf(t); if (i >= 0) old.splice(i, 1); return t && i < 0; });
-  if (!fresh.length) return { summary: `${did} 화면에서 바뀐 글은 없어요.` };
-  return fresh.length <= 3 ? { summary: `${did} 이제 화면에 ${josa(fresh.join(', '), '이라고/라고')} 나와요.`, private: true } : { summary: `${did} 화면이 바뀌었어요. 화면 읽어 줘라고 하시면 읽어 드려요.` };
+  return told(`${josa(e.label || '버튼', '을/를')} 눌렀어요.`, s, await dev.tap(e.id), { pc });
 }
-export const appIn = (t) => t.replace(/^(음|저기|말로야|그|어)\s/, '').replace(/\s*(앱|어플)?\s*(을|를|으로|로)?\s*(좀\s*)?(열어|켜|실행|틀어|들어가|가)\s*.*$/, '').trim();
+export const appIn = (t) => t.replace(/^(음|저기|말로야|그|어)\s/, '').replace(/\s찾아서?\s(?=\S+$|\S+\s\S+$)/, ' ').replace(/\s*(앱|어플)?\s*(을|를|으로|로)?\s*(좀\s*)?(열어|켜|실행|틀어|들어가|가)\s*.*$/, '').trim();
