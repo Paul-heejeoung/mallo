@@ -212,7 +212,7 @@ export class Mallo {
     if (this.busy && !this.pending && !this.agent) { this.speaker.hush = true; try { for (let i = 0; i < 40 && this.busy && !this.pending && !this.agent; i++) await wait(20); } finally { this.speaker.hush = false; this.queue.push(...this.speaker.missed.splice(0)); this.#drain(); }
       if (this.pending && !forced && !this.#another(text)) { const p = this.pending, x = p.aside?.(text); if (x?.say) await this.speaker.say(x.say, { remember: false }); return this.pending === p ? this.#again(p) : undefined; } } // 아직 들려드리지 못한 물음이다. 방금 하신 말씀을 그 대답으로 듣지 않는다
     // 다치셨다는 말은 여쭙던 것보다 먼저다. 보낼 글처럼 말씀을 그대로 받는 물음에서는 듣지 않는다
-    const p1 = this.pending, hurt = !forced && (!p1 || p1.want?.yes != null && p1.want.no != null && !p1.aside?.(text)) && urgent(text);
+    const p1 = this.pending, hurt = !forced && !sos && (!p1 || p1.want?.yes != null && p1.want.no != null && !p1.aside?.(text)) && urgent(text);
     if (hurt) { this.platform.signal('heard'); if (this.agent || this.busy && !p1) await this.stop(); else if (p1) await this.#drop(); return this.#guard(() => this.#urgent(hurt, text)); }
     // 무엇을 여쭙는 중이라도 다른 부탁을 하시면 바로 그 일로 넘어간다. "먼저 그만이라고 하세요"라고 시키지 않는다
     if (!forced && !this.agent && this.#another(text)) {
