@@ -134,7 +134,7 @@ final class Core {
     }
     void detach(Activity a) {
         if (activity != a) return;
-        root.removeAllViews(); take(web.view()); wrap.setBaseContext(app); web.useContext(app); activity = null; root = null; visible = false;
+        root.removeAllViews(); take(web.view()); wrap.setBaseContext(app); web.useContext(app); activity = null; root = null; visible = false; faced = 0;
     }
     static void take(View v) { if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v); }
     Eyes eyes() { return eyes; }
@@ -157,8 +157,19 @@ final class Core {
     void press() { if (peek != null && peek.locked) { peek.still(); return; } if (ready) { if (!visible && !panelUp()) over = true; js("window.mallo.press()"); } else listenNow(); }
     void front(boolean on) {
         visible = on;
-        if (on) { over = false; Notice.clear(this); Hands.panelHide(); reader.check(); outside.back(); js("window.__malloFront&&window.__malloFront()"); }
+        due = on; if (on) { over = false; Notice.clear(this); Hands.panelHide(); reader.check(); outside.back(); }
         buttons();
+    }
+    private boolean due; private long faced; // 말로 창이 앞에 선 때. 0이면 다른 창(잠금 화면, 알림창, 권한을 묻는 창)이 앞에 있다
+    /** 못 들으신 답으로 톡백을 옮기는 일은 말로 창이 정말 앞에 섰을 때 한다. 잠금 화면이 걷히기 전에 옮기면 톡백은 잠금 화면의 시계에 남는다 */
+    void faced(boolean on) { faced = on ? android.os.SystemClock.uptimeMillis() : 0; if (on && due) { due = false; js("window.__malloFront&&window.__malloFront()"); } }
+    /** 앞에 선 지 반 초는 지나야 톡백이 이 창을 안다. 화면을 나누어 쓰실 때는 앞에 서지 않아도 보인다 */
+    private void hold(long until, Reply re) {
+        if (!visible) { re.ok(false); return; }
+        long now = android.os.SystemClock.uptimeMillis(); boolean here = faced > 0 && now - faced > 500 || activity != null && activity.isInMultiWindowMode();
+        if (!here && now < until) { main.postDelayed(() -> hold(until, re), 60); return; }
+        if (!here) due = true; else if (!brain.hasFocus()) brain.requestFocus();
+        re.ok(here);
     }
     private boolean working;
     void buttons() { main.post(() -> { if (visible && peek != null) peek.hide(); reader.button(visible || working || panelUp()); }); } // 그 밖에는 음악 앱의 것이다
@@ -255,7 +266,7 @@ final class Core {
             case "state": { String s = a.getString(0); working = !s.equals("idle"); buttons(); WorkService.state(this, s); re.ok(null); break; }
             case "reader.hush": reader.hush(); re.ok(null); break;
             case "reader.quiet": reader.quiet(a.optLong(0), re); break;
-            case "reader.hold": if (visible && !brain.hasFocus()) brain.requestFocus(); re.ok(visible); break;
+            case "reader.hold": hold(android.os.SystemClock.uptimeMillis() + 2000, re); break;
             case "reader.land": land(a.getString(0), android.os.SystemClock.uptimeMillis() + 1600, re); break;
             case "panel": if (!visible) { if (peek != null) peek.panel(a.getJSONObject(0)); else Hands.panel(this, a.getJSONObject(0)); buttons(); } re.ok(!visible); break;
             case "tts.speak": voice.speak(a.getString(0), (float) a.optDouble(1, 1), (float) a.optDouble(2, 1), a.optString(3, ""), re); break;

@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation") @Override public void onBackPressed() { goBack(); }
 
     @Override protected void onStart() { super.onStart(); App.core().front(true); }
+    @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); App.core().faced(on); }
     @Override protected void onStop() { App.core().front(false); App.core().shut(); super.onStop(); }
     @Override protected void onDestroy() { App.core().detach(this); super.onDestroy(); }
 
