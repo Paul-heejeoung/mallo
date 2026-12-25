@@ -13,6 +13,10 @@ export class Hands {
   async do(what, more = {}) { await this.ready; const id = ++this.n; return new Promise((ok, no) => { this.waits.set(id, { ok, no }); this.p.stdin.write(`${JSON.stringify({ id, do: what, ...more }).replace(/[\u0080-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}\n`); }); }
   key(key) { return this.do('key', { key }); }
   async text(text) { const from = Date.now(); await this.do('text', { text }); this.typed.push([from, Date.now() + 150]); }
+  /** 글자를 진짜 자판 키로 친다. NVDA가 웹 글을 읽는 중이라고 여기면 이 키를 가로챈다 */
+  async type(s) { const from = Date.now(); for (const c of s) { await this.key(c === ' ' ? 'space' : c); await wait(60); } this.typed.push([from, Date.now() + 150]); }
+  /** 그 프로그램의 입력란에 지금 적혀 있는 글 */
+  written(app = 'notepad') { return this.do('written', { app }).then((t) => t.replace(/\s+$/, '')).catch((e) => `(못 읽음: ${e.message})`); }
   front() { return this.do('front'); }
   close() { this.p.stdin.end(); }
 }

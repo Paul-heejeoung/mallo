@@ -10,9 +10,7 @@ const app = spawn(path.resolve(arg('electron')), [path.join(path.dirname(fileURL
 const tell = async (o) => (await fetch('http://127.0.0.1:9444', { method: 'POST', body: JSON.stringify(o) })).json();
 const inNotepad = (f) => /notepad/i.test(f.app), calm = () => ear.settle(Date.now(), { least: 300, quiet: 1200 });
 const notepad = async () => { for (let i = 0; i < 5; i++) { await hands.do('raise', { app: 'notepad' }); await wait(700); if (inNotepad(await hands.front())) return; } throw new Error('메모장을 앞으로 가져오지 못함'); };
-const written = () => hands.do('written', { app: 'notepad' }).then((t) => t.replace(/\s+$/, '')).catch((e) => `(못 읽음: ${e.message})`);
-/** 사람이 치는 것처럼 진짜 글자 키를 누른다. NVDA가 웹 글을 읽는 중이라고 여기면 이 키를 가로챈다 */
-const type = async (s) => { const from = Date.now(); for (const c of s) { await hands.key(c); await wait(60); } hands.typed.push([from, Date.now() + 150]); };
+const written = () => hands.written(), type = (s) => hands.type(s);
 const ASK = '지금은 오후 세 시 이십 분이에요.', says = (r) => r.heard.map((x) => x.text).join(' / ');
 /** 답이 도착한 뒤를 적는다: 들렸는지, 그 앞뒤의 말, 그대로 이어서 쓰면 글자가 어디로 가는지, Esc로 돌아가는지 */
 async function after(name, r, st, more = {}) {
