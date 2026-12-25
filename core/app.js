@@ -1144,7 +1144,7 @@ export class Mallo {
       }
       throw e;
     } finally { clearInterval(tick); this.agent = null; if (this.stops === n) this.#notice('done'); this.tell = false; }
-    await this.platform.phone?.finish?.();
+    if (!this.worker.away) await this.platform.phone?.finish?.(); // 방금 열어 드린 전화나 문자 화면을 말로가 다시 덮지 않는다
     await this.platform.web?.hide?.();
     this.#state('idle');
     if (!r.stuck && !resume && !/못\s?(했|찾|하|봤)|없어요/.test(r.summary)) await this.recipes.learn(text, r.path); else if (path) await this.recipes.forget(text);
@@ -1167,7 +1167,7 @@ export class Mallo {
     return undefined;
   }
   /** 말로를 보고 계시지 않으면 알림을 보낸다. 말로 목소리로 들으시는 분께는 소리로 이미 말씀드렸으니, 알려 달라고 하신 때만 */
-  async #notice(kind) { if (this.platform.pc && !this.tell) return; /* 컴퓨터에서는 말로 창이 앞으로 와서 답한다 */ if (this.platform.notice && (this.tell || this.speaker.reader && !(await this.platform.store.get('notice.off')))) await this.platform.notice.show(kind).catch(() => {}); }
+  async #notice(kind) { if (kind === 'done' && this.worker?.away && !this.tell || this.platform.pc && !this.tell) return; /* 컴퓨터에서는 말로 창이 앞으로 와서 답한다 */ if (this.platform.notice && (this.tell || this.speaker.reader && !(await this.platform.store.get('notice.off')))) await this.platform.notice.show(kind).catch(() => {}); }
   #agentPlatform() { const { phone, pc, ...rest } = this.platform; return Object.assign(Object.create(null), rest, this.phoneOk ? { phone, ...(pc ? { pc } : {}) } : {}, { http: this.platform.http }); }
 
   #progress(t) {

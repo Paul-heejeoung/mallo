@@ -133,6 +133,8 @@ export class Agent {
   get soFar() { const d = [...(this.held?.done ?? this.done ?? []), ...(this.mid ? [this.mid.say] : [])]; return d.length ? `${d.slice(-2).join(' ')}` : ''; }
 
   /** @returns {Promise<{summary, details, private}>} */
+  /** 전화나 문자 화면을 열어 드린 것이 이번 일의 마지막인지. 그 뒤에 다른 앱의 화면을 읽었으면 아니다 */
+  get away() { return !!this.left && this.left.all === this.screens && this.left.seen === this.screens[this.dev]; }
   async run(request, { resume = false, path = null, here = false } = {}) {
     const held = resume ? this.held : null; this.paused = null;
     this.cancelled = false; this.dropped = new Promise((_, j) => { this.drop = j; }); this.dropped.catch(() => {}); this.extra = []; this.screens = {}; this.pics = []; this.okPics = new Set(); this.done = held?.done ?? []; this.path = held ? null : []; this.sealed = false; this.mid = null;
@@ -378,7 +380,7 @@ export class Agent {
       case 'camera_read': { const l = await this.ui.look(); if (!l) throw new Error('글자를 찾지 못했습니다.'); return `<종이의 글>\n${this.vault.redact(this.vault.redactAll(l).join('\n'))}\n</종이의 글>`; }
       case 'open_outside': { // 가린 번호와 글은 이 기기에서만 되돌린다
         const no = a.what === 'way' ? await this.#leak(a.to, '길 안내 홈페이지에') : null; if (no) return no; const back = (x) => this.vault.restore(x ?? ''); this.#seal();
-        return this.vault.redact(await this.ui.outside({ what: a.what, to: back(a.to), who: back(a.who), text: back(a.text) }, (q) => this.#permit('confirm', q)));
+        const out = await this.ui.outside({ what: a.what, to: back(a.to), who: back(a.who), text: back(a.text) }, (q) => this.#permit('confirm', q)); this.left = /열었습니다|써 두었습니다/.test(out) ? { all: this.screens, seen: this.screens[this.dev] } : null; return this.vault.redact(out);
       }
       case 'message_send': return this.vault.redact(await this.ui.message(this.vault.restore(a.who), this.vault.restore(a.text)));
       case 'calendar_list': return this.vault.redact(JSON.stringify(await calendar.list(a.from, a.to)));
