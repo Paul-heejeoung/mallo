@@ -1,5 +1,23 @@
+diff --git a/core/skills.js b/core/skills.js
+index b631aa8..7ae973c 100644
+--- a/core/skills.js
++++ b/core/skills.js
+@@ -143,11 +143,12 @@ export async function press(platform, text, ui) {
+   const here = /^(이|이거|이것|그|그거|그것|여기|지금|현재)(\s?(자리|거|것))?$/.test(want), bare = /^(?:결제|주문|구매|구입|송금|이체|충전|예매|예약|납부|구독)(?:하기)?$/.test(want), got = (l) => (here ? l.find((x) => x.focus && x.tap) : (([h]) => h ?? (bare ? null : find(l, want)))([seek(l, want, '버튼')].flatMap((h) => (h && !h.picks && !h.twins && ['name', 'does'].includes(h.how) ? [h.e] : [])))); // "이 버튼 눌러 줘"를 "이"가 들어간 아무 버튼으로 듣지 않는다. "결제 눌러 줘"는 결제수단 변경이 아니라 결제하기다
+   let e = got(s.items); if (!e && !here && want && !pc && !s.self && !s.none) { const low = await below(dev, s, (x) => got(x.items), ui.stopped); if (low) { s = low; e = got(s.items); } } // 아래에 숨은 버튼은 내려서 찾는다
+   if (here && !e) return { summary: '지금 어느 버튼에 계신지 알 수 없어요. 버튼 이름을 말씀해 주세요. 버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요.' };
++  let other = false; if (!e && want && !bare) { const h = seek(s.items, want, '버튼'); if (h?.how === 'same' && !h.picks && !h.twins) { e = h.e; other = true; } } // 뜻이 같은 다른 이름: 영어 창의 Cancel은 취소다. 이름을 말씀드리고 여쭌 뒤에만 누른다
+   if (!e) return { summary: `지금 화면에는 ${josa(want || '그런', '이라는/라는')} 버튼이 없어요.${pc ? ' 버튼 이름 알려 줘라고 하시면 있는 버튼을 읽어 드려요.' : ''}` };
+   if (e.disabled) return { summary: `${josa(e.label, '은/는')} 지금은 누를 수 없는 버튼이에요.` };
+   const near = before(s.items, e), v = checkTap(e, s.title, near);
+   if (v === 'handoff') return dev.aim ? hand(s, e, { pc, reader: ui.reader }) : { summary: `${josa(e.label, '은/는')} 돈이 나갈 수 있는 버튼이라 직접 눌러 주세요.` };
+-  if (v === 'confirm' && !(await ui.confirm(`${vague(e) ? `화면에 ${quoted(mask(gist(near)).text)} 적혀 있어요. ` : ''}'${e.label || '이름 없는'}' 버튼을 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
++  if (other ? !(await ui.confirm(`${josa(want, '이라는/라는')} 버튼은 없고, ${josa(e.label, '이/가')} 있어요. 누를까요?`)) : v === 'confirm' && !(await ui.confirm(`${vague(e) ? `화면에 ${quoted(mask(gist(near)).text)} 적혀 있어요. ` : ''}'${e.label || '이름 없는'}' 버튼을 누를까요?`))) return { summary: '네, 누르지 않았어요.' };
+   // 눌러서 무엇이 바뀌었는지 말한다. 켜짐, 꺼짐처럼 눈으로만 알 수 있던 것이다
+   return told(`${josa(e.label || '버튼', '을/를')} 눌렀어요.`, s, await dev.tap(e.id), { pc });
+ }
 diff --git a/desktop/hands.cjs b/desktop/hands.cjs
-index 299b29d..14f16c4 100644
+index 299b29d..22827d8 100644
 --- a/desktop/hands.cjs
 +++ b/desktop/hands.cjs
 @@ -1,7 +1,7 @@
@@ -7,29 +25,30 @@ index 299b29d..14f16c4 100644
  const { spawn } = require('node:child_process'), fs = require('node:fs'), readline = require('node:readline');
  
 -const NAMES = new Set(['ready', 'ask', 'skip', 'front', 'windows', 'go', 'look', 'tap', 'aim', 'type', 'key', 'scroll', 'see', 'picture', 'photo', 'point', 'raise', 'apps', 'say', 'quiet']);
-+const NAMES = new Set(['ready', 'ask', 'skip', 'front', 'windows', 'go', 'look', 'tap', 'aim', 'type', 'key', 'scroll', 'see', 'picture', 'photo', 'point', 'raise', 'ahead', 'apps', 'say', 'hush', 'quiet']);
++const NAMES = new Set(['ready', 'ask', 'skip', 'front', 'windows', 'go', 'look', 'tap', 'aim', 'type', 'key', 'scroll', 'see', 'picture', 'photo', 'point', 'raise', 'ahead', 'wake', 'apps', 'say', 'hush', 'quiet']);
  class Hands {
    constructor(file, args = [], log = () => {}) { Object.assign(this, { file, args, log }); this.n = 0; this.wait = new Map(); }
    available() { return fs.existsSync(this.file); }
 diff --git a/desktop/hands/win/Hands.cs b/desktop/hands/win/Hands.cs
-index ba034e4..2bac097 100644
+index ba034e4..8f13bd9 100644
 --- a/desktop/hands/win/Hands.cs
 +++ b/desktop/hands/win/Hands.cs
-@@ -116,6 +116,8 @@ static class Hands {
+@@ -116,6 +116,9 @@ static class Hands {
              case "photo": return Photo(Y(q, "whole"));
              case "point": return Point(F(q, "x"), F(q, "y"));
              case "raise": return Front(H(q, "hwnd"));
 +            case "ahead": return Ahead(H(q, "hwnd"));
++            case "wake": return Wake(H(q, "hwnd"));
 +            case "hush": return nvda && nvdaController_testIfRunning() == 0 && nvdaController_cancelSpeech() == 0;
              default: throw new Say("모르는 부탁입니다.");
          }
      }
-@@ -695,17 +697,22 @@ static class Hands {
+@@ -695,17 +698,24 @@ static class Hands {
      /** 앞으로 가져오기. 윈도우는 뒤에 있는 프로그램이 앞으로 나서는 것을 막으므로, 길을 하나씩 써 보고 정말 앞에 왔는지 확인한다.
          관리자 권한 창이 앞에 있으면 여기서는 어느 길도 통하지 않는다. 그때는 부르는 단축키를 받은 앱만 스스로 나설 수 있다(세 윈도우에서 재 보았다) */
      static bool Front(IntPtr h) {
 -        if (!IsWindow(h)) return false; if (IsIconic(h)) { ShowWindowAsync(h, 9); for (int i = 0; i < 20 && IsIconic(h); i++) Thread.Sleep(25); }
-+        if (!IsWindow(h)) return false; if (Ahead(h)) return true; var f = GetForegroundWindow(); if (f != IntPtr.Zero && Above(f)) return false; // 관리자 권한 창이 앞에 있다. 안 될 일을 시키면 앞 창이 바뀌었다는 헛알림만 나가서, 앱이 스스로 나설 때 화면 낭독기가 알아채지 못한다
++        if (!IsWindow(h)) return false; if (Ahead(h)) return true; var f = GetForegroundWindow(); if (Class(f) == "Ghost") f = HungWindowFromGhostWindow(f); if (f != IntPtr.Zero && Above(f)) return false; // 관리자 권한 창이 앞에 있다. 안 될 일을 시키면 앞 창이 바뀌었다는 헛알림만 나가서, 앱이 스스로 나설 때 화면 낭독기가 알아채지 못한다
 +        if (IsIconic(h)) { Check(false); Claim(); AllowSetForegroundWindow(Pid(h)); ShowWindowAsync(h, 9); for (int i = 0; i < 20 && IsIconic(h); i++) Thread.Sleep(25); } // 내려 둔 창은 펴지면서 스스로 앞에 나선다. 그 프로그램에도 자격을 준다
          if (!IsWindowEnabled(h)) { var p = GetWindow(h, 6); if (p != IntPtr.Zero && IsWindowVisible(p)) h = p; }
          for (int way = 0; way < 4; way++) {
@@ -45,13 +64,15 @@ index ba034e4..2bac097 100644
 -        return Ahead(h);
 +        if (!Ahead(h)) return false; Echo(h); return true;
 +    }
++    /** 크롬이 화면 낭독기에게 내미는 속창이 숨어 있으면 다시 켠다. 창을 내려 두거나 다른 창이 다 가렸다가 돌아오면 숨은 채로 남을 때가 있고, 엔브이디에이는 숨은 창의 짧은 알림을 읽지 않는다 */
++    static bool Wake(IntPtr h) { bool any = false; EnumChildWindows(h, (c, _) => { if (Class(c) == "Chrome_RenderWidgetHostHWND" && !IsWindowVisible(c)) { ShowWindowAsync(c, 8); any = true; } return true; }, IntPtr.Zero); return any; }
 +    /** 앞 창이 바뀌었다고 한 번 더 알린다. 벌써 알고 있는 화면 낭독기는 흘려듣는다 */
 +    static void Echo(IntPtr h) {
 +        NotifyWinEvent(3, h, 0, 0); var g = new GUI { size = Marshal.SizeOf(typeof(GUI)) }; if (GetGUIThreadInfo(Tid(h), ref g) && g.focus != IntPtr.Zero) NotifyWinEvent(0x8005, g.focus, -4, 0);
      }
      static bool Ahead(IntPtr h) { var f = GetForegroundWindow(); return f == h || f != IntPtr.Zero && Under(f, h); }
  
-@@ -846,6 +853,8 @@ static class Hands {
+@@ -846,6 +856,8 @@ static class Hands {
      [DllImport("user32")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
      [DllImport("user32")] static extern IntPtr GetForegroundWindow();
      [DllImport("user32")] static extern bool SetForegroundWindow(IntPtr h);
@@ -60,7 +81,7 @@ index ba034e4..2bac097 100644
      [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint how);
      [DllImport("user32")] static extern IntPtr HungWindowFromGhostWindow(IntPtr h);
      [DllImport("user32", CharSet = CharSet.Unicode)] static extern uint RealGetWindowClassW(IntPtr h, StringBuilder s, uint n);
-@@ -897,6 +906,7 @@ static class Hands {
+@@ -897,6 +909,7 @@ static class Hands {
      [DllImport("wtsapi32")] static extern void WTSFreeMemory(IntPtr p);
      [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryW(string path);
      [DllImport("nvdaControllerClient")] static extern int nvdaController_testIfRunning();
@@ -69,10 +90,10 @@ index ba034e4..2bac097 100644
      [DllImport("nvdaControllerClient", CharSet = CharSet.Unicode)] static extern int nvdaController_speakSsml(string s, int symbols, int priority, [MarshalAs(UnmanagedType.I1)] bool later); // 2024.1부터
      [DllImport("nvdaControllerClient")] static extern int nvdaController_setOnSsmlMarkReachedCallback(Reached f);
 diff --git a/desktop/main.cjs b/desktop/main.cjs
-index 0fe9c0a..7c6266d 100644
+index 0fe9c0a..7054a4b 100644
 --- a/desktop/main.cjs
 +++ b/desktop/main.cjs
-@@ -65,33 +65,59 @@ const hand = (what, o, ms) => (testing && global.testHands ? Promise.resolve(glo
+@@ -65,33 +65,61 @@ const hand = (what, o, ms) => (testing && global.testHands ? Promise.resolve(glo
  // from: 돌아갈 창. seen: 부르셨을 때나 말로가 만졌을 때 앞에 있던 창. 답이 나왔을 때 앞에 있는 것이 seen이 아니거나
  // 글쇠를 치고 계시면, 그사이에 다른 일을 하고 계신 것이다. 쓰시던 글이 끊기지 않게 끼어들지 않고 알림만 보낸다
  // rose: 말로가 스스로 앞으로 나왔는지. 맥에서 손쉬운 사용 권한이 없으면 from을 알 수 없어, 이것으로 돌아갈지를 정한다
@@ -81,7 +102,9 @@ index 0fe9c0a..7c6266d 100644
 +let from = null, seen = null, upAt = 0, calledAt = 0, rose = false, poked = 0, rising = null;
  const idle = () => (testing ? global.testIdle ?? 99 : powerMonitor.getSystemIdleTime());
  const isUp = () => (testing && global.testHands ? !!global.testUp : !!win && !win.isDestroyed() && win.isVisible() && win.isFocused());
-+const hwnd = () => Number(win.getNativeWindowHandle().readBigUInt64LE());
++const hwnd = (w = win) => Number(w.getNativeWindowHandle().readBigUInt64LE());
++/** 윈도우: 내려 두었거나 다른 창이 다 가렸던 창으로 돌아오셨을 때, 화면 낭독기가 보는 속창을 다시 켠다. 그러지 않으면 "네, 해 볼게요." 같은 짧은 알림이 들리지 않는다 */
++const wake = (w) => { if (!mac && !testing) hand('wake', { hwnd: hwnd(w) }).catch(() => {}); };
 +/** 말로 창이 정말 앞에 있는지. 윈도우가 앞으로 나서는 것을 막았을 때도 일렉트론은 앞에 있다고 여겨(isFocused), 도우미에게 한 번 더 묻는다 */
 +const ahead = async () => isUp() && (mac || testing || await Promise.race([hand('ahead', { hwnd: hwnd() }).then((r) => r !== false, () => true), sleep(700).then(() => true)]));
  const front = () => hand('front').then((f) => (f?.wid != null && !f.none ? f.wid : null), () => null);
@@ -146,7 +169,7 @@ index 0fe9c0a..7c6266d 100644
    await sleep(Math.max(0, ms - (Date.now() - t)));
  }
  async function goBack() {
-@@ -104,14 +130,17 @@ function step() { if (mac) app.hide(); else win.minimize(); } // 맥에서 창
+@@ -104,14 +132,17 @@ function step() { if (mac) app.hide(); else win.minimize(); } // 맥에서 창
  /** 누르거나 쓰기 전에 그 창을 앞으로 보낸다. 말로가 앞에 있는 채로 누르면, 새로 뜬 창을 화면 낭독기가 알아채지 못한다 */
  const ACT = new Set(['tap', 'type', 'key', 'scroll', 'point']);
  async function reach(what, o) {
@@ -167,7 +190,16 @@ index 0fe9c0a..7c6266d 100644
  function takeKey(to) {
    const want = to ?? load().plain.callKey ?? KEYS[0], was = call.key, on = (k) => { try { return globalShortcut.register(k, called); } catch { return false; } };
    globalShortcut.unregisterAll(); call.extra = null;
-@@ -250,7 +279,7 @@ const handlers = {
+@@ -201,7 +232,7 @@ const hideWeb = () => { turn = null; const l = webAll().filter((w) => ups.delete
+ const webDone = () => { hideWeb(); win.webContents.send('web-done'); };
+ function webWin() {
+   if (web && !web.isDestroyed()) return web;
+-  web = new BrowserWindow(WEB); dress(web);
++  web = new BrowserWindow(WEB); dress(web); web.on('focus', () => wake(web));
+   web.on('close', (e) => { if (!quitting) { e.preventDefault(); if (turn === web) webDone(); else web.hide(); } });
+   web.webContents.session.setPermissionRequestHandler((_, __, cb) => cb(false));
+   web.webContents.session.on('will-download', (e) => e.preventDefault());
+@@ -250,7 +281,7 @@ const handlers = {
    readerOn: () => checkReader(),
    // 말로를 보고 계시지 않을 때 결과나 물음이 있다고 알린다. 내용은 개인정보일 수 있어 싣지 않는다
    notice: async (kind) => {
@@ -176,16 +208,16 @@ index 0fe9c0a..7c6266d 100644
      const how = call.key ? `${sound(call.key)} 키를 누르시면` : '말로를 여시면', body = kind === 'ask' ? `말로가 여쭤볼 것이 있어요. ${how} 들려 드려요.` : `말로에게 시키신 일이 끝났어요. ${how} 들려 드려요.`;
      if (await tell(body)) return true; // 윈도우 알림은 화면 낭독기가 못 읽고 지나갈 때가 많다
      if (testing) { trace.push(['notice', body]); return true; } if (!Notification.isSupported()) return false;
-@@ -286,7 +315,7 @@ const handlers = {
+@@ -286,7 +317,7 @@ const handlers = {
    webShow: () => upWeb(turn = webTop()), webHide: () => hideWeb(),
    log: (t) => logLine(t),
    quit: () => { setTimeout(() => app.quit(), 200); },
 -  hands: (what, o) => reach(what, o), handsNew: () => hands.stop(), comeUp, goBack, tell, quiet, callKey: (to) => (to && KEYS.includes(to) ? takeKey(to) : { ...call, want: load().plain.callKey ?? KEYS[0] }),
-+  hands: (what, o) => reach(what, o), handsNew: () => hands.stop(), comeUp: hold, goBack, tell: (t) => tell(t, true), quiet, callKey: (to) => (to && KEYS.includes(to) ? takeKey(to) : { ...call, want: load().plain.callKey ?? KEYS[0] }),
++  hands: (what, o) => reach(what, o), handsNew: () => hands.stop(), comeUp: hold, goBack, tell: (t) => tell(t, true), hush: () => reader === 'nvda' && hand('hush').catch(() => false), quiet, callKey: (to) => (to && KEYS.includes(to) ? takeKey(to) : { ...call, want: load().plain.callKey ?? KEYS[0] }),
    // 새 버전이 되면 맥은 예전에 켜 두신 권한을 새 앱의 것으로 치지 않는다. 켜져 보이지만 안 되는 줄을 지우고 다시 여쭙게 한다
    handsReset: async () => { if (!mac || !app.isPackaged || testing) return; hands.stop(); await run('/usr/bin/tccutil', ['reset', 'Accessibility', 'kr.mallo.app']); },
    startup: (on) => { if (testing) { if (on != null) global.testStartup = !!on; return !!global.testStartup; } if (on != null) app.setLoginItemSettings({ openAtLogin: !!on, args: ['--quiet'] }); return app.getLoginItemSettings(mac ? {} : { args: ['--quiet'] }).openAtLogin; },
-@@ -295,7 +324,7 @@ const handlers = {
+@@ -295,7 +326,7 @@ const handlers = {
    testListen: () => ({ error: 'silence' }), testRoute: () => global.testRoute ?? { headphones: false, name: '스피커' },
  };
  for (const [k, f] of Object.entries(handlers)) ipcMain.handle(k, (e, ...a) => { if (e.senderFrame !== win?.webContents.mainFrame) throw new Error('허용되지 않은 곳'); return f(...a); });
@@ -194,7 +226,7 @@ index 0fe9c0a..7c6266d 100644
  ipcMain.on('trace', (_, k, v) => trace.push([k, v]));
  
  let quitting = false, tray = null;
-@@ -304,7 +333,8 @@ app.on('activate', () => { win?.show(); });
+@@ -304,7 +335,8 @@ app.on('activate', () => { win?.show(); });
  /** 창을 닫으셔도 말로는 남아 있어, 어느 프로그램에서나 부르실 수 있다. 처음 한 번만 알려 드린다 */
  function stay(e) {
    if (quitting || testing) return; e.preventDefault(); if (from != null) goBack(); else step(); if (load().plain.stayTold || !Notification.isSupported()) return;
@@ -204,6 +236,27 @@ index 0fe9c0a..7c6266d 100644
  }
  app.on('window-all-closed', () => app.quit());
  app.on('second-instance', () => { win?.show(); win?.focus(); });
+@@ -322,7 +354,7 @@ app.whenReady().then(async () => {
+   win = new BrowserWindow({ width: 760, height: 900, minWidth: 320, show: !quiet || !load().plain.welcomed, title: '말로', backgroundColor: '#0e1120', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required', backgroundThrottling: false } });
+   win.webContents.on('will-navigate', (e) => e.preventDefault());
+   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+-  win.on('close', stay); win.on('closed', () => app.quit()); win.on('focus', () => { seen = null; checkReader(); win.webContents.send('front'); }); win.on('blur', () => { if (Date.now() - upAt > 1500) { from = null; rose = false; } }); setInterval(() => { if (win && !win.isDestroyed() && win.isFocused()) checkReader(); }, 15000).unref?.();
++  win.on('close', stay); win.on('closed', () => app.quit()); win.on('focus', () => { seen = null; wake(win); checkReader(); win.webContents.send('front'); }); win.on('blur', () => { if (Date.now() - upAt > 1500) { from = null; rose = false; } }); setInterval(() => { if (win && !win.isDestroyed() && win.isFocused()) checkReader(); }, 15000).unref?.();
+   if (!mac && !testing) { try { tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 32, height: 32 })); tray.setToolTip('말로'); tray.setContextMenu(Menu.buildFromTemplate([{ label: '말로 열기', click: () => { win.show(); win.focus(); } }, { label: '말로 끝내기', click: () => app.quit() }])); tray.on('click', () => { win.show(); win.focus(); }); } catch (e) { logLine(e); } }
+   global.trace = trace; global.mainWin = win;
+   await win.loadFile(path.join(__dirname, '..', 'build', 'app', 'index.html'));
+diff --git a/desktop/preload.cjs b/desktop/preload.cjs
+index 83894f0..7863e3f 100644
+--- a/desktop/preload.cjs
++++ b/desktop/preload.cjs
+@@ -2,6 +2,6 @@ const { contextBridge, ipcRenderer: ipc } = require('electron');
+ const call = (name) => (...a) => ipc.invoke(name, ...a);
+ const info = ipc.sendSync('info');
+ const api = { ...info, onShortcut: (f) => ipc.on('shortcut', () => f()), onReader: (f) => ipc.on('reader', (_, on) => f(on)), onFront: (f) => ipc.on('front', () => f()), onWebDone: (f) => ipc.on('web-done', () => f()) };
+-for (const k of ['storeGet', 'storeSet', 'secretGet', 'secretSet', 'http', 'readerOn', 'clipRead', 'clipClear', 'oauthPrepare', 'oauthWait', 'oauthCancel', 'openApp', 'appNames', 'appAlias', 'recent', 'openRecent', 'openSetting', 'hands', 'handsNew', 'handsReset', 'comeUp', 'goBack', 'tell', 'quiet', 'startup', 'quit', 'callKey', 'openUrl', 'webLoad', 'webRun', 'webSaid', 'webAnswer', 'webLoading', 'webDepth', 'notice', 'webBack', 'webShow', 'webHide', 'log', 'micPermission', 'sttStart', 'sttFeed', 'localOk', 'localChat', 'localStop']) api[k] = call(k);
++for (const k of ['storeGet', 'storeSet', 'secretGet', 'secretSet', 'http', 'readerOn', 'clipRead', 'clipClear', 'oauthPrepare', 'oauthWait', 'oauthCancel', 'openApp', 'appNames', 'appAlias', 'recent', 'openRecent', 'openSetting', 'hands', 'handsNew', 'handsReset', 'comeUp', 'goBack', 'tell', 'quiet', 'hush', 'startup', 'quit', 'callKey', 'openUrl', 'webLoad', 'webRun', 'webSaid', 'webAnswer', 'webLoading', 'webDepth', 'notice', 'webBack', 'webShow', 'webHide', 'log', 'micPermission', 'sttStart', 'sttFeed', 'localOk', 'localChat', 'localStop']) api[k] = call(k);
+ if (info.testing) Object.assign(api, { trace: (k, v) => ipc.send('trace', k, v), testListen: call('testListen'), testRoute: call('testRoute'), onTestRoute: (f) => ipc.on('testRoute', (_, r) => f(r)) });
+ contextBridge.exposeInMainWorld('malloNative', api);
 diff --git a/ui/index.html b/ui/index.html
 index ed92325..dfba67b 100644
 --- a/ui/index.html
@@ -218,15 +271,16 @@ index ed92325..dfba67b 100644
      <button type="button" id="go-set">설정</button>
    </div>
 diff --git a/ui/main.js b/ui/main.js
-index 828daa7..1d93e1a 100644
+index 828daa7..456c7e1 100644
 --- a/ui/main.js
 +++ b/ui/main.js
-@@ -98,21 +98,22 @@ setInterval(() => { const t = app.gate.trust; if (secret.length && (!t || Date.n
+@@ -98,27 +98,29 @@ setInterval(() => { const t = app.gate.trust; if (secret.length && (!t || Date.n
  /** 새 답으로 초점 옮기기. 같은 글에 다시 갈 때는 새로 만들어야 화면 낭독기가 다시 읽는다 */
  async function focusOn(p, again, { call = false, away = false } = {}) {
    if (!p) return; if (view !== 'chat') go('chat', false);
 -  const hear = platform.reader, pc = platform.kind === 'desktop', mac = pc && platform.os === 'darwin', n = ++moves; if (!count && speaker.reader && mac) { await ripe(); if (n !== moves) return; }
-+  const hear = platform.reader, pc = platform.kind === 'desktop', mac = pc && platform.os === 'darwin', n = ++moves; if (!count && speaker.reader && pc && !platform.hidden) { await ripe(mac); if (!mac && n === moves && document.hasFocus()) { $('h-chat').focus({ preventScroll: true }); await new Promise((r) => setTimeout(r, 700)); } if (n !== moves) return; }
++  const hear = platform.reader, pc = platform.kind === 'desktop', mac = pc && platform.os === 'darwin', n = ++moves; if (!count && speaker.reader && pc && !platform.hidden) { await ripe(mac); if (!mac && n === moves && document.hasFocus()) { $('h-chat').focus({ preventScroll: true }); await new Promise((r) => setTimeout(r, 700)); await hear.cut?.(); } if (n !== moves) return; }
++  if (pc && !mac && !asked && !document.hasFocus()) { p.id = `a${++count}`; p.focus({ preventScroll: true }); return; } // 켜자마자 다른 창으로 가셨다. 인사하러 끼어들지도, 시키신 일이 끝났다고 알리지도 않는다. 돌아오시면 읽는다
    waiting = false; if (!pc && hear?.hold && !(await hear.hold(app.pending ? 'ask' : 'done'))) { waiting = 'missed'; return; } // 다른 앱이 앞에 있다. 돌아오시면 읽는다
    if (again || document.activeElement === p) { const q = p.cloneNode(true); p.replaceWith(q); for (const x of secret) if (x.p === p) x.p = q; items = items.map((x) => (x === p ? q : x)); if (last === p) last = q; if (anchor === p) anchor = q; if (fresh === p) fresh = q; p = q; await new Promise((r) => setTimeout(r, 60)); }
    const up = async () => { const all = after(p), short = !app.pending && items.length < 2 && all.length <= 160, ok = await hear.hold(away ? 'away' : call ? 'call' : app.pending ? 'ask' : 'done', away || short ? all : '', all); if (!ok) waiting = away ? 'away' : 'missed'; return ok; };
@@ -244,12 +298,29 @@ index 828daa7..1d93e1a 100644
  const after = (p) => { const l = []; for (let x = p; x; x = x.nextElementSibling) l.push(x.textContent.trim()); return l.join('\n'); };
 -/** 맥: 막 켜서 화면이 다 뜨기 전에 옮긴 초점은 보이스오버가 놓칠 때가 있다("말로 웹 콘텐츠"까지만 말한다). 첫 글은 창이 앞에 온 조금 뒤에 옮긴다 */
 -const ripe = async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.hasFocus(); i++) await w(100); await w(1500); };
-+/** 막 켜서 화면이 다 뜨기 전에 옮긴 초점은 보이스오버가 놓칠 때가 있다("말로 웹 콘텐츠"까지만 말한다). 엔브이디에이는 이 화면에 초점이 처음 들어올 때 그 글을 읽고 나서 화면 전체를 이어 읽는다. 첫 글은 창이 앞에 온 조금 뒤에 옮기고, 윈도우에서는 제목에 먼저 들러 그 읽기를 제목에서 시작하게 한다. 이어서 초점이 인사로 가면 그 읽기는 멈춘다 */
+-let count = 0, moves = 0;
++/** 막 켜서 화면이 다 뜨기 전에 옮긴 초점은 보이스오버가 놓칠 때가 있다("말로 웹 콘텐츠"까지만 말한다). 엔브이디에이는 이 화면에 초점이 처음 들어올 때 그 글을 읽고 나서 화면 전체를 이어 읽는다. 첫 글은 창이 앞에 온 조금 뒤에 옮기고, 윈도우에서는 제목에 먼저 들러 그 읽기를 거기서 시작하게 한 다음, 멈추고 인사로 간다 */
 +const ripe = async (mac) => { const w = (ms) => new Promise((r) => setTimeout(r, ms)); for (let i = 0; i < 30 && !document.hasFocus(); i++) await w(100); if (mac || document.hasFocus()) await w(1500); };
- let count = 0, moves = 0;
++let count = 0, moves = 0, asked = false; // asked: 켠 뒤에 무엇이든 시키셨거나 부르셨는지
  let last = null; // 마지막 답의 첫 글
  let kept = 0; // 119처럼 전화 화면이 덮어 버린 안내. 통화를 하고 한참 뒤에 돌아오신 분께는 되풀이하지 않는다
-@@ -276,6 +277,6 @@ function oops() {
+ window.__malloFront = () => { platform.back?.(); if (platform.kind === 'desktop' && platform.os !== 'darwin') { waiting = false; return; } if (kept && Date.now() - kept > 60000) waiting = false; kept = 0; if (waiting && speaker.reader) setTimeout(() => { if (waiting) focusOn(last, true); }, 700); }; // 컴퓨터에서는 초점이 벌써 그 답에 있어, 창이 앞으로 오면 화면 낭독기가 스스로 읽는다
+ /** 컴퓨터의 단축키. 다른 일을 하시느라 못 들으신 답이 있으면 그것부터 읽어 드린다 */
+-window.__malloCall = () => { if (waiting === 'missed' && speaker.reader && last) focusOn(last, true, { call: true }); else app.press(); };
++window.__malloCall = () => { asked = true; if (waiting === 'missed' && speaker.reader && last) focusOn(last, true, { call: true }); else app.press(); };
+ 
+ const STATE = { listening: '듣고 있어요', waiting: '대답을 기다려요', working: '일하고 있어요' };
+ let sounding = false, quiet = 0, onNow = false; // 말로 목소리가 나는 동안에는 언제나 멈추기 버튼이 있다
+@@ -129,7 +131,7 @@ function showNow() {
+ const announce = (t) => { const a = $('announce'); a.textContent = ''; setTimeout(() => { a.textContent = t; setTimeout(() => { if (a.textContent === t) a.textContent = ''; }, 4000); }, 60); };
+ app.on((e) => {
+   if (e.type === 'user' && !(QUIET.test(e.text.trim()))) { mine(e.text); $('more').hidden = true; /* 읽던 목록은 그대로 있어, "다음"이라고 하시면 이어진다 */ $('hints').hidden = true; $('acts').hidden = true; park(); $('hints').replaceChildren(); if (!app.pending) { trouble = false; lastAsk = e.text; } }
+-  if (e.type === 'user') { lead = null; answered = false; $('retry').hidden = true; if (linked && (!QUIET.test(e.text.trim()) || e.text.trim() === '그만')) choose([]); }
++  if (e.type === 'user') { asked = true; lead = null; answered = false; $('retry').hidden = true; if (linked && (!QUIET.test(e.text.trim()) || e.text.trim() === '그만')) choose([]); }
+   if (e.type === 'state') {
+     root.dataset.state = e.state; $('state').textContent = e.label ?? STATE[e.state] ?? ''; onNow = e.state === 'listening' || e.state === 'working' || e.state === 'waiting' && !!app.pending;
+     showNow();
+@@ -276,6 +278,6 @@ function oops() {
  }
  addEventListener('mallo-mute', () => { const p = el('p', '이 인터넷 앱에서는 말로 목소리가 나오지 않아요. 크롬이나 사파리에서 열거나, 설정에서 “화면 낭독기로 읽기”를 고르세요.', 'mute'); p.setAttribute('role', 'alert'); $('log').before(p); });
  if (platform.kind === 'web') queueMicrotask(() => { const off = app.on((e) => { if (e.type === 'ready') { off(); oops(); } }); });
@@ -258,15 +329,18 @@ index 828daa7..1d93e1a 100644
  await fill();
  if (lite) addEventListener('pageshow', (e) => { if (e.persisted && platform.left) platform.again().then((a) => app.arrive(a)); });
 diff --git a/ui/platform-desktop.js b/ui/platform-desktop.js
-index 867a620..aefd499 100644
+index 867a620..0fa4cc1 100644
 --- a/ui/platform-desktop.js
 +++ b/ui/platform-desktop.js
-@@ -31,7 +31,7 @@ export function desktop() {
+@@ -31,9 +31,9 @@ export function desktop() {
    };
  
    const p = {
 -    kind: 'desktop', version: n.version, os: n.os, macos: n.macos, arch: n.arch, openUrl: (u) => n.openUrl(u),
 +    kind: 'desktop', hidden: n.hidden, version: n.version, os: n.os, macos: n.macos, arch: n.arch, openUrl: (u) => n.openUrl(u),
      // 맥 보이스오버, 윈도우 엔브이디에이와 내레이터, 센스리더. 화면 낭독기는 옮긴 초점을 스스로 읽는다
-     reader: { on: () => n.readerOn?.() ?? false, onChange: (f) => n.onReader?.(f), hush() {}, hold: (kind, short, all) => n.comeUp(kind, short, all), tell: (t) => n.tell(t), quiet: (ms) => n.quiet(ms) },
+-    reader: { on: () => n.readerOn?.() ?? false, onChange: (f) => n.onReader?.(f), hush() {}, hold: (kind, short, all) => n.comeUp(kind, short, all), tell: (t) => n.tell(t), quiet: (ms) => n.quiet(ms) },
++    reader: { on: () => n.readerOn?.() ?? false, onChange: (f) => n.onReader?.(f), hush() {}, cut: () => n.hush(), hold: (kind, short, all) => n.comeUp(kind, short, all), tell: (t) => n.tell(t), quiet: (ms) => n.quiet(ms) },
      signal: (name) => { n.trace?.('signal', name); tone(name); },
+     tts: {
+       voices: speech.list,

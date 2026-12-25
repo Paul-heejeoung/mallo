@@ -6,7 +6,7 @@ on:
     inputs:
       from: { description: '무엇으로 써 볼지 (source: 이 가지의 소스, release: 공개된 판)', type: choice, options: [source, release], default: source }
       tag: { description: '공개된 판. 소스로 할 때는 여기서 말 알아듣기 모델만 꺼낸다', default: v0.6.1 }
-      only: { description: '몇 갈래만 (first,again,short,long,ask,wait,notepad,edge,write,things,settings,quiet,connect). 비우면 모두', default: '' }
+      only: { description: '몇 갈래만 (first,again,cover,start,leave,short,long,ask,notepad,edge,openers,wait,write,things,settings,quiet,connect,live). 비우면 모두', default: '' }
 permissions: { contents: read }
 concurrency: { group: 'nvda-app-${{ github.ref }}', cancel-in-progress: true }
 env: { GH_TOKEN: '${{ github.token }}', FROM: "${{ inputs.from || 'source' }}", TAG: "${{ inputs.tag || 'v0.6.1' }}" }
@@ -39,8 +39,7 @@ jobs:
       - run: npm ci; if ($LASTEXITCODE) { throw '부품을 받지 못함' }; npx install-electron; npm run bundle; if ($LASTEXITCODE) { throw '묶지 못함' }
       - uses: actions/download-artifact@v4 # 손이 없으면 말로가 다른 프로그램을 못 읽는 컴퓨터로 여겨, 시험이 중간에 멈춘다
         with: { name: mallo-hands, path: build/hands }
-      - { name: 듣기 시험 (붙이기 전), continue-on-error: true, run: node tests/desk-hear.e2e.mjs }
-      - { name: 컴퓨터판 시험 (붙이기 전), continue-on-error: true, timeout-minutes: 12, run: node tests/desktop.e2e.mjs }
+      - { name: 단위 시험 (붙이기 전), continue-on-error: true, timeout-minutes: 5, run: node --test tests/*.test.mjs }
       - run: git apply tests/nvda/fix.patch; if ($LASTEXITCODE) { throw '고침이 붙지 않음' }; npm run bundle; Remove-Item build/hands -Recurse -Force
       - uses: actions/download-artifact@v4
         with: { name: mallo-hands-fix, path: build/hands }
@@ -63,16 +62,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # 그대로인 0.7: 까닭 찾기와 견주기. 시험하는 곳은 무엇이든 관리자 권한으로 켜서, 보통 쓰실 때처럼 낮춰서도(plain) 본다
-          - { os: windows-2022, nvda: 2026.3.3, only: 'why' }
-          - { os: windows-2022, nvda: 2026.3.3, plain: true, only: 'start' }
-          - { os: windows-11-arm, nvda: 2026.3.3, plain: true, only: 'start' }
-          # 고침을 붙인 0.7: 새로 붙인 것과, 지난번에 시험 도구가 막혀 끝까지 못 본 것
-          - { fix: true, os: windows-2022, nvda: 2026.3.3, plain: true, only: 'start,openers,wait,write' }
-          - { fix: true, os: windows-11-arm, nvda: 2026.3.3, plain: true, only: 'start,openers,wait,write' }
-          - { fix: true, os: windows-2025, nvda: 2026.3.3, only: 'first,openers,write,things,settings' }
-          - { fix: true, os: windows-11-arm, nvda: 2026.3.3, only: 'notepad,edge,openers,wait,write' }
-          - { fix: true, os: windows-2022, nvda: 2025.3.3, only: 'first,again,notepad,openers,write,quiet' }
+          # 그대로인 0.7: 말로 창 안의 짧은 알림이 언제부터 안 들리는지. 시험하는 곳은 무엇이든 관리자 권한으로 켜서, 보통 쓰실 때처럼 낮춰서도(plain) 본다
+          - { os: windows-2022, nvda: 2026.3.3, only: 'cover,leave' }
+          - { os: windows-11-arm, nvda: 2026.3.3, only: 'cover,leave' }
+          - { os: windows-2022, nvda: 2026.3.3, probe: true, plain: true, only: 'first,again,short,long,ask,wait,write' }
+          # 고침을 붙인 0.7: 이번에 새로 붙인 것(처음 인사를 앞당기기, 숨은 속창 다시 켜기, 뜻이 같은 이름의 버튼 누르기)
+          - { fix: true, os: windows-2022, nvda: 2026.3.3, plain: true, only: 'start,cover,leave' }
+          - { fix: true, os: windows-11-arm, nvda: 2026.3.3, plain: true, only: 'start,cover,leave' }
+          - { fix: true, os: windows-2025, nvda: 2026.3.3, only: 'first,notepad,cover' }
+          - { fix: true, os: windows-2022, nvda: 2025.3.3, only: 'start,cover,leave' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -96,10 +94,10 @@ jobs:
       - { name: 한국말 목소리와 한글 입력기, if: "contains(matrix.only, 'mic')", run: ./tests/nvda/korean.ps1 }
       - name: 써 보기
         timeout-minutes: 55
-        env: { ONLY: '${{ matrix.only || inputs.only }}', PLAIN: '${{ matrix.plain }}' }
+        env: { ONLY: '${{ matrix.only || inputs.only }}', PLAIN: '${{ matrix.plain }}', PROBE: '${{ matrix.probe }}' }
         run: |
           $a = if ($env:FROM -eq 'source') { '--electron', 'node_modules\electron\dist\electron.exe' } else { '--installer', (Get-ChildItem dl\mallo-*.exe)[0].FullName }
-          if ($env:ONLY) { $a += '--only', $env:ONLY }; if (Test-Path ask.wav) { $a += '--wav', 'ask.wav' }; if ($env:PLAIN) { $a += '--plain', 'build\hands\hands-app.exe' }
+          if ($env:ONLY) { $a += '--only', $env:ONLY }; if (Test-Path ask.wav) { $a += '--wav', 'ask.wav' }; if ($env:PLAIN) { $a += '--plain', 'build\hands\hands-app.exe' }; if ($env:PROBE) { $a += '--probe', '1' }
           node tests/nvda/app.mjs --nvda nvda --out nvda-out @a
       - uses: actions/upload-artifact@v4
         if: always()

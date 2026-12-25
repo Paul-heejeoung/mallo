@@ -27,6 +27,22 @@ def _look(obj):
 	return out
 
 
+def _live(obj):
+	# 알림 칸을 읽을지 정하는 것들(NVDA의 ia2LiveRegions.cpp)과, 그때 거기 적힌 글
+	out = {}
+	for key, get in (
+		("attrs", lambda: {k: v for k, v in obj.IA2Attributes.items() if k.split("-")[-1] in ("live", "atomic", "busy", "relevant", "id", "hidden")}),
+		("id", lambda: obj.IA2UniqueID),
+		("text", lambda: obj.IAccessibleTextObject.text(0, obj.IAccessibleTextObject.nCharacters)),
+		("h", lambda: obj.windowHandle),
+	):
+		try:
+			out[key] = get()
+		except Exception as e:  # noqa: BLE001
+			out[key] = f"? {type(e).__name__}"
+	return out
+
+
 class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 	def __init__(self):
 		super().__init__()
@@ -67,7 +83,7 @@ class GlobalPlugin(globalPluginHandler.GlobalPlugin):
 		nextHandler()
 
 	def event_liveRegionChange(self, obj, nextHandler):
-		put("라이브", **_look(obj))
+		put("라이브", **_look(obj), **_live(obj))
 		nextHandler()
 
 	def event_alert(self, obj, nextHandler):
