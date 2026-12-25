@@ -232,3 +232,15 @@ test('웹 버전에서 AI가 찾은 번호: 누르시면 걸리는 버튼을 드
   const { p, m, did } = await mk({ kind: 'web', lite: true, link: true, eyes: null, alarms: null, outside: { tel: true } }), got = brain(m, ['open_outside', { what: 'call', to: '031-228-2114', who: '수원시청' }]); await say(m, FIND); assert.deepEqual(p.events.filter((e) => e.type === 'link'), []); await say(m, '네');
   assert.deepEqual(p.events.filter((e) => e.type === 'link').map((e) => [e.label, e.url]), [['수원시청에 전화 걸기', 'tel:0312282114']]); assert.match(got.at(-1), /화면에 전화 걸기 버튼을 놓았습니다/); assert.deepEqual(did, []);
 });
+test('AI가 “집”으로 가는 길을 열려고 하면 집이 어디인지 여쭙고, 이름이 조금 틀린 앱은 비슷한 이름을 권한다', async () => {
+  const a = await mk(); await a.p.store.set('gil.ok', true); brain(a.m, ['open_outside', { what: 'way', to: '우리 집' }]); await say(a.m, FIND); assert.match(a.p.all(), /집이 어디인지 제가 몰라요\. 가까운 역이나 건물 이름을 말씀해 주세요/); assert.deepEqual(a.did, []); await say(a.m, '수원역이요'); assert.deepEqual(a.did, [['url', gil('수원역')]]);
+  const did = [], b = await mk({ openApp: async (n) => { did.push(n); return n === '유튜브' ? n : null; }, apps: async () => ['유튜브', '카카오톡'] }), got = brain(b.m, ['open_outside', { what: 'app', to: '유투브' }]); await all(b.m, '요즘 인기 있는 노래 찾아 보고 노래 앱도 켜 줘', '네'); assert.match(b.p.all(), /유투브라는 앱은 없어요\. 비슷한 이름으로 유튜브가 있어요\. 열까요\?/); await say(b.m, '네'); assert.equal(did.at(-1), '유튜브'); assert.match(got.at(-1), /유튜브 앱을 열었습니다/);
+});
+test('도움말이 전화, 문자, 가는 길, 복지콜, 공유를 알려 주고, 거기 적힌 보기는 그대로 부탁하시면 정말로 그 화면이 열린다. 전화 화면이 없는 컴퓨터에서는 말하지 않는다', async () => {
+  const help = async (m) => { let h = ''; const off = m.on((e) => { if (e.type === 'answer') h = JSON.stringify(e); }); await say(m, '도움말'); off(); assert.match(h, /말로 시키시면 대신 해 드려요/); return h; };
+  const h = await help((await mk()).m); assert.match(h, /전화를 걸고 문자를 보내는 버튼은 직접 누르셔야 해요/); assert.match(h, /공유 버튼을 누르고, 목록에서 말로를 고르시면/);
+  for (const [t, more, want] of [['엄마한테 전화해 줘', [], ['dial', '01012345678']], ['문자 보내 줘', ['엄마', '지금 간다'], ['sms', '01012345678', '지금 간다']], ['강남역 가는 길 알려 줘', ['네'], ['url', gil('강남역')]], ['복지콜 불러 줘', [], ['dial', '16004477']]]) {
+    assert.ok(h.includes(t), t); const x = await mk(); await all(x.m, t, ...more); if (x.m.pending) assert.fail(`${t}: ${x.m.pending.question}`); assert.deepEqual(x.did.filter(([k]) => k !== 'pick').at(-1), want, t);
+  }
+  const c = await boot(fake({ kind: 'desktop', phone: undefined, messages: undefined, eyes: undefined, alarms: undefined })); assert.doesNotMatch(await help(c), /전화해 줘|공유 버튼/);
+});
