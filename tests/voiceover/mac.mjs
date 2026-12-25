@@ -1,6 +1,6 @@
 // 깃허브의 맥에서 보이스오버를 켜고, 키보드만으로 앱을 쓰고, 들린 말을 시각과 함께 모으는 도구. 적는 모양은 tests/nvda/win.mjs와 맞춘다.
 // 귀가 둘이다. (1) 보이스오버가 내놓은 글(content of last phrase) (2) 스피커로 나간 소리를 녹음해 다시 글로 옮긴 것. 글은 나왔는데 소리가 끊긴 때를 가리려고 둘 다 적는다.
-import { spawn, execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import readline from 'node:readline'; import { createRequire } from 'node:module';
+import { spawn, execFile, execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import readline from 'node:readline'; import { createRequire } from 'node:module';
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export const sh = (c, o = {}) => { try { return execFileSync('/bin/bash', ['-c', c], { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'pipe'], ...o }).trim(); } catch (e) { return `(실패 ${e.status ?? e.signal ?? ''}) ${flat(e.stdout)} ${flat(e.stderr)}`.trim(); } };
@@ -24,10 +24,17 @@ export class Hands {
 
 /** 스피커로 나간 소리. 소리를 블랙홀(가짜 소리 장치)로 돌려 두고 그대로 받는다. 아무것도 안 나면 값이 정확히 0이라 소리의 처음과 끝을 알 수 있다 */
 export class Sound {
-  constructor(file, device = 'BlackHole 2ch') {
-    this.file = file; this.n = 0; this.lows = []; this.parts = []; this.rest = Buffer.alloc(0); this.err = ''; this.fd = fs.openSync(file, 'w+'); fs.writeSync(this.fd, Buffer.alloc(44));
-    this.p = spawn('sox', ['-q', '--buffer', '2048', '-t', 'coreaudio', device, '-t', 'raw', '-r', '16000', '-e', 'signed-integer', '-b', '16', '-c', '1', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
-    this.p.on('error', (e) => { this.err += e; }); this.p.stderr.on('data', (b) => { this.err += b; }); this.p.stdout.on('data', (b) => this.#take(b));
+  constructor(file, device = 'BlackHole') {
+    this.file = file; this.device = device; this.n = 0; this.lows = []; this.parts = []; this.rest = Buffer.alloc(0); this.err = ''; this.fd = fs.openSync(file, 'w+'); fs.writeSync(this.fd, Buffer.alloc(44));
+  }
+  #run(cmd, args) { this.p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] }); this.p.on('error', (e) => { this.err += `${e} `; }); this.p.stderr.on('data', (b) => { this.err += b; }); this.p.stdout.on('data', (b) => this.#take(b)); }
+  /** 녹음을 시작하고, 정말 들어오는지 본다. 손과 귀(hand.swift)로 안 되면 sox로 한다 */
+  async start(note = console.log) {
+    for (const [cmd, args] of [[path.resolve('build/vo-hand'), ['--record', this.device]], ['sox', ['-q', '--buffer', '2048', '-t', 'coreaudio', `${this.device} 2ch`, '-t', 'raw', '-r', '16000', '-e', 'signed-integer', '-b', '16', '-c', '1', '-']]]) {
+      this.#run(cmd, args); for (let i = 0; i < 40 && !this.n; i++) await wait(100);
+      if (this.n) { const r = sh('/usr/bin/say -v Yuna "소리 시험" || /usr/bin/say "sound test"', { timeout: 15000 }); await wait(500); if (this.parts.length) { note(`    소리 녹음: ${path.basename(cmd)} (가장 큰 값 ${Math.max(...this.parts.map((p) => p.loud))})`); return true; } this.err += `${path.basename(cmd)}: 들어오기는 하는데 소리가 없음 ${r} `; } this.p.kill(); await wait(200);
+    }
+    note(`    소리를 녹음하지 못함: ${flat(this.err)}`); return false;
   }
   #take(b) {
     const t = Date.now(); b = Buffer.concat([this.rest, b]); const use = b.length - (b.length % 640); this.rest = b.subarray(use); if (!use) return; fs.writeSync(this.fd, b.subarray(0, use), 0, use, 44 + this.n * 2);
@@ -39,7 +46,7 @@ export class Sound {
   }
   last() { return this.parts.at(-1)?.b ?? 0; }
   samples(i, j) { const n = Math.max(0, Math.min(j, this.n) - i), b = Buffer.alloc(n * 2); fs.readSync(this.fd, b, 0, b.length, 44 + i * 2); const o = new Float32Array(n); for (let k = 0; k < n; k++) o[k] = b.readInt16LE(k * 2) / 32768; return o; }
-  async stop() { this.p.kill('SIGINT'); await wait(300); const h = Buffer.alloc(44), n = this.n * 2; h.write('RIFF', 0); h.writeUInt32LE(36 + n, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(n, 40); fs.writeSync(this.fd, h, 0, 44, 0); }
+  async stop() { this.p?.kill('SIGINT'); await wait(300); const h = Buffer.alloc(44), n = this.n * 2; h.write('RIFF', 0); h.writeUInt32LE(36 + n, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(n, 40); fs.writeSync(this.fd, h, 0, 44, 0); }
 }
 
 /** 녹음한 소리를 다시 글로 옮긴다. 말로에 들어 있는 소리 알아듣기 모델을 쓴다. 글자마다 언제 났는지도 돌려준다 */
@@ -76,14 +83,25 @@ export class Ear {
 }
 
 const running = () => { try { return !!execFileSync('/usr/bin/pgrep', ['-x', 'VoiceOver']).length; } catch { return false; } };
-/** 보이스오버를 사람처럼 커맨드 F5로 켠다. 안 켜지면 앱을 연다 */
+export const osa = (text, sec = 3) => new Promise((ok, no) => execFile('/usr/bin/osascript', ['-e', `with timeout of ${sec} seconds\n${text}\nend timeout`], { timeout: sec * 1000 + 1500 }, (e, o, x) => (e ? no(new Error(flat(x || e.message))) : ok(flat(o)))));
+// 손과 귀가 직접 묻지 못할 때: 오사스크립트가 계속 물어서 바뀔 때마다 적어 준다
+const TAPE = 'set was to ""\nrepeat\ntry\nwith timeout of 2 seconds\ntell application "VoiceOver" to set s to content of last phrase\nend timeout\nif s is not was then\nset was to s\nlog (s as text)\nend if\nend try\ndelay 0.02\nend repeat';
+/** 보이스오버를 사람처럼 커맨드 F5로 켠다. 글로 된 귀(애플스크립트)를 여는 길을 차례로 해 보고, 다 안 되면 소리로만 듣는다 */
 export async function startVO(hands, note = console.log) {
-  const t = Date.now(); let how = '커맨드 F5'; await hands.key('cmd+f5'); for (let i = 0; i < 30 && !running(); i++) await wait(200);
+  const t = Date.now(), why = new Map(); let how = '커맨드 F5'; await hands.key('cmd+f5'); for (let i = 0; i < 30 && !running(); i++) await wait(200);
   if (!running()) { note(`    커맨드 F5로는 켜지지 않음. 떠 있는 창: ${(await hands.do('windows')).slice(0, 6).join(' / ')}`); how = 'open'; sh('open -a /System/Library/CoreServices/VoiceOver.app'); for (let i = 0; i < 50 && !running(); i++) await wait(200); }
-  let e; for (let i = 0; i < 100; i++) { try { await hands.do('last'); e = null; break; } catch (x) { e = x; await wait(300); } }
-  if (e) throw new Error(`보이스오버가 대답하지 않는다: ${e.message}`); await hands.do('hear'); note(`    보이스오버: ${how}로 켬, ${sec(Date.now() - t)}초 뒤에 대답함. voiceOverOnOffKey=${sh('/usr/bin/defaults read com.apple.universalaccess voiceOverOnOffKey')}`);
+  note(`    보이스오버: ${how}로 ${sec(Date.now() - t)}초 만에 켜짐. voiceOverOnOffKey=${sh('/usr/bin/defaults read com.apple.universalaccess voiceOverOnOffKey')}`);
+  const ears = { 직접: async () => { await hands.do('by', { pid: false }); await hands.do('last'); await hands.do('hear'); }, 번호로: async () => { await hands.do('by', { pid: true }); await hands.do('last'); await hands.do('hear'); }, 오사스크립트: async () => { await osa('tell application "VoiceOver" to return content of last phrase'); const p = spawn('/usr/bin/osascript', ['-e', TAPE], { stdio: ['ignore', 'ignore', 'pipe'] }); hands.tape = p; readline.createInterface({ input: p.stderr }).on('line', (l) => { if (flat(l)) hands.all.push({ k: '말', t: Date.now(), text: l }); }); } };
+  const open = async (most) => { for (const t1 = Date.now(); Date.now() - t1 < most; await wait(500)) for (const [k, f] of Object.entries(ears)) { try { await f(); hands.ear = k; note(`    글로 된 귀: ${k} (켠 지 ${sec(Date.now() - t)}초)`); return true; } catch (e) { why.set(k, e.message); } } return false; };
+  if (await open(30000)) return true; note(`    글로 된 귀가 열리지 않음: ${[...why].map((x) => x.join(' ')).join(' / ')}`);
+  note(sh('log show --last 40s --style compact --predicate \'subsystem == "com.apple.TCC"\' 2>/dev/null | grep -i "voiceover\\|AppleEvents" | cut -c1-400 | tail -25'));
+  try { // 가이드펍이 들고 다니는 보이스오버 설정(애플스크립트 허용이 들어 있다)으로 다시 켠다
+    await hands.key('cmd+f5'); for (let i = 0; i < 30 && running(); i++) await wait(200);
+    const { voiceOver } = await import(path.resolve('build/guidepup/node_modules/@guidepup/guidepup/lib/index.js')); hands.pup = voiceOver; await voiceOver.start(); note(`    가이드펍의 설정으로 다시 켬 (켠 지 ${sec(Date.now() - t)}초)`); if (await open(15000)) return true;
+  } catch (e) { note(`    가이드펍으로도 켜지 못함: ${flat(e.stack)} ${flat(e.cause)}`); }
+  if (!running()) { await hands.key('cmd+f5'); await wait(6000); } note('    글로 된 귀 없이 소리로만 듣는다'); return false;
 }
-export async function stopVO(hands) { await hands.do('hear', { on: false }).catch(() => {}); await hands.key('cmd+f5').catch(() => {}); for (let i = 0; i < 20 && running(); i++) await wait(200); }
+export async function stopVO(hands) { hands.tape?.kill(); await hands.do('hear', { on: false }).catch(() => {}); if (hands.pup) await hands.pup.stop().catch(() => {}); else if (running()) await hands.key('cmd+f5').catch(() => {}); for (let i = 0; i < 20 && running(); i++) await wait(200); }
 
 /** 앱 안을 들여다본다. 플레이라이트는 창이 늘 앞에 있는 척하게 만들어서 쓰지 않는다 */
 export async function inside(port, pick = (t) => t.type === 'page') {

@@ -2,6 +2,7 @@
 // 한 줄에 하나씩 JSON으로 주고받는다. 깃허브의 맥에서만 켠다(ready.sh가 만든다).
 import AppKit
 import ApplicationServices
+import CoreAudio
 typealias Obj = [String: Any]
 
 let gate = NSLock()
@@ -17,8 +18,10 @@ func part(_ code: String, _ of: NSAppleEventDescriptor) -> NSAppleEventDescripto
     r.setDescriptor(NSAppleEventDescriptor(typeCode: four(code)), forKeyword: four("seld")); r.setDescriptor(of, forKeyword: four("from"))
     return r.coerce(toDescriptorType: four("obj ")) ?? r
 }
+var byPid = false // 보이스오버를 이름 대신 번호(pid)로 부를지
 func ask(_ what: NSAppleEventDescriptor) -> (String?, Int) {
-    let e = NSAppleEventDescriptor(eventClass: four("core"), eventID: four("getd"), targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: "com.apple.VoiceOver"), returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    let to = byPid ? pids("com.apple.VoiceOver").last.map { NSAppleEventDescriptor(processIdentifier: $0) } : nil
+    let e = NSAppleEventDescriptor(eventClass: four("core"), eventID: four("getd"), targetDescriptor: to ?? NSAppleEventDescriptor(bundleIdentifier: "com.apple.VoiceOver"), returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
     e.setParam(what, forKeyword: four("----"))
     do {
         let r = try e.sendEvent(options: [.waitForReply, .neverInteract], timeout: 2)
@@ -102,12 +105,57 @@ func announce(_ q: Obj) {
     NSAccessibility.post(element: from, notification: .announcementRequested, userInfo: [.announcement: q["text"] as? String ?? "", .priority: level.rawValue])
 }
 
+// ── 소리 길: 기본 장치를 바꾸고, 스피커로 나간 소리를 받아 적는다 (블랙홀은 나간 소리를 그대로 들려준다) ──
+let SYS = AudioObjectID(kAudioObjectSystemObject)
+func at(_ s: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress { AudioObjectPropertyAddress(mSelector: s, mScope: scope, mElement: kAudioObjectPropertyElementMain) }
+func devices() -> [(AudioDeviceID, String)] {
+    var a = at(kAudioHardwarePropertyDevices), n: UInt32 = 0; guard AudioObjectGetPropertyDataSize(SYS, &a, 0, nil, &n) == noErr else { return [] }
+    var ids = [AudioDeviceID](repeating: 0, count: Int(n) / MemoryLayout<AudioDeviceID>.size); guard AudioObjectGetPropertyData(SYS, &a, 0, nil, &n, &ids) == noErr else { return [] }
+    return ids.map { id in
+        var a = at(kAudioObjectPropertyName), s: Unmanaged<CFString>?, n = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        return (id, AudioObjectGetPropertyData(id, &a, 0, nil, &n, &s) == noErr ? (s?.takeRetainedValue() as String?) ?? "" : "")
+    }
+}
+let ROLES: [(String, AudioObjectPropertySelector)] = [("소리", kAudioHardwarePropertyDefaultOutputDevice), ("알림음", kAudioHardwarePropertyDefaultSystemOutputDevice), ("마이크", kAudioHardwarePropertyDefaultInputDevice)]
+func sounds() -> String {
+    let l = devices(); let on = ROLES.map { r -> String in var a = at(r.1), v = AudioDeviceID(0), n = UInt32(4); AudioObjectGetPropertyData(SYS, &a, 0, nil, &n, &v); return "\(r.0)=\(l.first { $0.0 == v }?.1 ?? "없음")" }
+    return "장치: \(l.map(\.1).joined(separator: ", ")) · 지금: \(on.joined(separator: ", "))"
+}
+func route(_ name: String) -> Bool {
+    guard let d = devices().first(where: { $0.1.contains(name) })?.0 else { return false }; var ok = true
+    for (_, s) in ROLES { var a = at(s), v = d; ok = AudioObjectSetPropertyData(SYS, &a, 0, nil, 4, &v) == noErr && ok }
+    for scope in [kAudioObjectPropertyScopeOutput, kAudioObjectPropertyScopeInput] {
+        var a = at(kAudioDevicePropertyVolumeScalar, scope), v: Float32 = 1; AudioObjectSetPropertyData(d, &a, 0, nil, 4, &v)
+        var m = at(kAudioDevicePropertyMute, scope), z: UInt32 = 0; AudioObjectSetPropertyData(d, &m, 0, nil, 4, &z)
+    }
+    return ok
+}
+/// 그 장치에서 들리는 소리를 16kHz 한 줄기(부호 있는 16비트)로 바꿔 계속 내보낸다
+func record(_ name: String) -> Never {
+    guard let d = devices().first(where: { $0.1.contains(name) })?.0 else { fputs("소리 장치가 없음. \(sounds())\n", stderr); exit(2) }
+    var a = at(kAudioDevicePropertyNominalSampleRate), rate = 48000.0, n = UInt32(8); AudioObjectSetPropertyData(d, &a, 0, nil, 8, &rate); usleep(300_000); AudioObjectGetPropertyData(d, &a, 0, nil, &n, &rate)
+    let step = rate / 16000; var sum = 0.0, count = 0.0, pos = 0.0, proc: AudioDeviceIOProcID?
+    let e = AudioDeviceCreateIOProcIDWithBlock(&proc, d, DispatchQueue(label: "ear", qos: .userInteractive)) { _, input, _, _, _ in
+        guard let b = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input)).first, let m = b.mData else { return }
+        let ch = max(1, Int(b.mNumberChannels)), p = m.assumingMemoryBound(to: Float32.self), frames = Int(b.mDataByteSize) / 4 / ch; var o = [Int16](); o.reserveCapacity(frames / 2 + 2)
+        for i in 0..<frames {
+            var v: Float32 = 0; for c in 0..<ch { v += p[i * ch + c] }
+            sum += Double(v) / Double(ch); count += 1; pos += 1; if pos >= step { pos -= step; o.append(Int16(max(-1, min(1, sum / count)) * 32767)); sum = 0; count = 0 }
+        }
+        o.withUnsafeBytes { b in var i = 0; while i < b.count { let w = write(1, b.baseAddress! + i, b.count - i); if w <= 0 { exit(0) }; i += w } }
+    }
+    guard e == noErr, let proc else { fputs("녹음을 준비하지 못함 \(e)\n", stderr); exit(3) }
+    let r = AudioDeviceStart(d, proc); guard r == noErr else { fputs("녹음을 시작하지 못함 \(r)\n", stderr); exit(4) }
+    dispatchMain()
+}
+
 func run(_ q: Obj) throws -> Any {
     switch q["do"] as? String ?? "" {
     case "env":
         let s = NSScreen.main?.frame.size ?? .zero
         return ["ax": AXIsProcessTrusted(), "screen": "\(Int(s.width))x\(Int(s.height))", "lang": Locale.preferredLanguages.prefix(2).joined(separator: ","), "apps": NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map { "\($0.localizedName ?? "") \($0.bundleIdentifier ?? "")" }]
     case "hear": hearing = q["on"] as? Bool ?? true; return true
+    case "by": byPid = q["pid"] as? Bool ?? false; return true
     case "last": let (s, c) = ask(LAST); if let s { return s }; throw Oops("대답 없음 \(c)")
     case "cursor": let (s, c) = ask(CURSOR); if let s { return s }; throw Oops("대답 없음 \(c)")
     case "script": let t = now(), r = try script(q["text"] as? String ?? ""); return ["r": r, "ms": now() - t]
@@ -125,6 +173,10 @@ func run(_ q: Obj) throws -> Any {
 }
 
 setvbuf(stdout, nil, _IONBF, 0)
+let args = CommandLine.arguments
+if args.contains("--sounds") { print(sounds()); exit(0) }
+if let i = args.firstIndex(of: "--route"), i + 1 < args.count { let ok = route(args[i + 1]); usleep(300_000); print(sounds()); exit(ok ? 0 : 1) }
+if let i = args.firstIndex(of: "--record"), i + 1 < args.count { record(args[i + 1]) }
 Thread.detachNewThread { listen() }
 Thread.detachNewThread {
     while let l = readLine() {
@@ -136,6 +188,6 @@ Thread.detachNewThread {
 NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { n in
     if let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { put(["k": "앞", "t": now(), "app": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? ""]) }
 }
-NSApplication.shared.setActivationPolicy(CommandLine.arguments.contains("--accessory") ? .accessory : .prohibited)
+NSApplication.shared.setActivationPolicy(args.contains("--accessory") ? .accessory : .prohibited)
 put(["ready": true, "ax": AXIsProcessTrusted()])
 NSApplication.shared.run()
