@@ -35,7 +35,7 @@ test('문자, 택시, 버스와 길, 방의 불을 알아듣는다', () => {
   for (const t of ['복지콜 번호 알려 줘', '복지콜 전화번호 뭐야', '장애인 콜택시 전화번호 알려 줘']) assert.equal(wants(t)?.tell, true, t);
   for (const t of ['버스 언제 와', '버스 언제 와요', '62-1번 버스 언제 와', '지하철 언제 와', '버스 몇 분 남았어', '버스 도착 시간 알려 줘', '여기 버스 언제 와', '119번 버스 언제 와', '버스 정류장 어디야', '근처 지하철역 어디야', '길 안내해 줘', '버스 어디쯤 왔어', '버스 언제 오는지 알려 줘']) assert.equal(wants(t)?.do, 'near', t);
   for (const [t, w] of [['강남역 가는 길 알려 줘', '강남역'], ['강남역 어떻게 가', '강남역'], ['강남역은 어떻게 가', '강남역'], ['강남역까지 길 안내해 줘', '강남역'], ['서울대병원 가는 길 알려 줘', '서울대병원'], ['강남역 가는 버스 알려 줘', '강남역'], ['시청역까지 걸어서 가는 길 알려 줘', '시청역'], ['종로3가 어떻게 가', '종로3가'], ['집에 가는 길 알려 줘', null]]) { const r = wants(t); assert.equal(r?.do, 'way', t); assert.equal(r.to, w, t); }
-  for (const t of ['불 켜져 있어?', '방에 불 켜져 있어?', '불 꺼져 있어?', '불 켜졌어?', '불 껐는지 봐 줘', '거실 불 켜져 있어?', '방이 어두워?', '방이 밝아?', '여기 어두워?', '불 껐어?', '집에 불 켜져 있어?']) assert.equal(wants(t)?.do, 'light', t);
+  for (const t of ['불 켜져 있어?', '방에 불 켜져 있어?', '불 꺼져 있어?', '불 켜졌어?', '불 껐는지 봐 줘', '거실 불 켜져 있어?', '방이 어두워?', '방이 밝아?', '여기 어두워?', '불 껐어?', '집에 불 켜져 있어?', '지금 밝아?', '지금 어두워', '어두워?']) assert.equal(wants(t)?.do, 'light', t); for (const t of ['어두워', '밝아', '화면이 어두워', '지금 화면 어두워?', '지금 마음이 어두워']) assert.notEqual(wants(t)?.do, 'light', t);
   assert.equal(gil(null), 'https://gildongmu.dodoplanet.space/ko?panel=nearby'); assert.equal(gil('강남역'), `https://gildongmu.dodoplanet.space/ko?q=${encodeURIComponent('강남역')}`);
   assert.equal(taxi('서울').num, '16004477'); assert.equal(taxi('수원').num, '16660420'); assert.equal(taxi('부산'), null, '확인하지 못한 번호는 말하지 않는다');
 });
@@ -162,6 +162,7 @@ test('시계 앱으로 안 되는 것과 할 일이 있는 것은 말로 알림�
 test('시계 앱의 알람: 다음 것이 언제인지 말하고, 지우거나 바꾸는 것은 시계 앱을 열어 드린다', async () => {
   const k = clockApp({ set: [new Date(2026, 11, 26, 6, 30).getTime()] }), { p, m, list } = await mk({ out: k.out });
   await all(m, '내 알람 몇 시야'); assert.equal(p.all(), '말로에 맞춰 둔 알림은 없어요. 시계 앱의 다음 알람은 내일 오전 6시 30분이에요.');
+  { const x = await mk({ kind: 'android', alarms: { list: async () => ({ list: [] }) }, outside: { nextAlarm: async () => null, clock: async () => true, showAlarms: async () => true } }); await all(x.m, '내 알람 몇 시야'); assert.equal(x.p.all(), '말로에 맞춰 둔 알림은 없어요. 시계 앱에도 울릴 알람이 없어요.'); }
   p.clear(); await all(m, '알람 지워 줘'); assert.match(m.pending.question, /시계 앱의 다음 알람은 내일 오전 6시 30분이에요\. 시계 앱의 알람은 제가 지울 수 없어요\. 시계 앱을 열어 드릴까요/); await all(m, '네'); assert.deepEqual(k.got, ['show']); assert.match(p.spoken.at(-1), /목록에서 알람을 골라 끄거나 지우시면 돼요/);
   k.got.length = 0; await all(m, '알람 8시로 바꿔 줘'); assert.match(m.pending.question, /제가 바꿀 수 없어요/); await all(m, '아니요'); assert.deepEqual(k.got, []);
   list.push({ id: 1, at: AT + 6 * 3600000, every: null, say: '약 드실 시간이에요.' }); p.clear(); await all(m, '약 알람 지워 줘'); assert.match(m.pending.question, /약 드시라고 알려 드리는 알림을 지울까요/, '말로에 있는 것은 말로가 지운다'); await all(m, '아니요'); await all(m, '6시 반 알람 지워 줘'); assert.match(m.pending.question, /시계 앱을 열어 드릴까요/); await all(m, '아니요'); await all(m, '알림 지워 줘'); assert.match(m.pending.question, /약 드시라고/); await all(m, '아니요');
@@ -262,4 +263,20 @@ test('전체판: AI가 전화 화면을 연 것이 마지막 일이면 말로가
   const b = await run([CALL, ['phone_open', { name: '날씨' }], END]); assert.equal(b.back, 1, '다른 앱을 만진 뒤에는 말로로 돌아온다'); assert.equal(b.note, 1, '그때는 끝났다고 알린다');
   const c = await run([CALL, END], '아니요'); assert.deepEqual(c.did, []); assert.equal(c.back, 1, '열지 않았으면 말로로 돌아온다');
   const d = await run([['phone_open', { name: '날씨' }], CALL, END]); assert.equal(d.back, 0, '다른 앱을 본 뒤에 연 전화 화면도 덮지 않는다');
+});
+test('콜택시: 지역 이름을 먼저 말씀하시면 다시 여쭙지 않고, 가실 곳을 붙이셔도 알아듣는다. 다른 앱 이름이나 나중 일은 아니다', async () => {
+  for (const [t, city] of [['부산 콜택시 불러 줘', '부산'], ['부산 장애인 콜택시 불러 줘', '부산'], ['수원에서 콜택시 불러 줘', '수원'], ['수원시 콜택시 불러 줘', '수원'], ['경기도 콜택시 불러 줘', '경기도'], ['경기도 광주 콜택시 불러 줘', '경기도'], ['경기도 수원 택시 불러 줘', '수원'], ['서울 콜택시 불러 줘', '서울'], ['해남군 장애인 콜택시 불러 줘', '해남'], ['청도 콜택시 불러 줘', '청도'], ['제주도 택시 불러 줘', '제주'], ['전라남도 장애인 콜택시 불러 줘', '전라남도'], ['부산 복지콜 불러 줘', '부산']]) { const w = wants(t); assert.equal(w?.do, 'taxi', t); assert.equal(w.city, city, t); assert.ok(!w.tell, t); }
+  { const w = wants('대구 장애인 콜택시 전화번호 알려 줘'); assert.deepEqual([w?.do, w?.tell, w?.city], ['taxi', true, '대구']); }
+  for (const t of ['강남역까지 콜택시 불러 줘', '병원 가게 택시 불러 줘', '집에 갈 택시 불러 줘', '집으로 택시 불러 줘', '수원역 앞으로 택시 불러 줘', '병원에 가야 되니까 콜택시 불러 줘', '여기 콜택시 불러 줘', '이 근처 택시 불러 줘', '우리 집 앞에 택시 불러 줘']) { const w = wants(t); assert.equal(w?.do, 'taxi', t); assert.equal(w.city, undefined, t); }
+  for (const t of ['카카오 택시 불러 줘', '카카오로 택시 불러 줘', '카카오 콜택시 불러 줘', '내일 병원에 갈 택시 불러 줘', '3시까지 택시 불러 줘', '주말에 택시 불러 줘', '아침에 택시 불러 줘', '엄마도 택시 불러 줘', '도착시 택시 불러 줘', '병원까지 택시비 얼마야', '부산 택시 요금 알려 줘', '부산까지 얼마나 걸려', '택시 부르지 마', '강남역까지 택시 부르지 마', '버스 말고 택시 타고 싶다고 엄마한테 보내 줘']) assert.notEqual(wants(t)?.do, 'taxi', t);
+  const a = await mk(); await all(a.m, '수원 콜택시 불러 줘'); assert.deepEqual(a.did, [['dial', '16660420']], '어디 사시는지 다시 여쭙지 않는다'); assert.equal(await a.p.store.get('city') ?? null, null, '다른 곳에 가 계실 수도 있으니 사는 곳으로 적지 않는다');
+  const b = await mk(); await all(b.m, '부산 복지콜 불러 줘'); assert.match(b.m.pending.question, /^부산의 장애인 콜택시 번호는 제가 아직 몰라요/, '서울 번호를 드리지 않는다'); assert.deepEqual(b.did, []);
+  const c = await mk(); await all(c.m, '콜택시 불러 줘', '나주요'); assert.match(c.m.pending.question, /^나주의 장애인 콜택시 번호는 제가 아직 몰라요/, '목록에 없는 곳도 한 번에 듣는다'); await say(c.m, '네'); assert.deepEqual(c.did, [['url', `https://search.naver.com/search.naver?query=${encodeURIComponent('나주 장애인 콜택시 전화번호')}`]]);
+  const d = await mk(); await all(d.m, '콜택시 불러 줘', '경기도 광주요'); assert.deepEqual(d.did, [['dial', '16660420']], '전라도 광주로 듣지 않는다'); assert.equal(await d.p.store.get('city') ?? null, null, '날씨를 전라도 광주로 답하게 하지 않는다');
+  const e = await mk(); await all(e.m, '콜택시 불러 줘', '경기도 수원에 살아요'); assert.deepEqual(e.did, [['dial', '16660420']]); assert.equal(await e.p.store.get('city'), '수원');
+});
+test('길 찾기: 무엇을 타고 어떻게 가실지는 갈 곳 이름에 넣지 않는다', () => {
+  for (const t of ['강남역까지 지하철 타고 가는 길 알려 줘', '강남역까지 지하철로 가는 길 알려 줘', '버스 타고 강남역 가는 길 알려 줘', '지하철 타고 강남역까지 가는 길 알려 줘', '강남역까지 택시 타고 가는 길 알려 줘', '강남역까지 대중교통으로 가는 길', '강남역까지 혼자 가는 길 알려 줘', '강남역까지 제일 빠른 길 알려 줘', '강남역 가장 빠른 길 알려 줘', '강남역으로 빨리 가는 길 알려 줘', '강남역까지 혼자서 걸어서 가는 길 알려 줘', '강남역까지 안전하게 가는 길 알려 줘']) assert.deepEqual(wants(t), { do: 'way', to: '강남역' }, t);
+  assert.deepEqual(wants('수원 버스 터미널 가는 길 알려 줘'), { do: 'way', to: '수원 버스 터미널' }, '이름에 든 버스는 떼지 않는다'); assert.equal(wants('우리 집까지 제일 빠른 길 알려 줘')?.mine, '집');
+  assert.deepEqual(wants('제일 빠른 길 알려 줘'), { do: 'way', to: null }, '갈 곳을 말씀하지 않으셨다'); assert.notEqual(wants('부산까지 기차 타고 가는 길 알려 줘')?.do, 'way', '먼 길은 길동무의 몫이 아니다');
 });

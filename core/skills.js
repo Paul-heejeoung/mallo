@@ -47,8 +47,8 @@ const spot = async (platform, city) => { if (!CITY[city]) Object.assign(CITY, (a
 // ── 비, 눈, 미세먼지를 물으시는 말 ──
 const WHEN = '(말로야|저기|근데|그런데|그럼|혹시|오늘|지금|내일|모레|글피|현재|요즘|이번주말|주말|아침|오전|낮|오후|저녁|밤|밖|바깥|여기|거기|동네|우리동네)(은|는|에|에는|의)?';
 const WET = new RegExp(`^(${WHEN})*(비|눈)(가|는|이|도)?(많이|아직|계속|지금|또|좀)*(와|온대|올까|오나|오니|오고있어|오고있나|그쳤어|그쳤나|그쳤을까)(요)?$`);
-const DUST = '(초)?미세먼지|황사|공기(?!청정)|공기질|대기질', HOW = '(가|는|은|이|도|를|을|좀|많이|지금|오늘|내일|얼마나|농도|수치|상태|상황|예보)*(어때|어떤가|어떤지|심해|심한가|심하나|많아|많은가|많나|나빠|나쁜가|나쁘나|좋아|좋은가|괜찮아|괜찮나|있어|있나|어떻게돼|와|오나|온대|알려|말해|확인해|봐)?(요)?(알려|말해)?(줘|줘요|주세요|줄래)?';
-const AIRY = new RegExp(`^(${WHEN})*((${DUST})${HOW}|마스크(를|는|도)?(꼭)?(써야|쓰고나가야|쓰고가야|챙겨야|껴야|끼고나가야|필요)(해|하나|할까|한가|돼|되나|될까)(요)?)$`);
+const DUST = '(초)?미세먼지|황사|공기(?!청정)|공기질|대기질', HOW = '(가|는|은|이|도|를|을|좀|많이|지금|오늘|내일|얼마나|농도|수치|상태|상황|예보|안)*(어때|어떤가|어떤지|심해|심한가|심하나|많아|많은가|많나|나빠|나쁜가|나쁘나|좋아|좋은가|좋나|괜찮아|괜찮나|있어|있나|어떻게돼|와|오나|온대|알려|말해|확인해|봐)?(요)?(알려|말해)?(줘|줘요|주세요|줄래)?';
+const AIRY = new RegExp(`^(${WHEN})*((${DUST})${HOW}|마스크(를|는|도)?(꼭)?(써야|쓰고나가야|쓰고가야|챙겨야|껴야|끼고나가야|필요)(해|하나|할까|한가|돼|되나|될까)(요)?|(창문|환기)(은|는|을|를|좀)*(열어|열어놔|열어둬|해|시켜)도(돼|되나|되니|될까|괜찮아|괜찮을까)(요)?)$`);
 /** 도시 이름과 띄어쓰기를 뺀 말. 말 전체가 그 이야기일 때만 받는다. "공기 청정기 켜 줘"나 "눈이 아파"는 아니다 */
 const soon = (t) => t.replace(/(^|\s)낼(?=\s|$|은|도)/g, '$1내일'); // "낼 비 와?"에 오늘 이야기를 하지 않는다
 const bare = (x) => { const t = soon(x), s = t.replace(/[\s.,!?~]/g, ''), c = cityIn(t); return c ? s.replace(new RegExp(`${c}(시|군)?(은|는|에|에는|에도|도|의|쪽)?`), '') : s; };
@@ -64,7 +64,7 @@ export async function sky(platform, city, text) {
 // 잰 값이 아니라 넓은 칸을 계산한 예보다. 그래서 늘 예상이라고 말하고, 경계 가까이면 나쁜 쪽으로 말한다. 나누는 자리는 환경부의 것이다
 const AIR = ['좋음', '보통', '나쁨', '매우 나쁨'], CUT = { pm10: [30, 80, 150], pm2_5: [15, 35, 75] };
 export async function air(platform, city, text) {
-  const [la, lo] = await spot(platform, city), mask = /마스크/.test(text); let v, i, day;
+  const [la, lo] = await spot(platform, city), mask = /마스크/.test(text), pane = /창문|환기/.test(text); let v, i, day;
   try {
     const j = JSON.parse((await platform.http({ url: `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=pm10,pm2_5&hourly=pm10,pm2_5&timezone=Asia%2FSeoul&forecast_days=3`, method: 'GET' })).text), H = j.hourly;
     i = dayOf(text, H?.time?.[0] ? new Date(`${H.time[0].slice(0, 10)}T00:00:00`) : new Date());
@@ -72,8 +72,8 @@ export async function air(platform, city, text) {
     const of = (k) => { const l = i ? H[k].slice(i * 24, i * 24 + 24).filter((x) => x != null) : [j.current[k]], n = l.reduce((a, b) => a + b, 0) / l.length; if (!(n >= 0) || l[0] == null) throw new Error('air'); return [CUT[k].filter((c) => n * 1.1 > c).length, Math.round(n)]; };
     v = [of('pm10'), of('pm2_5')]; day = ['지금', '내일', '모레'][i];
   } catch (e) { platform.log?.(String(e)); return { summary: '미세먼지는 알아보지 못했어요. 인터넷이 되는지 확인하고, 조금 뒤에 다시 말씀해 주세요.' }; }
-  const [[a, pm], [b, fine]] = v, w = Math.max(a, b), lead = mask ? (w > 1 ? '네, 마스크를 쓰시는 게 좋아요. ' : '미세먼지로는 마스크를 안 쓰셔도 될 것 같아요. ') : '';
-  return { summary: `${lead}${day} ${city} 미세먼지는, 예상으로는 ${josa(AIR[w], '이에요/예요')}.${w > 1 && !mask ? ' 나가실 때 마스크를 쓰세요.' : ''}`, details: [`${a === b ? `미세먼지와 초미세먼지 모두 ${AIR[w]}` : `초미세먼지는 ${AIR[b]}, 미세먼지는 ${AIR[a]}`}이에요. 직접 잰 값이 아니라 넓은 지역을 계산한 예상이라, 계신 곳과 다를 수 있어요.`, `숫자로는 초미세먼지 ${fine}, 미세먼지 ${josa(String(pm), '이에요/예요')}.`] };
+  const [[a, pm], [b, fine]] = v, w = Math.max(a, b), lead = mask ? (w > 1 ? '네, 마스크를 쓰시는 게 좋아요. ' : '미세먼지로는 마스크를 안 쓰셔도 될 것 같아요. ') : pane ? (w > 1 ? '창문은 닫아 두시는 게 좋아요. ' : '미세먼지로는 창문을 여셔도 될 것 같아요. ') : '';
+  return { summary: `${lead}${day} ${city} 미세먼지는, 예상으로는 ${josa(AIR[w], '이에요/예요')}.${w > 1 && !mask && !pane ? ' 나가실 때 마스크를 쓰세요.' : ''}`, details: [`${a === b ? `미세먼지와 초미세먼지 모두 ${AIR[w]}` : `초미세먼지는 ${AIR[b]}, 미세먼지는 ${AIR[a]}`}이에요. 직접 잰 값이 아니라 넓은 지역을 계산한 예상이라, 계신 곳과 다를 수 있어요.`, `숫자로는 초미세먼지 ${fine}, 미세먼지 ${josa(String(pm), '이에요/예요')}.`] };
 }
 export async function weather(platform, city, text) {
   const [la, lo] = await spot(platform, city);

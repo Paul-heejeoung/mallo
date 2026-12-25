@@ -33,6 +33,11 @@ export function spell(n) {
 export const BOK = { num: '16004477', where: '서울', name: '시각장애인 복지콜' }, GG = { num: '16660420', where: '경기도', name: '교통약자 콜택시' };
 const GYEONGGI = /경기|수원|성남|분당|판교|고양|일산|용인|부천|안산|안양|평택|의정부|파주|김포|화성|동탄|남양주|양평|구리|하남|광명|시흥|군포|오산|이천|안성|의왕|여주|양주|동두천|과천|가평|연천|포천/;
 export const taxi = (city) => (/서울/.test(city) ? BOK : GYEONGGI.test(city) ? GG : null);
+/** 그 밖의 도와 시군. 콜택시 번호는 모르지만 지역 이름인 것은 안다 */
+const PLACES = /충청[남북]?도|전라[남북]?도|경상[남북]?도|강원|충북|충남|전북|전남|경북|경남|동해|태백|삼척|홍천|횡성|영월|평창|정선|철원|화천|양구|인제|고성|양양|제천|보은|옥천|영동|증평|진천|괴산|음성|단양|공주|보령|서산|논산|계룡|당진|금산|부여|서천|청양|홍성|예산|태안|정읍|남원|김제|완주|진안|무주|장수|임실|순창|고창|부안|나주|광양|담양|곡성|구례|고흥|보성|화순|장흥|강진|해남|영암|무안|함평|영광|장성|완도|진도|신안|김천|영주|영천|상주|문경|경산|의성|청송|영양|영덕|청도|고령|성주|칠곡|예천|봉화|울진|울릉|군위|통영|사천|밀양|의령|함안|창녕|남해|하동|산청|함양|거창|합천/;
+/** 말에 든 지역 이름. "경기도 광주"를 전라도 광주로 듣지 않는다 */
+const area = (s) => { const c = cityIn(s); return /경기/.test(s) && !(c && taxi(c)) ? '경기도' : c ?? s.match(GYEONGGI)?.[0] ?? s.match(PLACES)?.[0] ?? null; };
+const placed = (w) => /^경기(도|권)?$/.test(w) || [w, w.replace(/(특별자치시|특별자치도|특별시|광역시|시|군|도)$/, '')].some((x) => [cityIn(x), x.match(GYEONGGI)?.[0], x.match(PLACES)?.[0]].includes(x)); // 낱말 하나가 통째로 지역 이름인지
 
 // ── 길동무: 화면 낭독기로 듣게 만든 길 안내 홈페이지. 가입도 키도 없다 ──
 const GIL = 'https://gildongmu.dodoplanet.space/ko';
@@ -61,7 +66,7 @@ const can = (w, pf) => { const o = pf.outside; return !o ? false : w.do === 'sms
  */
 export function wants(text, pf = null) {
   const t = clean(text); if (!t || t.length > 60 || /\n/.test(t)) return null;
-  const w = taxiOf(t) ?? smsOf(t) ?? callOf(t) ?? lightOf(t) ?? wayOf(t);
+  const w = taxiOf(t) ?? smsOf(t) ?? callOf(t) ?? lightOf(t, text) ?? wayOf(t);
   return w && (!pf || can(w, pf)) ? w : null;
 }
 function callOf(t) {
@@ -91,7 +96,15 @@ function smsOf(t) {
   const w = t.match(new RegExp(`^(?:(.{1,16}?)(?:한테|에게|께)\\s)?(?:새\\s?)?(?:문자|메시지|메세지)(?:를|을)?\\s?(?:좀\\s?|하나\\s?)*(?:써|쓰기|쓸래|쓸게|쓰자|쓰고\\s?싶어|작성해|작성하기)\\s?${GO}$`)); // "엄마한테 문자 써 줘"
   return w ? { do: 'sms', who: w[1] ? person(w[1].replace(NOW, '')) : null, num: null, text: null } : null;
 }
+// 콜택시 앞에 붙이시는 말. 지역은 번호를 고르는 데 쓰고, 가실 곳은 전화를 받는 분께 직접 말씀하신다
+const CAB = '(?=(?:시각|장애인|교통|복지|생활|이동|장콜|콜|택시))', HERE = new RegExp(`^(?:여기|우리\\s?동네|이\\s?동네|(?:이|집)?\\s?근처)(?:에서|에|로|으로)?\\s+${CAB}`);
+const BOUND = new RegExp(`^(.{1,20}?)(?:(?:까지|으로|로|에)|(?:까지|으로|로|에)?\\s?(?:갈|가는|가게|가려고|가려는데|가야\\s?(?:돼|해|되는데|하는데|되니까|하니까|돼서|해서)))(?:요)?\\s+${CAB}`), ELSE = /주말|새벽|낮|때$|다음|이번|카카오|카톡|티맵|티머니|우버|타다|앱|어플/;
 function taxiOf(t) {
+  const l = t.split(/\s+/); let n = 0; while (placed((l[n] ?? '').replace(/(에서|의)$/, ''))) n++;
+  const x = l.slice(n).join(' '), b = x.match(HERE) ?? x.match(BOUND); if (b && (LATER.test(`${b[1] ?? ''} ${b[0]}`) || ELSE.test(b[1] ?? ''))) return null;
+  const w = cabOf(b ? x.slice(b[0].length) : x); return w && { ...w, ...(b && /복지\s?콜/.test(b[0]) ? { bok: true } : {}), ...(n ? { city: area(l.slice(0, n).join(' ')) } : {}) };
+}
+function cabOf(t) {
   const m = t.match(new RegExp(`^(?:(?:서울\\s?)?(?:시각\\s?장애인\\s?|장애인\\s?)?)(복지\\s?콜|장콜|콜\\s?택시|택시|생활\\s?이동\\s?(?:지원\\s?)?(?:차량|센터|차)?|(?:교통\\s?약자\\s?)?이동\\s?지원\\s?(?:센터|차량|차))(?:를|을|에|로|한테)?\\s?(?:한\\s?대\\s?)?${SOFT}(?:(?:전화|콜)(?:를|로)?\\s?${SOFT})?(불러|불르|부르고\\s?싶(?:어|은데|다)|부를래|부를게|부르자|부르기|불러야\\s?(?:돼|되|해|하는데)\\S{0,2}|잡아|호출해|호출|해|걸어|연결해|타고\\s?싶(?:어|은데)|필요해)\\s?${GO}(?:\\s\\S{1,8}?(?:로|으로|까지|에)(?:\\s?가게|\\s?갈\\s?거야)?)?$`));
   if (m && !(/^(해|걸어|연결해)/.test(m[2]) && !/전화|콜/.test(t.slice(m[1].length)))) return { do: 'taxi', ...(/복지/.test(m[1]) ? { bok: true } : {}) };
   if (/^(서울\s?)?(시각\s?장애인\s?|장애인\s?)?(복지\s?콜|장콜|콜\s?택시)\s?(전화\s?)?(번호)(가|는|를|좀)?\s?(뭐야|뭐예요|뭐지|몇\s?번이야|알려\s?줘|알려\s?주세요|불러\s?줘|말해\s?줘)?(요)?$/.test(t)) return { do: 'taxi', tell: true, ...(/복지/.test(t) ? { bok: true } : {}) };
@@ -101,13 +114,15 @@ function taxiOf(t) {
 const ROOM = '(?:(?:지금|여기|이|우리|내|제|아직|혹시)\\s?)*(?:(?:방|거실|부엌|주방|안방|화장실|욕실|현관|사무실|집|작은방|큰방)(?:\\s?안)?(?:에|은|는|이|가|의)?\\s?)?(?:(?:지금|아직|혹시)\\s?)?';
 const LIGHT = new RegExp(`^${ROOM}(?:불|전등|형광등|조명|전깃불)(?:이|은|는|가|을|를)?\\s?(?:(?:지금|아직|다|혹시|잘)\\s?)*(?:(?:켜져|꺼져|켜|꺼|들어와)\\s?(?:있어|있나|있니|있는지|있을까|있냐)|(?:켜졌|꺼졌|켰|껐|들어왔)(?:어|나|니|는지|을까|지))(?:요)?(?:\\s?(?:좀\\s?)?(?:봐|알려|확인해|말해|궁금해|모르겠어)\\s?${GO})?$`);
 const DARK = new RegExp(`^${ROOM}(?:많이\\s?|좀\\s?)?(?:어두워|어둡나|어둡니|어두운가|어두운지|밝아|밝나|밝니|밝은가|밝은지|환해|환한가|환한지|캄캄해|깜깜해)(?:요)?(?:\\s?(?:좀\\s?)?(?:봐|알려|확인해|말해)\\s?${GO})?$`);
-function lightOf(t) {
+function lightOf(t, raw) {
   if (LIGHT.test(t)) return { do: 'light' };
-  return DARK.test(t) && /방|거실|부엌|주방|화장실|욕실|현관|사무실|집|여기/.test(t) ? { do: 'light' } : null;
+  return DARK.test(t) && (/방|거실|부엌|주방|화장실|욕실|현관|사무실|집|여기/.test(t) || /(^|\s)지금\s|\?\s*$/.test(raw)) ? { do: 'light' } : null; // "어두워"라고만 하시면 화면 이야기일 수도 있다
 }
 /** 도시와 도시 사이는 길동무가 아니라 기차와 고속버스의 일이다 */
 const CITY = /^(서울|부산|대구|인천|광주|대전|울산|세종|수원|춘천|원주|강릉|속초|청주|충주|천안|전주|익산|군산|목포|여수|순천|포항|경주|구미|안동|창원|김해|진주|거제|제주|서귀포|강원도?|경기도?|충청도?|전라도?|경상도?|제주도|독도|울릉도|미국|일본|중국|유럽|베트남|태국|필리핀|대만|홍콩|호주|캐나다|영국|독일|프랑스|파리|뉴욕|도쿄|오사카|하와이)(시)?$/;
 /** 갈 곳 이름만 남긴다. "비 오는데 강남역", "혼자 병원 가야 하는데"에서 앞뒤의 사정을 뗀다 */
+/** 갈 곳 뒤에 붙이신 탈것과 형편. "강남역까지 지하철 타고", "강남역 제일 빠른"에서 갈 곳만 남긴다 */
+const RIDING = '(?:(?:마을\\s?)?버스|지하철|전철|택시|대중교통|자전거|차)(?:를|을)?\\s?', HOWGO = new RegExp(`(?:^|(?:까지|으로|로|에)?\\s+)(?:(?:${RIDING}(?:타고|으로|로)?|걸어서?|혼자서?|제일|가장|빨리|빠르게|안전하게|쉽게|편하게|빠른|쉬운|편한|안전한|짧은)(?:\\s+|$))+$`), RIDEON = new RegExp(`^(?:${RIDING}(?:타고|으로|로)\\s+)+`);
 const spot = (s) => s.replace(/\s?(에|까지|으로|로)?\s?(가야\s?(하는데|되는데|돼|해|하거든|되거든)|가려고(\s?(하는데|해))?|가고\s?싶(은데|어)|갈\s?(건데|거야|거예요|거거든)|가는데)(요)?$/, '').replace(/^.*(는데|은데|한데|인데|니까|아서|어서)\s+(?=\S)/, '').replace(/^((혼자서?|나|나는|저|저는|내가|제가|오늘|내일|모레|이따가?|급하게|급히|처음으로?|걸어서|버스로|지하철로)\s+)+/, '').replace(NOW, '').replace(/^(여기서|지금\s?여기서)\s/, '').trim();
 /** "딸이 보낸 주소", "약속 장소"는 이름이 아니다. 어디인지 찾는 것은 AI가 한다 */
 const OURS = new RegExp(`^(?:(?:우리|내|저희)\\s?)*((?:집|회사|직장|학교|사무실|친정|시댁|처가|본가)|(?:${PEOPLE})(?:님)?(?:네|의)?\\s?(?:집|댁)|(?:${PEOPLE})네)$`); // 어디인지 저는 모르는 곳. 여쭌다
@@ -125,7 +140,7 @@ function wayOf(t) {
   if (/^((나|내)\s?)?(길\s?안내|길\s?찾기|길\s?찾아|길동무)(를|을)?\s?(좀\s?)?(해|시작|켜|열어|부탁해)?\s?(줘|줘요|주세요)?(요)?$/.test(t)) return { do: 'near', ask: true };
   const HOW = `(?:(?:돌아\\s?)?(?:가는|가려면)\\s?(?:길|법|방법)(?:을|를|이|은)?\\s?(?:좀\\s?)?(?:(?:알려|찾아|안내해|가르쳐|말해|봐)\\s?${GO}|뭐야|어떻게\\s?(?:돼|가)|궁금해)?|(?:가려면\\s?)?어떻게\\s?(?:가|가면\\s?돼|가야\\s?(?:돼|해|하나|되나)|가지|가나)(?:요)?|(?:가는\\s?)?길\\s?(?:을|를)?\\s?(?:좀\\s?)?(?:안내해|안내|찾아|알려)\\s?${GO}|가는\\s?(?:마을\\s?)?(?:버스|지하철|전철)(?:가|이|는|은|를|을)?\\s?(?:좀\\s?)?(?:알려\\s?${GO}|찾아\\s?${GO}|언제\\s?와|있어|있나|뭐야|몇\\s?번이야|몇\\s?번)(?:요)?)`;
   const m = t.match(new RegExp(`^(.{1,20}?)(?:(?:까지는|까지|으로|로|에|은|는)\\s?|\\s|(?<=역|동|구청|시청|병원|공원|센터|시장|마트|학교|은행|터미널|백화점))(?:걸어서\\s?|버스로\\s?|지하철로\\s?|걸어\\s?|버스\\s?타고\\s?)?${HOW}$`)); if (!m) return null;
-  const to = spot(m[1]); if (/^(지하철\s?역|전철\s?역|(버스\s?)?(정류장|정거장))$/.test(to.replace(/^((제일|가장|근처|주변|가까운|여기)\s?)+/, ''))) return { do: 'near' };
+  const at = m[1].replace(HOWGO, ''); if (!at) return { do: 'way', to: null }; const to = spot(at.replace(RIDEON, '')); if (/^(지하철\s?역|전철\s?역|(버스\s?)?(정류장|정거장))$/.test(to.replace(/^((제일|가장|근처|주변|가까운|여기)\s?)+/, ''))) return { do: 'near' };
   if (!to || CITY.test(to) || UNNAMED.test(to) || /[이가]$/.test(to) && !/(\d|로[일이삼사오육칠])\s?가$/.test(to) && /어떻게/.test(t) || /에서(\s|$)|(고|면|서)\s|^(이|그|저|거기|저기|여기|어디|천국|하늘|그쪽|화장실|출구|입구|계단|엘리베이터|에스컬레이터|안내\s?데스크|매표소|다음|이전|처음|홈)$|(설정|메뉴|화면|목록|앱|페이지|창|탭|버튼)$|방법|\d\s?시/.test(to)) return null;
   const mine = to.match(OURS)?.[1]; return { do: 'way', to: mine ? null : to, ...(mine ? { mine } : {}) };
 }
@@ -231,10 +246,10 @@ async function sms(c, w) {
   return (await c.pf.outside.sms(num, body)) ? 'open' : c.tell('문자 화면을 열지 못했어요. 보내지 않았어요.');
 }
 async function cab(c, w) {
-  const { pf } = c, st = pf.store; let p = w.bok ? BOK : null, city = p ? '서울' : await st.get('city');
+  const { pf } = c, st = pf.store; let p = w.bok && (w.city ?? '서울') === '서울' ? BOK : null, city = p ? '서울' : w.city ?? await st.get('city');
   for (let n = 0; !city; n++) {
     const a = await c.ask(n ? '서울, 수원, 부산처럼 도시 이름만 말씀해 주세요.' : '콜택시 번호는 지역마다 달라요. 어디에 사세요? 도시 이름만 말씀해 주세요.'); if (NO.test(clean(a)) || n === 2) return c.tell('네, 다음에 다시 말씀해 주세요.');
-    city = cityIn(a) ?? (taxi(a) ? a.replace(/[.!?]+$/, '').replace(/(이에요|예요|이요|요)$/, '').trim() : null); if (cityIn(a)) await st.set('city', city);
+    city = area(a); if (city && cityIn(a) === city) await st.set('city', city);
   }
   p ??= taxi(city); if (!p) return hunt(c, `${city} 장애인 콜택시 전화번호`, `${city}의 장애인 콜택시 번호는 제가 아직 몰라요.`);
   const first = !(await st.get('out.taxi')), about = `${p.where} ${josa(p.name, '은/는')} ${spell(p.num)}번이에요.${first || w.tell ? ' 먼저 등록하신 분만 부를 수 있어요.' : ''}`; if (first) await st.set('out.taxi', true);

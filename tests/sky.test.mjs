@@ -29,7 +29,7 @@ test('아침에 그친 비로 우산을 챙기시라고 하지 않는다. 남은
   assert.match((await one('비 와?', { rain: [100], codes: [63], left: 70 })).all, /가능성은 70퍼센트예요\. 우산을 챙기세요/);
 });
 test('미세먼지를 물으시면 날씨가 아니라 미세먼지로 답하고, 예상이라고 말한다', async () => {
-  for (const t of ['미세먼지 어때', '오늘 미세먼지 알려 줘', '미세먼지 심해?', '공기 어때?', '초미세먼지 수치 알려 줘', '황사 와?', '지금 밖에 공기 괜찮아?']) { const { all, urls } = await one(t); assert.match(all, /^지금 서울 미세먼지는, 예상으로는 좋음이에요\./, t); assert.doesNotMatch(all, /기온|맑음/, t); assert.ok(!urls.some((u) => /api\.open-meteo\.com\/v1\/forecast/.test(u)), t); }
+  for (const t of ['미세먼지 어때', '오늘 미세먼지 알려 줘', '미세먼지 심해?', '공기 어때?', '초미세먼지 수치 알려 줘', '황사 와?', '지금 밖에 공기 괜찮아?', '오늘 공기 안 좋아?', '공기 안 좋나']) { const { all, urls } = await one(t); assert.match(all, /^지금 서울 미세먼지는, 예상으로는 좋음이에요\./, t); assert.doesNotMatch(all, /기온|맑음/, t); assert.ok(!urls.some((u) => /api\.open-meteo\.com\/v1\/forecast/.test(u)), t); }
   assert.match((await one('미세먼지 어때', { dust: [60, 38] })).all, /예상으로는 나쁨이에요\. 나가실 때 마스크를 쓰세요/);
   assert.match((await one('미세먼지 어때', { dust: [60, 35] })).all, /나쁨이에요/, '경계 가까이면 나쁜 쪽으로 말한다'); assert.match((await one('미세먼지 어때', { dust: [160, 80] })).all, /매우 나쁨이에요/);
   assert.match((await one('내일 미세먼지 어때', { later: [90, 40] })).all, /^내일 서울 미세먼지는, 예상으로는 나쁨이에요/); assert.match((await one('다음 주 미세먼지 어때')).all, /모레까지 알려 드릴 수 있어요/);
@@ -43,5 +43,9 @@ test('이어서 “내일은?”이라고 하시면 물으시던 것으로 답�
   await say(m, '비 와?'); p.clear(); await say(m, '내일은?'); assert.match(p.spoken[0], /^내일 서울에는 비가 올 것 같아요/); await say(m, '날씨 알려 줘'); p.clear(); await say(m, '내일은?'); assert.match(p.spoken[0], /^내일 서울 날씨는 비예요/);
 });
 test('비슷한 다른 말은 가로채지 않는다', () => {
-  for (const t of ['공기 청정기 켜 줘', '거실 공기 어때', '마스크 사 줘', '눈이 아파', '눈 와서 못 가', '비 오는 날 듣기 좋은 노래 틀어 줘', '비밀번호 알려 줘', '비 와서 늦는다고 문자 보내 줘', '미세먼지 때문에 목이 아파', '미세먼지 앱 깔아 줘', '눈에 뭐가 들어갔어', '공기 넣는 법 알려 줘', '비타민 와?']) assert.equal(skills.asks(t), false, t);
+  for (const t of ['공기 청정기 켜 줘', '거실 공기 어때', '마스크 사 줘', '눈이 아파', '눈 와서 못 가', '비 오는 날 듣기 좋은 노래 틀어 줘', '비밀번호 알려 줘', '비 와서 늦는다고 문자 보내 줘', '미세먼지 때문에 목이 아파', '미세먼지 앱 깔아 줘', '창문 열어 줘', '환기 시스템 켜 줘', '차 창문 열어도 돼?', '눈에 뭐가 들어갔어', '공기 넣는 법 알려 줘', '비타민 와?']) assert.equal(skills.asks(t), false, t);
+});
+test('창문을 열어도 되는지에는 미세먼지로 답한다. 미세먼지 이야기라고 밝힌다', async () => {
+  for (const t of ['창문 열어도 돼?', '환기해도 돼?', '지금 환기시켜도 될까?', '오늘 창문 열어도 괜찮아?']) { const { all } = await one(t); assert.match(all, /^미세먼지로는 창문을 여셔도 될 것 같아요\. 지금 서울 미세먼지는, 예상으로는 좋음이에요\./, t); }
+  const bad = (await one('창문 열어도 돼?', { dust: [170, 90] })).all; assert.match(bad, /^창문은 닫아 두시는 게 좋아요\. 지금 서울 미세먼지는, 예상으로는 매우 나쁨이에요\./); assert.doesNotMatch(bad, /마스크/);
 });
