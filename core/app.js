@@ -221,7 +221,7 @@ export class Mallo {
     }
     const turn = !forced && !this.pending && !this.agent && !this.busy && text.match(/^(다른\s?(?:앱|프로그램)\s?(대신\s?쓰기|조작)|접근성|손쉬운\s?사용|카카오톡과\s?문자(\s?읽기)?|알림\s?(접근|읽기))\s?(권한)?\s?(을|를)?\s?(다시\s?)?켜\s?(줘|줘요|주세요|기)[.!?]?$/);
     if (turn) { const o = /다른|접근성|손쉬운/.test(turn[1]) ? 'phone' : 'letters'; if (this.platform[o === 'phone' ? 'phone' : 'messages']) { this.platform.signal('heard'); return this.setup(o, true); } }
-    if (this.ringAsk && !forced && !this.pending && !this.agent && !this.busy) { const a = this.ringAsk; this.ringAsk = null; if (this.now() - a.at < 120000) text = alarms.fill(a.text, text) ?? text; } // "몇 시에 알려 드릴까요?"에 "일곱 시"라고만 답하신 말
+    let pill = false; if (this.ringAsk && !forced && !this.pending && !this.agent && !this.busy) { const a = this.ringAsk; this.ringAsk = null; if (this.now() - a.at < 120000) { const f = alarms.fill(a.text, text); if (f) { pill = alarms.pill(f); text = f; } } } // "몇 시에 알려 드릴까요?"에 "일곱 시"라고만 답하신 말
     if (!forced && !this.pending && !this.agent && !this.busy && !/\?$/.test(text) && GONE.test(text) && !(/돌아가셨/.test(text) && !/손님|기사|간호사|복지사|보호사|지원사|간병인|직원/.test(text))) { this.platform.signal('heard'); return this.#guard(() => this.#gone()); }
     if (!forced && !this.ai && !this.pending && !this.agent && !this.busy && LOSS.test(text)) { this.platform.signal('heard'); return this.speaker.say('마음이 많이 힘드시겠어요. 연락하실 분이 있으면 말씀해 주세요. 전화를 걸어 달라고 하셔도 되고, 문자를 보내 달라고 하셔도 돼요.', { remember: false }); }
     if (!forced && !this.pending && !this.agent && !this.busy && this.rang && this.now() - this.rang.at < 1800000 && TOOK.test(text)) { this.platform.signal('heard'); return this.speaker.say('네, 알겠어요.', { remember: false }); }
@@ -231,7 +231,7 @@ export class Mallo {
     if (care) { this.platform.signal('heard'); return this.#guard(() => this.speaker.say(care)); }
     const both = !forced && !this.pending && !this.agent && !this.busy && this.platform.alarms && this.queue.length < 5 && alarms.split(text, at);
     if (both) { this.queue.push({ text: both[1], at }); text = both[0]; } // "7시에 깨워 주고 뉴스 틀어 줘"는 두 가지 부탁이다
-    let ring = forced ? null : alarms.wants(text) ?? alarms.parse(text, at);
+    let ring = forced ? null : alarms.wants(text) ?? alarms.parse(text, at) ?? alarms.untimed(text); if (pill && ring && !ring.do && ring.every == null) ring.daily = true;
     if (!ring && !forced && (/(라고|야\s?(해|돼|한다고|된다고)|기로\s?(했|한)\S*)\s?(꼭|잘)?\s?기억해/.test(text) || /(오늘|내일|모레|글피|다음\s?주|이번\s?주|\d\s?일)/.test(text) && /(?<![았었했갔왔됐났샀였])다고\s?(꼭|잘)?\s?(기억해|적어|메모해)/.test(text))) { ring = alarms.parse(text.replace(/\s?(꼭|잘)?\s?(기억해|적어|메모해)\s?(줘|둬|두어|놔|줄래|주세요|두세요)?(요)?[.!?]?$/, ' 알려 줘'), at); if (ring?.do) ring = null; } // 때가 있으면 알림이다
     if (ring?.maybe && this.platform.alarms && !alarms.hits((await this.#alarmList()).l, ring, at).length) ring = null;
     const p0 = this.pending, open = !!ring && !!this.agent && !!p0 && !p0.want && !ring.do; // AI가 자유롭게 답하실 것을 여쭙는 중
@@ -245,7 +245,7 @@ export class Mallo {
     }
     // 알람 이야기인데 알아듣지 못했다. 알림을 못 맞추는 곳이면 AI를 연결하시라고 헛걸음시키지 않는다
     if (!ring && !forced && alarms.about(text) && (!this.platform.alarms || !this.ai)) ring = { do: 'tell', say: '언제 알려 드릴지 알아듣지 못했어요. 10분 뒤에 알려 줘, 또는 아침 8시에 약 먹으라고 알려 줘처럼 말씀해 주세요.' };
-    if (ring?.do === 'tell' && /^(그날\s)?몇 시에 알려/.test(ring.say) && !this.pending && !this.agent && !this.busy) this.ringAsk = { text, at: this.now() };
+    if (ring?.do === 'tell' && (ring.asked || /^(그날\s)?몇 시에 알려/.test(ring.say)) && !this.pending && !this.agent && !this.busy) this.ringAsk = { text: ring.asked ?? text, at: this.now() };
     if (ring && !this.pending && !this.agent && !this.busy) { this.platform.signal('heard'); return this.#guard(() => this.#alarms(ring)); }
     const mem = !forced && !this.pending && !this.agent && !this.busy && memory.wants(text);
     if (mem) { this.platform.signal('heard'); return this.#guard(() => this.#memory(mem)); }
@@ -979,7 +979,8 @@ export class Mallo {
       if (!(await this.confirm(hit.length === 1 ? `${alarms.label(hit[0], now)} 알려 드리는 알림을 지울까요?` : `알림 ${hit.length}개를 모두 지울까요?`))) return say('네, 그대로 둘게요.');
       await pf.alarms.drop(hit.map((a) => a.id)); return say('지웠어요.');
     }
-    const o = await this.#setAlarm(r); await say(o.text);
+    let o = await this.#setAlarm(r.daily ? { ...r, every: 'day' } : r); if (o.no && r.daily) o = await this.#setAlarm(r); // 약은 날마다인지 먼저 여쭙는다
+    await say(o.text);
     if (o.done && o.exact === false && !(await pf.store.get('alarm.exact'))) {
       await pf.store.set('alarm.exact', true); await this.speaker.settled();
       if (await this.confirm('제시간에 울리게 하는 권한을 켤까요?')) { await say('설정 화면이 열리면 스위치를 켜고 뒤로 가세요. 알림은 이미 맞춰 뒀어요.'); await pf.alarms.grant(); }
@@ -991,6 +992,7 @@ export class Mallo {
   async #setAlarm(r, sure = false) {
     const again = () => { if (r.every != null && r.at <= this.now()) r.at = alarms.next(r.at, r.every, this.now()); }; again(); // 되풀이는 여쭙는 사이 때가 지나도 다음 때부터 울린다
     const pf = this.platform, now = this.now(), due = () => `지금이 알려 달라고 하신 시간이에요. ${r.run ? '' : r.say}`.trim();
+    const w = !pf.messages && r.run?.match(/^(카카오톡|문자|메시지) 읽어 줘$/)?.[1]; let no = w ? `말로 기본판은 온 ${josa(w, '을/를')} 읽지 못해요. 대신 ` : ''; if (w) r = { ...r, run: null, say: `${w} 확인하라고 하셨어요.` }; // 그때 가서 못 할 일을 약속하지 않는다
     if (r.every == null && r.at <= now + 3000) return { text: due() }; // 하던 일을 기다리는 동안 때가 됐다
     const { l } = await this.#alarmList(), same = l.find((a) => String(a.every) === String(r.every ?? null) && alarms.core(a.say) === alarms.core(r.say) && (a.run ?? null) === (r.run ?? null) && Math.abs(a.at - r.at) < 60000);
     if (same) return { text: `${alarms.label(same, now)} 알려 드리는 알림은 이미 맞춰져 있어요.` };
@@ -999,13 +1001,13 @@ export class Mallo {
     const once = r.every == null && r.at - now > 2 * 3600000 && (r.wake || /약|인슐린|혈압|혈당/.test(r.say ?? '')) ? '한 번만 울리는 알림이에요. ' : '';
     const at0 = (t) => t.replace(/^.*말고\s/, '').replace(LEAD, '').replace(/\s?맞아(요)?[.!]?$/, '').replace(/\s?(으로|로|에)?\s?(바꿔|해|맞춰|알려|깨워)?\s?(줘|줘요|주세요)?[.!]?$/, '');
     for (let said = ''; !sure;) {
-      const ok = await this.#sure(`${once}${alarms.label(r, now)} ${r.more ? '한 번 더 ' : ''}${r.wake ? '깨워' : '알려'} 드릴까요?${r.wake ? ' 알람처럼 계속 울리지 않고, 알림 소리가 한 번 나요.' : ''}`, (t) => { const n = /시/.test(t) && alarms.moved(r, { to: at0(t), shift: 0 }, now), f = n && n.at > this.now() ? { as: 'fix' } : /시/.test(t) ? FIX(t) : null; if (f) said = t; return f; });
+      const ok = await this.#sure(`${no}${once}${alarms.label(r, now)} ${r.more ? '한 번 더 ' : ''}${r.wake ? '깨워' : '알려'} 드릴까요?${r.wake ? ' 알람처럼 계속 울리지 않고, 알림 소리가 한 번 나요.' : ''}`, (t) => { const n = /시/.test(t) && alarms.moved(r, { to: at0(t), shift: 0 }, now), f = n && n.at > this.now() ? { as: 'fix' } : /시/.test(t) ? FIX(t) : null; if (f) said = t; return f; });
       if (ok === true) break;
-      if (ok === 'fix') { // "아니 아홉 시로". 새 시각을 다시 확인받는다
+      if (ok === 'fix') { no = ''; // "아니 아홉 시로". 새 시각을 다시 확인받는다
         const n = alarms.moved(r, { to: at0(said), shift: 0 }, now);
         if (n && n.at > this.now()) { r = { ...r, ...n }; continue; }
       }
-      return { text: '네, 맞추지 않았어요. 시간이 다르면 오전이나 오후를 붙여서 다시 말씀해 주세요.' };
+      return { no: true, text: '네, 맞추지 않았어요. 시간이 다르면 오전이나 오후를 붙여서 다시 말씀해 주세요.' };
     }
     again(); if (r.at <= this.now()) return { text: due() };
     const at = alarms.when(r, now), o = await this.#putAlarm(r, now);

@@ -1,5 +1,5 @@
 // 부탁을 알아듣고 답하는 말. AI가 없는 기본판 휴대폰에서도 "못 해요"로 끝나지 않고 다음 길을 드리는지 본다.
-import test from 'node:test'; import assert from 'node:assert/strict'; import { fake, boot, until } from './fake.mjs'; import { urgent } from '../core/urgent.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { fake, boot, until } from './fake.mjs'; import { urgent } from '../core/urgent.js'; import { untimed } from '../core/alarms.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), AT = new Date(2026, 11, 28, 9, 12).getTime();
 /** 한마디 하고, 말로가 다 하거나 새로 여쭐 때까지 */
 const say = async (m, t) => { const was = m.pending; let end = false; m.hear(t).finally(() => { end = true; }).catch(() => {}); await until(() => m.pending && m.pending !== was || end && !m.busy); await wait(8); };
@@ -38,4 +38,21 @@ test('급한 말은 네, 아니요 물음보다 먼저지만, 보낼 글을 말�
 test('급하지 않다고 하시면, AI가 있을 때는 그 말씀을 이어서 듣는다', async () => {
   const { m, p, sent } = await mk({ ai: () => done('부딪친 곳을 차갑게 해 주세요.') }); await all(m, '머리를 부딪쳤어', '아니요'); await until(() => /차갑게/.test(p.all())); assert.match(JSON.stringify(sent[0].msgs), /머리를 부딪쳤어/);
   { const { m: n, p: q, sent: s } = await mk({ ai: () => done() }); await all(n, '죽고 싶어'); assert.match(asks(n), /1 0 9에 전화하시면/); await say(n, '아니요'); assert.equal(s.length, 0); assert.match(q.all(), /언제든 다시 말씀해 주세요/); }
+});
+
+test('시각 없이 알림을 부탁하시면 몇 시인지 여쭙고, 시각만 답하셔도 이어서 맞춘다', async () => {
+  for (const t of ['약 알림 맞춰 줘', '혈압약 알림 해 줘', '약 챙겨 줘', '약 먹을 시간 되면 알려 줘', '약 먹으라고 알려 줘', '병원 가라고 알려 줘', '알람 맞춰 줘', '깨워 줘', '모닝콜 해 줘', '타이머 맞춰 줘']) { const { m, p } = await mk(); await say(m, t); assert.match(p.all(), /몇 (시|분).*(드릴까요)/, t); assert.doesNotMatch(p.all(), /AI|못해요/, t); }
+  { const { m, set } = await mk(); await all(m, '약 알림 맞춰 줘', '아침 여덟 시'); assert.match(asks(m), /^매일 오전 8시에 약 드시라고 알려 드릴까요/); await say(m, '네'); assert.equal(set[0].every, 'day'); assert.equal(new Date(set[0].at).getHours(), 8); assert.equal(set[0].say, '약 드실 시간이에요.'); }
+  { const { m, set } = await mk(); await all(m, '혈압약 챙겨 줘', '저녁 7시요'); assert.match(asks(m), /^매일 오후 7시에 혈압약/); await say(m, '아니요'); assert.match(asks(m), /한 번만 울리는 알림이에요\. 오늘 오후 7시에/); await say(m, '네'); assert.equal(set.length, 1); assert.equal(set[0].every, null); }
+  { const { m, set } = await mk(); await all(m, '알람 좀 맞춰 줘', '내일 아침 일곱 시'); assert.match(asks(m), /^내일 오전 7시에 알려 드릴까요/); await say(m, '네'); assert.equal(set.length, 1); }
+  { const { m, set } = await mk(); await all(m, '타이머 맞춰 줘', '3분', '네'); assert.equal(set[0].at - AT, 180000); }
+  { const { m, set } = await mk(); await all(m, '날씨 알림 해 줘', '아침 여덟 시', '네'); assert.equal(set[0].run, '오늘 날씨'); assert.equal(set[0].every, 'day'); }
+});
+test('다른 앱의 알림과 묻는 말은 약 알림으로 듣지 않는다', () => {
+  for (const t of ['카톡 알림 맞춰 줘', '카톡 알림 설정해 줘', '은행 알림 해 줘', '택배 알림 해 줘', '알림 켜 줘', '알람 소리 키워 줘', '약 먹는 시간 알려 줘', '약 이름 알려 줘', '약속 챙겨 줘', '예약 챙겨 줘', '엄마한테 약 먹으라고 말해 줘', '딸한테 전화하라고 해 줘', '이름은 영희라고 알려 줘', '사람들이 뭐라고 하는지 알려 줘', '내릴 때 되면 깨워 줘', '대전역에서 깨워 줘', '비 오면 우산 챙기라고 알려 줘', '아들 오라고 해 줘']) assert.equal(untimed(t), null, t);
+});
+test('기본판에서는 그때 가서 못 읽을 카카오톡을 읽어 드린다고 약속하지 않는다', async () => {
+  for (const [t, w] of [['매일 아침 8시에 카톡 읽어 줘', '카카오톡'], ['매일 아침 8시에 카톡 온 거 알려 줘', '카카오톡'], ['저녁 7시에 문자 읽어 줘', '문자']]) { const { m, p, set } = await mk(); await say(m, t); assert.match(asks(m), new RegExp(`^말로 기본판은 온 ${w}.? 읽지 못해요\\. 대신 .*시에 ${w} 확인하라고 알려 드릴까요\\?`), t); await say(m, '네'); assert.equal(set[0].run, null); assert.equal(set[0].say, `${w} 확인하라고 하셨어요.`); assert.equal(m.pending, null, '한 번만 여쭌다'); void p; }
+  { const { m, set } = await mk({ over: { full: true, messages: { ready: async () => true, list: async () => [] } } }); await all(m, '매일 아침 8시에 카톡 읽어 줘', '네'); assert.equal(set[0].run, '카카오톡 읽어 줘', '전체판은 읽을 수 있으니 그대로'); }
+  { const { m, set } = await mk({ over: { full: true, messages: { ready: async () => true, list: async () => [] } } }); await all(m, '저녁 7시에 문자 읽어 줘', '네'); assert.equal(set[0].run, '문자 읽어 줘', '문자를 부탁하셨으면 문자다'); }
 });
