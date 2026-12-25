@@ -5,7 +5,9 @@ import android.app.assist.AssistStructure;
 import android.app.assist.AssistStructure.ViewNode;
 import android.app.assist.AssistStructure.WindowNode;
 import android.content.ComponentName;
+import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -96,10 +98,14 @@ final class Catch {
     private static int part(int v, int of) { return Math.max(0, Math.min(100, v * 100 / Math.max(1, of))); }
     private JSONObject name(JSONObject o) throws Exception {
         if (lock) return o.put("title", "잠금 화면").put("app", "com.android.systemui");
-        String p = text != null && text.getActivityComponent() != null ? text.getActivityComponent().getPackageName() : front, t = p; PackageManager m = core.app.getPackageManager();
-        try { t = m.getApplicationLabel(m.getApplicationInfo(p, 0)).toString(); } catch (Exception e) { /* 이름을 못 찾으면 묶음 이름 */ }
+        ComponentName c = text == null ? null : text.getActivityComponent(); String p = c != null ? c.getPackageName() : front == null ? "" : front, t = null; PackageManager m = core.app.getPackageManager();
+        if (c != null) for (ResolveInfo h : m.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)) if (p.equals(h.activityInfo.packageName) && (c.getClassName().equals(h.activityInfo.name) || c.getClassName().equals(h.activityInfo.targetActivity))) { t = "홈 화면"; o.put("home", true); }
+        for (String[] k : SYSTEM) if (t == null && (k[0].startsWith(".") ? p.endsWith(k[0]) : p.equals(k[0]))) t = k[1];
+        if (t == null) try { t = m.getApplicationLabel(m.getApplicationInfo(p, 0)).toString(); } catch (Exception e) { t = "이름을 모르는 앱"; } // 묶음 이름(com.무엇)을 읽어 드리면 무슨 말인지 아실 수 없다
         return o.put("title", t).put("app", p);
     }
+    /** 휴대폰이 띄우는 화면. 앱 이름이 '권한 관리자'나 'Android 시스템'이라 무슨 화면인지 알기 어렵다 */
+    private static final String[][] SYSTEM = {{".permissioncontroller", "휴대폰 설정"}, {"android", "앱을 고르는 화면"}, {".intentresolver", "앱을 고르는 화면"}, {".packageinstaller", "앱 설치 화면"}, {".incallui", "전화"}};
     synchronized JSONObject look() throws Exception { return out(read()); }
     /** 부르시기 직전에 톡백이 있던 것. 이름이 없으면 그 그림 속의 글자와 곁의 글도 함께 준다. 모양은 접근성 판(Hands.focused)과 같다 */
     synchronized JSONObject focused(Eyes eyes) throws Exception {
